@@ -27,18 +27,41 @@ export class Api {
     body?: unknown,
     signal?: AbortSignal,
   ): Promise<T> {
+    const response = await this.raw(
+      path,
+      body === undefined
+        ? { method }
+        : {
+            method,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          },
+      signal,
+    );
+    const text = await response.text();
+    let data: any;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+      data = null;
+    }
+    if (text && data === null)
+      throw new Error("The server returned an unexpected response. Check the server URL.");
+    return data as T;
+  }
+  /** A request with the API key whose body and response stay as they are (files, pictures). */
+  async raw(path: string, init: RequestInit = {}, signal?: AbortSignal): Promise<Response> {
     let response: Response;
     try {
       response = await fetch(`${this.base}${path}`, {
-        method,
+        ...init,
         signal: signal
           ? AbortSignal.any([signal, AbortSignal.timeout(20000)])
           : AbortSignal.timeout(20000),
         headers: {
+          ...(init.headers as Record<string, string> | undefined),
           "GROCY-API-KEY": this.key.trim(),
-          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
     } catch (e) {
       // The caller cancelled: pass the abort through untouched.
@@ -54,14 +77,14 @@ export class Api {
         { cause: e },
       );
     }
-    const text = await response.text();
-    let data: any;
-    try {
-      data = text ? JSON.parse(text) : null;
-    } catch {
-      data = null;
-    }
     if (!response.ok) {
+      const text = await response.text();
+      let data: any;
+      try {
+        data = text ? JSON.parse(text) : null;
+      } catch {
+        data = null;
+      }
       if (response.status === 401) this.onUnauthorized?.();
       const detail = data?.message ?? data?.detail ?? data?.error_message;
       throw new Error(
@@ -74,9 +97,7 @@ export class Api {
               : `Request failed (${response.status}).`,
       );
     }
-    if (text && data === null)
-      throw new Error("The server returned an unexpected response. Check the server URL.");
-    return data as T;
+    return response;
   }
   objects(entity: string) {
     return this.request<Row[]>(`/api/objects/${entity}`);

@@ -2,7 +2,7 @@ import { effect, mount, signal, Storage, Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Api, message, type Row } from "./api";
 import { changes, remote } from "./data";
-import { Action, Count, dueDays, Field, Heading, Icon, Note, type IconName } from "./ui";
+import { Action, Count, dueDays, Field, Heading, Icon, Note, Tabs, type IconName } from "./ui";
 import { Nutrition } from "./screens/Nutrition";
 import { Stock } from "./screens/Stock";
 import { Shopping } from "./screens/Shopping";
@@ -11,6 +11,9 @@ import { Household } from "./screens/Household";
 import { Catalog } from "./screens/Catalog";
 import { Batch } from "./screens/Batch";
 import { Overview } from "./screens/Overview";
+import { Journal } from "./screens/Journal";
+import { CustomData } from "./screens/CustomData";
+import { Access } from "./screens/Access";
 function App() {
   const client = signal<Api | null>(null),
     server = signal("http://127.0.0.1:8000"),
@@ -120,7 +123,8 @@ const due = (d: unknown) => {
 const rows = (r: Row) => (r.rows ?? []) as Row[];
 function Workspace(p: { api: Api; onDisconnect: () => void }) {
   const page = signal("Stock"),
-    batchMode = signal("Purchase");
+    batchMode = signal("Purchase"),
+    settingsTab = signal("Records");
   const pages: { name: string; icon: IconName }[] = [
     { name: "Stock", icon: "package" },
     { name: "Shopping", icon: "cart" },
@@ -196,6 +200,12 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
           <Text class="px-2.5 text-xs text-muted-foreground">
             Purchase, consume, open, or count several products.
           </Text>
+          <Nav
+            label="Journal"
+            icon="calendar"
+            selected={page() === "Journal"}
+            onPress={() => page.set("Journal")}
+          />
         </View>
         <View class="flex-1" />
         <View class="gap-0.5">
@@ -270,6 +280,7 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
                 {page() === "Shopping" ? <Shopping api={p.api} /> : null}
                 {page() === "Meals" ? <Meals api={p.api} /> : null}
                 {page() === "Chores" ? <Household api={p.api} /> : null}
+                {page() === "Journal" ? <Journal api={p.api} /> : null}
                 {page() === "Review" ? (
                   <View class="gap-5">
                     <View class="gap-1">
@@ -293,7 +304,22 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
                       </View>
                       <Note>Connected to {p.api.base}</Note>
                     </View>
-                    <Catalog api={p.api} />
+                    <Tabs
+                      items={["Records", "Custom data", "Users and keys"]}
+                      value={settingsTab()}
+                      onChange={(v) => settingsTab.set(v)}
+                    />
+                    <Each of={[settingsTab()]}>
+                      {(tab) =>
+                        tab() === "Custom data" ? (
+                          <CustomData api={p.api} />
+                        ) : tab() === "Users and keys" ? (
+                          <Access api={p.api} />
+                        ) : (
+                          <Catalog api={p.api} />
+                        )
+                      }
+                    </Each>
                   </View>
                 ) : null}
               </View>

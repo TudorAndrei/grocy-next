@@ -1,0 +1,216 @@
+import { expect, open, test } from "nsh/test";
+import { network, products, server } from "./test-fixtures";
+
+const printers = {
+  [`GET ${server}/api/system/config`]: {
+    body: {
+      FEATURE_FLAG_LABEL_PRINTER: true,
+      FEATURE_FLAG_THERMAL_PRINTER: true,
+      LABEL_PRINTER_RUN_SERVER: true,
+    },
+  },
+};
+const base64 = (name: string) => btoa(name);
+
+test("a product picture is uploaded, linked, replaced and removed after confirmation", async () => {
+  let saved = products.map((r) => ({ ...r, picture_file_name: null as string | null }));
+  const uploads: string[] = [],
+    deleted: string[] = [];
+  const app = await open("./App.tsx", {
+    network: {
+      ...network,
+      ...printers,
+      [`GET ${server}/api/objects/products`]: () => ({ body: saved }),
+      [`PUT ${server}/api/files/productpictures/*`]: (req) => {
+        uploads.push(atob(req.url.split("/").pop()!));
+        return { status: 204 };
+      },
+      [`GET ${server}/api/files/productpictures/*`]: {
+        headers: { "content-type": "image/png" },
+        body: "png",
+      },
+      [`DELETE ${server}/api/files/productpictures/*`]: (req) => {
+        deleted.push(atob(req.url.split("/").pop()!));
+        return { status: 204 };
+      },
+      [`PUT ${server}/api/objects/products/1`]: (req) => {
+        const body = JSON.parse(req.body ?? "{}");
+        saved = saved.map((r) => (r.id === 1 ? { ...r, ...body } : r));
+        return { status: 204 };
+      },
+    },
+  });
+  app.onPick(() => [{ name: "oats box.png", type: "image/png", data: new Uint8Array([1, 2, 3]) }]);
+  await app.press("Use development API key");
+  await app.press("Connect");
+  await app.waitFor("Oats");
+  await app.press("View Oats");
+  await app.press("Add picture");
+  await app.waitFor("Picture saved.");
+  expect(app.picks()[0].maxDimension).toBe(1600);
+  expect(uploads.length).toBe(1);
+  expect(uploads[0]).toMatch(/^[a-z0-9]+_oats-box\.png$/);
+  expect(base64(uploads[0])).not.toContain("/");
+  expect(saved[0].picture_file_name).toBe(uploads[0]);
+  await app.waitFor("Picture of Oats");
+
+  await app.press("Replace picture");
+  await app.waitFor("Picture saved.");
+  expect(uploads.length).toBe(2);
+  expect(deleted).toEqual([uploads[0]]);
+  expect(saved[0].picture_file_name).toBe(uploads[1]);
+
+  await app.press("Remove picture");
+  await app.press("Keep picture");
+  expect(saved[0].picture_file_name).toBe(uploads[1]);
+  await app.press("Remove picture");
+  await app.press("Confirm removal");
+  await app.waitFor("Picture removed.");
+  expect(saved[0].picture_file_name).toBe(null);
+  expect(deleted).toEqual([uploads[0], uploads[1]]);
+  expect(app.texts()).toContain("Add picture");
+});
+
+test("product and stock entry labels print, and a missing printer explains what to check", async () => {
+  let printed: string[] = [];
+  const app = await open("./App.tsx", {
+    network: {
+      ...network,
+      ...printers,
+      [`GET ${server}/api/stock/products/*/entries`]: {
+        body: [{ id: 7, product_id: 1, amount: 3, location_id: 1, best_before_date: "2999-12-31" }],
+      },
+      [`GET ${server}/api/stock/products/1/printlabel`]: (req) => {
+        printed.push(req.url);
+        return printed.length === 1
+          ? { status: 400, body: { error_message: "Label printer request failed" } }
+          : { body: { product: "Oats" } };
+      },
+      [`GET ${server}/api/stock/entry/7/printlabel`]: (req) => {
+        printed.push(req.url);
+        return { body: { product: "Oats" } };
+      },
+    },
+  });
+  await app.press("Use development API key");
+  await app.press("Connect");
+  await app.waitFor("Oats");
+  await app.press("View Oats");
+  await app.press("Print label");
+  await app.waitFor(
+    "The label printer did not respond. Check the label printer webhook in the server settings.",
+  );
+  await app.press("Print label");
+  await app.waitFor("Label sent to the printer.");
+  await app.press("Print label for 3 packs in Pantry");
+  await app.waitUntil(() => printed.length === 3);
+  expect(printed[2]).toBe(`${server}/api/stock/entry/7/printlabel`);
+});
+
+test("labels stay hidden without a label printer and a client-side printer is explained", async () => {
+  const app = await open("./App.tsx", {
+    network: {
+      ...network,
+      [`GET ${server}/api/system/config`]: {
+        body: {
+          FEATURE_FLAG_LABEL_PRINTER: false,
+          FEATURE_FLAG_THERMAL_PRINTER: false,
+        },
+      },
+    },
+  });
+  await app.press("Use development API key");
+  await app.press("Connect");
+  await app.waitFor("Oats");
+  await app.press("View Oats");
+  await app.waitFor("Add picture");
+  expect(app.texts()).not.toContain("Print label");
+
+  const client = await open("./App.tsx", {
+    network: {
+      ...network,
+      [`GET ${server}/api/system/config`]: {
+        body: { FEATURE_FLAG_LABEL_PRINTER: true, LABEL_PRINTER_RUN_SERVER: false },
+      },
+    },
+  });
+  await client.press("Use development API key");
+  await client.press("Connect");
+  await client.waitFor("Oats");
+  await client.press("View Oats");
+  await client.press("Print label");
+  await client.waitFor(
+    "This server sends labels from the browser. Set LABEL_PRINTER_RUN_SERVER on the server to print from this app.",
+  );
+  expect(client.requests().some((r) => r.url.includes("printlabel"))).toBe(false);
+});
+
+test("a shopping list prints on the thermal printer and reports an unreachable printer", async () => {
+  let attempts = 0;
+  const app = await open("./App.tsx", {
+    network: {
+      ...network,
+      ...printers,
+      [`GET ${server}/api/v2/shopping-lists`]: { body: [{ id: 4, name: "Groceries" }] },
+      [`GET ${server}/api/v2/shopping-lists/4`]: { body: { items: [] } },
+      [`GET ${server}/api/print/shoppinglist/thermal*`]: (req) => {
+        expect(req.url).toBe(`${server}/api/print/shoppinglist/thermal?list=4&printHeader=true`);
+        return ++attempts === 1
+          ? {
+              status: 400,
+              body: { error_message: "Cannot initialise NetworkPrintConnector: refused" },
+            }
+          : { body: { result: "OK" } };
+      },
+    },
+  });
+  await app.press("Use development API key");
+  await app.press("Connect");
+  await app.waitFor("Oats");
+  await app.press("Shopping");
+  await app.press("Print list");
+  await app.waitFor(
+    "The thermal printer is not set up or cannot be reached. Check the printer settings on the server.",
+  );
+  await app.press("Print list");
+  await app.waitFor("List sent to the printer.");
+});
+
+test("chores and batteries print labels from their rows", async () => {
+  const printed: string[] = [];
+  const app = await open("./App.tsx", {
+    network: {
+      ...network,
+      ...printers,
+      [`GET ${server}/api/v2/tasks/overview*`]: {
+        body: { rows: [{ id: 1, name: "Water plants", done: 0, due_date: null }] },
+      },
+      [`GET ${server}/api/v2/chores/overview`]: {
+        body: {
+          rows: [{ chore_id: 2, name: "Clean fridge", next_estimated_execution_time: null }],
+        },
+      },
+      [`GET ${server}/api/v2/batteries/overview`]: {
+        body: { rows: [{ id: 3, name: "Scale", charge_interval_days: 0 }] },
+      },
+      [`GET ${server}/api/*/printlabel`]: (req) => {
+        printed.push(req.url);
+        return { body: {} };
+      },
+    },
+  });
+  await app.press("Use development API key");
+  await app.press("Connect");
+  await app.waitFor("Oats");
+  await app.press("Chores");
+  await app.waitFor("Clean fridge");
+  expect(app.shows("Print label for Water plants")).toBe(false);
+  await app.press("Print label for Clean fridge");
+  await app.waitFor("Label sent to the printer.");
+  await app.press("Print label for Scale");
+  await app.waitUntil(() => printed.length === 2);
+  expect(printed).toEqual([
+    `${server}/api/chores/2/printlabel`,
+    `${server}/api/batteries/3/printlabel`,
+  ]);
+});

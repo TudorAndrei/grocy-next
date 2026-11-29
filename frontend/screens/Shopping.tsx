@@ -15,6 +15,7 @@ import {
   Subheading,
 } from "../ui";
 import { Item, Progress } from "./ShoppingItem";
+import { PrintList } from "./Media";
 
 /** "6", "0.5", "1.25": amounts without trailing zeros. */
 function figure(value: unknown): string {
@@ -237,6 +238,7 @@ export function Shopping(p: { api: Api }) {
           {list() ? (
             <Action label="Manage list" quiet disabled={busy()} onPress={() => manage(false)} />
           ) : null}
+          <PrintList api={p.api} listId={list()} />
         </View>
       )}
       <View class="flex-row items-center gap-2">

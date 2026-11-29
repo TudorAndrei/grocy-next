@@ -77,9 +77,22 @@ Editors open in side sheets with fixed submit controls.
   task creation, completion, undo, and an optional completed-task view.
 - **Reviews:** pending nutrition changes appear from Stock. Compare current and
   proposed nutrients before approving; product sheets hold revision history.
-- **Settings:** connection and secondary household records. Catalog creation, editing
-  and confirmed deletion remain available here; freezer flags use a checkbox and
-  recurring chore periods use named choices.
+- **Journal:** stock bookings with product, type, period and date filters, and
+  confirmed undo; a per-product summary; a spending report by product or product
+  group over a date range; and chore and battery journals with undo. Desktop has a
+  rail item; phones open it from Overview.
+- **Settings:** three tabs.
+  - **Records:** connection and secondary household records. Catalog creation,
+    editing and confirmed deletion; freezer flags use a checkbox and recurring chore
+    periods use named choices.
+  - **Custom data:** custom entities, custom fields grouped by the record type they
+    extend, and custom records with a control for each field type.
+  - **Users and keys:** users, a permission editor that follows the permission
+    hierarchy, and API keys. A new key shows once, with a copy action.
+- **Printing and pictures:** product, stock entry, recipe, chore and battery labels,
+  and the thermal shopping list print. These actions show only when the server
+  enables the label or thermal printer. Product and recipe sheets show, replace and
+  remove a picture chosen with the system photo picker.
 
 This client does not provide full Grocy Android or Grocy API screen parity.
 Barcode input supports manual entry and connected keyboard-style scanners; it does
@@ -87,10 +100,10 @@ not access a camera. Shopping requires an active server connection: there is no
 offline cache or queued synchronization. Dark/dynamic themes and
 OpenFoodFacts/OpenBeautyFacts lookup are not implemented.
 
-Administrative access/key management, file/photo uploads, rich-text editing,
-custom fields/entities, stock journals/reports, advanced
-recurrence and printing are available through the API but have no dedicated screens
-here. HTML descriptions are shown as plain text; they are never inserted as HTML.
+Rich-text editing, advanced recurrence, API key expiry dates, user pictures, and
+file or image values in custom records are available through the API but have no
+dedicated controls here. HTML descriptions are shown as plain text; they are never
+inserted as HTML.
 
 ## Verification
 
@@ -116,7 +129,9 @@ and formatting alongside the Python tools.
 
 `nsh test frontend` covers connection errors, credential lifetime, zero-stock search,
 quick-use retry/undo, inline product creation, batch purchase failure recovery,
-Settings editing/deletion, meal planning/cooking and household completion/undo. Run the same tests in a
+Settings editing/deletion, meal planning/cooking, household completion/undo, users,
+permissions and API keys, custom data, journal undo and spending, label and thermal
+printing, and picture changes. Run the same tests in a
 browser with `nsh test frontend --target web --browser /path/to/chromium`.
 
 `nsh check` generates `.nsh/types` and uses NSH's pinned TypeScript checker.

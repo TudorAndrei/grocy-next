@@ -539,7 +539,7 @@ function Records(p: { api: Api; entity: string }) {
                   {meta(r()) ? (
                     <Text
                       style={{ numberOfLines: 1 }}
-                      class="text-[13px] text-muted-foreground tabular-nums flex-1 min-w-0"
+                      class="text-[13px] text-muted-foreground tabular-nums min-w-0 md:flex-1"
                     >
                       {meta(r())}
                     </Text>
