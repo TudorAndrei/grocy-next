@@ -108,6 +108,12 @@ export function Overview(p: {
           >
             <Note>Keep up with tasks, recurring chores, and batteries.</Note>
           </Section>
+          <Section
+            title="Journal and reports"
+            action={<Action label="Open journal" quiet onPress={() => p.navigate("Journal")} />}
+          >
+            <Note>See past bookings, undo mistakes, and check what you spent.</Note>
+          </Section>
         </View>
       ) : null}
     </View>

@@ -11,6 +11,7 @@ import { Household } from "./screens/Household";
 import { Catalog } from "./screens/Catalog";
 import { Batch } from "./screens/Batch";
 import { Overview } from "./screens/Overview";
+import { Journal } from "./screens/Journal";
 function App() {
   const client = signal<Api | null>(null),
     server = signal("http://127.0.0.1:8000"),
@@ -196,6 +197,12 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
           <Text class="px-2.5 text-xs text-muted-foreground">
             Purchase, consume, open, or count several products.
           </Text>
+          <Nav
+            label="Journal"
+            icon="calendar"
+            selected={page() === "Journal"}
+            onPress={() => page.set("Journal")}
+          />
         </View>
         <View class="flex-1" />
         <View class="gap-0.5">
@@ -270,6 +277,7 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
                 {page() === "Shopping" ? <Shopping api={p.api} /> : null}
                 {page() === "Meals" ? <Meals api={p.api} /> : null}
                 {page() === "Chores" ? <Household api={p.api} /> : null}
+                {page() === "Journal" ? <Journal api={p.api} /> : null}
                 {page() === "Review" ? (
                   <View class="gap-5">
                     <View class="gap-1">
