@@ -3,6 +3,10 @@
 WAL commits do not normally touch that file. Credential-use updates are excluded,
 and a file lock bridges COMMIT and timestamp publication across application workers.
 No auxiliary database schema or persisted change counter is required.
+
+The lock is held on a sibling lock file, not on the database. On macOS (BSD),
+flock and SQLite's fcntl byte-range locks on one file conflict, so locking the
+database itself waits for SQLite's own write lock until it times out.
 """
 
 import asyncio
@@ -27,6 +31,11 @@ AUTHENTICATION_WRITE = {"grocy_authentication_write": True}
 _STATE = "grocy_change_signal"
 _local_locks: dict[Path, threading.Lock] = {}
 _engines: WeakKeyDictionary[Engine, tuple[Path, float]] = WeakKeyDictionary()
+
+
+def lock_path(database: Path) -> Path:
+    """The file whose flock serializes change publication for `database`."""
+    return database.with_name(database.name + ".changes.lock")
 
 
 def _fingerprint(path: Path) -> tuple[int, int] | None:
@@ -83,7 +92,7 @@ async def _acquire(changes: _Changes) -> None:
     try:
         async with asyncio.timeout(changes.timeout):
             if fcntl is not None:
-                changes.descriptor = os.open(changes.path, os.O_RDONLY)
+                changes.descriptor = os.open(lock_path(changes.path), os.O_RDWR | os.O_CREAT, 0o666)
                 while True:
                     try:
                         fcntl.flock(changes.descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)

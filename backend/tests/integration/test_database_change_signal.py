@@ -16,6 +16,7 @@ from sqlalchemy import event, text
 
 from grocy.core.config import clear_settings_cache
 from grocy.core.time import server_timezone
+from grocy.db.change_signal import lock_path
 from grocy.db.session import get_engine, get_session_factory
 from grocy.main import create_app
 
@@ -191,6 +192,7 @@ def test_queued_authentication_cannot_backdate_another_process_business_commit(d
     script = """
 import asyncio
 from sqlalchemy import text
+from grocy.db.change_signal import lock_path
 from grocy.db.session import get_engine, get_session_factory
 async def write():
     async with get_session_factory()() as session:
@@ -201,7 +203,7 @@ async def write():
 asyncio.run(write())
 """
     environment = {**os.environ, "PYTHONPATH": str(Path(__file__).parents[2] / "src")}
-    descriptor = os.open(path, os.O_RDONLY)
+    descriptor = os.open(lock_path(path), os.O_RDWR | os.O_CREAT, 0o666)
     flock.flock(descriptor, flock.LOCK_EX)
     process = subprocess.Popen(
         [sys.executable, "-c", script],
