@@ -24,6 +24,7 @@ import {
 } from "../ui";
 import { Nutrition, NutritionHistory } from "./Nutrition";
 import { Ruler, relativeDays, type RulerItem } from "./Ruler";
+import { Picture, PrintLabel, PrintResult, printing } from "./Media";
 
 const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
 
@@ -197,6 +198,7 @@ export function Stock(p: { api: Api }) {
   const undo = signal(""),
     notice = signal(""),
     op = operations(state.refresh);
+  const labels = printing(p.api);
   const selected = () => state.data()?.products.find((r) => String(r.id) === product());
   const unit = (id: unknown) =>
     state.data()?.units.find((r) => String(r.id) === String(id))?.name ?? "";
@@ -906,6 +908,19 @@ export function Stock(p: { api: Api }) {
       >
         {mode() === "details" ? (
           <View class="gap-6">
+            <Each of={[product()]}>
+              {(id) => (
+                <Picture
+                  api={p.api}
+                  group="productpictures"
+                  entity="products"
+                  id={Number(id())}
+                  name={selected()?.name ?? "this product"}
+                  file={selected()?.picture_file_name}
+                  onChange={() => void state.refresh()}
+                />
+              )}
+            </Each>
             <View class="gap-1">
               <Text class="text-[28px] leading-9 font-semibold tracking-tight tabular-nums text-foreground">
                 {`${current()?.amount ?? 0} ${unit(selected()?.qu_id_stock)}`.trim()}
@@ -994,10 +1009,26 @@ export function Stock(p: { api: Api }) {
                         </Text>
                       </View>
                       <Due value={entry().best_before_date} />
+                      {labels.label() ? (
+                        <Action
+                          label="Label"
+                          accessibilityLabel={`Print label for ${entry().amount} ${unit(selected()?.qu_id_stock)} in ${locationName(entry().location_id)}`.replace(
+                            / +/g,
+                            " ",
+                          )}
+                          quiet
+                          compact
+                          disabled={labels.busy()}
+                          onPress={() =>
+                            void labels.printLabel(`/api/stock/entry/${entry().id}/printlabel`)
+                          }
+                        />
+                      ) : null}
                     </View>
                   )}
                 </Each>
               </View>
+              <PrintResult error={labels.error()} success={labels.success()} />
             </View>
             <View class="gap-2">
               <Action
@@ -1021,6 +1052,7 @@ export function Stock(p: { api: Api }) {
                 }
               />
               <Feedback error={op.error()} success={op.success()} />
+              <PrintLabel api={p.api} path={`/api/stock/products/${product()}/printlabel`} />
               <Action
                 label="Edit product details"
                 icon="pencil"

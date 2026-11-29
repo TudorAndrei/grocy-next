@@ -2,6 +2,7 @@ import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Api, plain, positive, type Row } from "../api";
 import { remote, operations, Feedback, LoadState } from "../data";
+import { Picture, PrintLabel } from "./Media";
 import {
   Action,
   Choice,
@@ -531,6 +532,22 @@ export function Meals(p: { api: Api }) {
           </View>
         }
       >
+        <Each of={detail() ? [detail()!.recipe_id] : []}>
+          {(id) => (
+            <View class="gap-3">
+              <Picture
+                api={p.api}
+                group="recipepictures"
+                entity="recipes"
+                id={Number(id())}
+                name={detail()?.cards?.[0]?.name ?? "this recipe"}
+                file={detail()?.cards?.[0]?.picture_file_name}
+                onChange={() => void state.refresh()}
+              />
+              <PrintLabel api={p.api} path={`/api/recipes/${id()}/printlabel`} quiet />
+            </View>
+          )}
+        </Each>
         {confirm() ? (
           <View class="flex-row gap-2.5 rounded-lg bg-saffron-soft px-3 py-2.5">
             <Icon name="alert" size={15} tint="foreground" />

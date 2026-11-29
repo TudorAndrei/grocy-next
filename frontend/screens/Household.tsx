@@ -2,6 +2,7 @@ import { Image, signal, Text, token, View } from "nsh";
 import { Button } from "nsh/base";
 import { Api, type Row } from "../api";
 import { remote, operations, Feedback, LoadState } from "../data";
+import { PrintResult, printing } from "./Media";
 import iconCheck from "../assets/icons/check.svg";
 import {
   Action,
@@ -135,6 +136,7 @@ export function Household(p: { api: Api }) {
     ] as Row[];
   });
   const op = operations(state.refresh);
+  const labels = printing(p.api);
   const rows = (g: string) =>
     (state.data() ?? [])
       .filter((r) => group(r) === g)
@@ -200,6 +202,7 @@ export function Household(p: { api: Api }) {
         retry={state.refresh}
       />
       <Feedback error={op.error()} success={undo() ? "" : op.success()} />
+      <PrintResult error={labels.error()} success={labels.success()} />
       {undo() ? (
         <View class="flex-row items-center gap-2 rounded-lg bg-secondary pl-3 pr-1 py-1 min-h-11">
           <Icon name="check" size={15} tint="foreground" />
@@ -277,6 +280,18 @@ export function Household(p: { api: Api }) {
                             {r().place}
                           </Text>
                         </View>
+                        {labels.label() && r().kind !== "tasks" ? (
+                          <Action
+                            label="Label"
+                            accessibilityLabel={`Print label for ${r().name}`}
+                            quiet
+                            compact
+                            disabled={labels.busy()}
+                            onPress={() =>
+                              void labels.printLabel(`/api/${r().kind}/${r().id}/printlabel`)
+                            }
+                          />
+                        ) : null}
                       </View>
                     )}
                   </Each>
