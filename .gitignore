@@ -28,6 +28,7 @@ backend/.run-venv/
 
 data/
 *.db
+*.db.changes.lock
 *.sqlite
 *.sqlite3
 
