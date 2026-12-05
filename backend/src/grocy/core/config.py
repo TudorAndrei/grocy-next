@@ -74,7 +74,6 @@ class Settings(BaseSettings):
     # Signs download links. Empty means a random key per process; set it for several workers.
     download_link_secret: str = Field(default="", repr=False)
     setup_token: str = ""
-    grocy_baseline: str = "v4.5.0"
     mcp_enabled: bool = True
     mcp_api_key: str = ""
     files_root: Path = Path("data/files")

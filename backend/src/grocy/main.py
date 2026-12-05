@@ -140,7 +140,3 @@ def run() -> None:
         port=settings.port,
         reload=settings.debug,
     )
-
-
-def main() -> None:
-    run()
