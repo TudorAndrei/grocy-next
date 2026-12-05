@@ -8,9 +8,9 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
+from grocy.api.auth import AuthenticatedActor
 from grocy.compatibility.lessql import query_parameters
 from grocy.compatibility.php import php_error, php_string
-from grocy.core.auth import AuthenticatedActor
 from grocy.core.config import get_settings
 from grocy.core.deps import DbSession
 from grocy.core.php_values import truthy

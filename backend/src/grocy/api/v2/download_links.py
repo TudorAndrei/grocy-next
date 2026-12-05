@@ -4,8 +4,9 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 from starlette.requests import Request as StarletteRequest
 
+from grocy.api.auth import CurrentActor
+from grocy.api.permissions import request_permission
 from grocy.core import download_links
-from grocy.core.auth import CurrentActor, request_permission
 from grocy.core.errors import GrocyError
 
 router = APIRouter(tags=["downloads"])

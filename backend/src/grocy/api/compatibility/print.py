@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Request, Response
 from sqlalchemy.exc import DBAPIError
 
+from grocy.api.auth import AuthenticatedActor
 from grocy.compatibility.input import database_error
 from grocy.compatibility.lessql import query_parameters
 from grocy.compatibility.php import PhpJSONResponse, int_argument, require_permission
-from grocy.core.auth import AuthenticatedActor
 from grocy.core.deps import DbSession, HouseholdSvc
 from grocy.core.errors import GrocyError
 from grocy.domains.printing import battery_label, chore_label, print_shopping_list, recipe_label

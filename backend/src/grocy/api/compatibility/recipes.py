@@ -4,10 +4,10 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, Field
 
+from grocy.api.auth import CurrentActor
 from grocy.api.compatibility.input import CompatibilityBody, CompatibilityRoute, filtered_body
 from grocy.compatibility.lessql import query_parameters, query_rows
 from grocy.compatibility.php import PhpJSONResponse, request_body
-from grocy.core.auth import CurrentActor
 from grocy.core.config import get_settings
 from grocy.core.deps import DbSession, RecipesSvc
 from grocy.core.errors import GrocyError

@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Request, Response
 
-from grocy.core.auth import CurrentActor
+from grocy.api.auth import CurrentActor
 from grocy.domains.files.service import FilesService
 
 router = APIRouter(tags=["files"])

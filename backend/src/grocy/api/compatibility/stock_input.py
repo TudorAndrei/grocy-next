@@ -7,6 +7,7 @@ from typing import Annotated, Any
 
 from fastapi import Depends, Request
 
+from grocy.api.auth import AuthenticatedActor, CurrentActor
 from grocy.compatibility.input import json_body
 from grocy.compatibility.php import (
     argument_error,
@@ -19,7 +20,6 @@ from grocy.compatibility.php import (
     request_body,
     require_permission,
 )
-from grocy.core.auth import AuthenticatedActor, CurrentActor
 from grocy.core.deps import StockSvc
 from grocy.core.errors import GrocyError
 from grocy.core.php_values import empty, is_numeric, truthy

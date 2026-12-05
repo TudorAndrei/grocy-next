@@ -1,9 +1,9 @@
 from fastapi import APIRouter, Request, Response
 from sqlalchemy.exc import DBAPIError
 
+from grocy.api.auth import AuthenticatedActor
 from grocy.compatibility.input import database_error
 from grocy.compatibility.php import PhpJSONResponse
-from grocy.core.auth import AuthenticatedActor
 from grocy.core.deps import CalendarSvc
 from grocy.core.errors import GrocyError
 from grocy.core.urls import request_base

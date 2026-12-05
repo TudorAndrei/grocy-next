@@ -6,7 +6,7 @@ from typing import Any, Literal, Self
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from grocy.compatibility import client_defaults
+from grocy.core.client_defaults import client_defaults
 from grocy.core.php_values import is_numeric, truthy
 
 # Modes with a demo database per locale.

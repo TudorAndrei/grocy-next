@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Request, Response
 
+from grocy.api.auth import AuthenticatedActor
 from grocy.compatibility.lessql import query_parameters
 from grocy.compatibility.php import (
     PhpJSONResponse,
@@ -13,7 +14,6 @@ from grocy.compatibility.php import (
     request_body,
     require_permission,
 )
-from grocy.core.auth import AuthenticatedActor
 from grocy.core.deps import HouseholdSvc
 from grocy.core.errors import GrocyError
 from grocy.core.php_values import empty, is_numeric

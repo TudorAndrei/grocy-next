@@ -12,7 +12,10 @@ from fastapi import Request, Response
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, model_validator
 
-from grocy.core.auth import authenticate_request, get_db_session, require_request_permission
+from grocy.api.auth import authenticate_request
+from grocy.api.permissions import require_request_permission
+from grocy.compatibility.native_runtime import native_worker
+from grocy.core.auth import get_db_session
 from grocy.core.errors import GrocyError
 from grocy.core.request_context import bound
 
@@ -79,12 +82,9 @@ class CompatibilityRoute(APIRoute):
                 with bound(request, session, actor):
                     if request.headers.get("content-type") != "application/json":
                         raise GrocyError("Bad Content-Type")
-                    purifier = getattr(
-                        request.state, "native_runtime", request.app.state.input_purifier
-                    )
                     raw = await request.body()
                     if getattr(request.app.state, "use_native_php", False):
-                        body = await purifier.purify(raw)
+                        body = await native_worker(request).purify(raw)
                     else:
                         body = json.loads(raw) if raw else {}
                     if not rule.permission_before_filter:

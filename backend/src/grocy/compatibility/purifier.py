@@ -14,6 +14,8 @@ from typing import Any
 from grocy.core.errors import GrocyError
 from grocy.core.time import server_timezone
 
+StatementExecutor = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
+
 
 class InputPurifier:
     def __init__(
@@ -100,7 +102,7 @@ class InputPurifier:
         default_permissions: list[str],
         datapath: Path,
         configuration: dict[str, Any],
-        execute: Callable[[dict[str, Any]], Awaitable[dict[str, Any]]],
+        execute: StatementExecutor,
         arguments: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         # Grocy's current user is a PHP constant. Each action owns its request context.
@@ -140,7 +142,7 @@ class InputPurifier:
         body: bytes,
         fields: dict[str, Any],
         *,
-        execute: Callable[[dict[str, Any]], Awaitable[dict[str, Any]]] | None = None,
+        execute: StatementExecutor | None = None,
     ) -> Any:
         async with self._lock:
             self._sequence += 1

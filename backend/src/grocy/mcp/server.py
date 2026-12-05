@@ -8,8 +8,9 @@ from typing import Any, get_type_hints
 from fastapi import Request
 from pydantic import ConfigDict, ValidationError, create_model
 
+from grocy.api.auth import authenticate_request
 from grocy.core.actor import Actor
-from grocy.core.auth import authenticate_key, authenticate_request
+from grocy.core.auth import authenticate_key
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.core.request_context import current_actor

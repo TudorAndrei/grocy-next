@@ -12,12 +12,12 @@ from starlette.exceptions import HTTPException
 
 from grocy import __version__
 from grocy.api.compatibility import router as compatibility_router
+from grocy.api.native_protocol import NativeProtocol
 from grocy.api.v2 import router as v2_router
 from grocy.api.v2.setup import setup_token
 from grocy.compatibility.http_request import NativeHttpRequests
 from grocy.compatibility.input import database_error
 from grocy.compatibility.php import php_error
-from grocy.compatibility.protocol import NativeProtocol
 from grocy.compatibility.purifier import InputPurifier
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, grocy_error_handler

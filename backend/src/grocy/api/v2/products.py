@@ -6,6 +6,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel
 from sqlalchemy import text
 
+from grocy.api.auth import AuthenticatedActor
 from grocy.api.v2.schemas import (
     IdName,
     NamedRow,
@@ -16,7 +17,6 @@ from grocy.api.v2.schemas import (
     UserField,
     UserFieldValue,
 )
-from grocy.core.auth import AuthenticatedActor
 from grocy.core.deps import DbSession
 from grocy.core.errors import NotFoundError
 from grocy.db.compatibility_views import configure_compatibility_queries

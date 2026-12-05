@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Request, Response
 
+from grocy.api.auth import AuthenticatedActor
 from grocy.api.compatibility.grocycode import code_response
-from grocy.core.auth import AuthenticatedActor
 from grocy.core.deps import DbSession
 from grocy.domains.recipes.presentation import (
     RecipeListItem,

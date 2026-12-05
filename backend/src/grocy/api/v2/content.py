@@ -8,8 +8,8 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
+from grocy.api.auth import AuthenticatedActor
 from grocy.compatibility.sanitizer import render_html
-from grocy.core.auth import AuthenticatedActor
 from grocy.core.deps import DbSession
 from grocy.core.errors import NotFoundError
 from grocy.db.models.catalog import Product

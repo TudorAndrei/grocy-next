@@ -9,10 +9,11 @@ import nh3
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
+from grocy.api.auth import AuthenticatedActor
 from grocy.api.v2.schemas import SqlValue
 from grocy.compatibility.lessql import cookie_parameters
-from grocy.core.auth import AuthenticatedActor
 from grocy.core.deps import DbSession
+from grocy.core.request_context import cookie_header
 from grocy.core.urls import construct_url, request_base
 from grocy.domains.system.service import SystemService
 
@@ -113,9 +114,7 @@ async def about(request: Request, _actor: AuthenticatedActor, session: DbSession
 async def login_context(request: Request) -> LoginContext:
     """Public form targets and cookie presence, without credentials or an authenticated actor."""
     base = request_base(request)
-    header = b"; ".join(
-        value for name, value in request.scope["headers"] if name.lower() == b"cookie"
-    )
+    header = cookie_header(request)
     return LoginContext(
         login_url=construct_url(base, "/login"),
         logout_url=construct_url(base, "/logout"),

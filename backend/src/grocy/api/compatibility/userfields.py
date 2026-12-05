@@ -3,8 +3,8 @@ from typing import Any
 from fastapi import APIRouter, Request, Response
 from sqlalchemy.exc import DBAPIError
 
+from grocy.api.auth import CurrentActor
 from grocy.compatibility.input import database_error, json_body
-from grocy.core.auth import CurrentActor
 from grocy.core.deps import DbSession
 from grocy.domains.catalog.objects import GenericObjectsService, field_response
 

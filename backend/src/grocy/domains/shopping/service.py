@@ -329,7 +329,7 @@ class ShoppingService:
             await self.session.commit()
 
     async def auto_add_missing(self) -> None:
-        from grocy.compatibility import client_defaults
+        from grocy.core.client_defaults import client_defaults
         from grocy.db.models.settings import UserSetting
 
         user_id = self.session.info.get("actor_user_id", 1)
@@ -445,7 +445,7 @@ class ShoppingService:
         if item is None:
             await self.session.commit()
             return
-        from grocy.compatibility import client_defaults
+        from grocy.core.client_defaults import client_defaults
         from grocy.db.models.settings import UserSetting
 
         precision = await self.session.scalar(

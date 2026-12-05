@@ -3,11 +3,17 @@
 from fastapi import Request
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from grocy.api.compatibility.responses import native_configuration, native_response, native_uri
+from grocy.api.auth import authenticate_request
 from grocy.compatibility.generic import NativeStatements
 from grocy.compatibility.http_request import NativeHttpRuntime, NativeHttpTerminal
+from grocy.compatibility.native_runtime import (
+    bind_native_request,
+    native_action,
+    native_configuration,
+    native_response,
+    native_uri,
+)
 from grocy.compatibility.values import decode_value
-from grocy.core.auth import authenticate_request
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, grocy_error_handler
 from grocy.core.request_context import bind_session, set_api_path
@@ -44,8 +50,7 @@ class NativeProtocol:
                     await runtime.finish()
                     return
                 context = result["context"]
-                request.state.native_runtime = runtime
-                request.state.native_context = context
+                bind_native_request(request, runtime, context)
                 bind_session(request, session)
                 session.info["native_user_defaults"] = {
                     "stock_due_soon_days": decode_value(context["stock_due_soon_days"])
@@ -85,19 +90,13 @@ class NativeProtocol:
                                 headers.append((b"location", context["login_url"].encode()))
                         await runtime.emit(status, headers, body)
                     else:
-                        await runtime.native_action(
-                            route="http_dispatch",
-                            object_id="",
-                            user_id=actor.user_id,
-                            method=scope["method"],
+                        await native_action(
+                            request,
+                            session,
+                            "http_dispatch",
+                            "",
+                            actor.user_id,
                             body=b"",
-                            content_type=request.headers.get("content-type"),
-                            query_string=scope["query_string"],
-                            uri=native_uri(request),
-                            headers=scope["headers"],
-                            default_permissions=settings.default_permissions,
-                            datapath=settings.datapath.resolve(),
-                            configuration=native_configuration(session),
                             execute=statements.execute,
                         )
                 await runtime.finish()

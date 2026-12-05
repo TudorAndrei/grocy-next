@@ -3,8 +3,8 @@
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from grocy.api.auth import AuthenticatedActor
 from grocy.api.v2.schemas import MealPlanSectionRow
-from grocy.core.auth import AuthenticatedActor
 from grocy.core.deps import DbSession
 from grocy.domains.recipes.sections import mealplan_section_editor, mealplan_sections
 

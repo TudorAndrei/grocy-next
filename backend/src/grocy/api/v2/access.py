@@ -5,7 +5,7 @@ from fastapi import APIRouter, Response
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from grocy.core.auth import AuthenticatedActor, CurrentActor
+from grocy.api.auth import AuthenticatedActor, CurrentActor
 from grocy.core.deps import DbSession
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.core.permissions import PERMISSIONS

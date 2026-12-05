@@ -3,8 +3,8 @@ from decimal import Decimal
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
+from grocy.api.auth import CurrentActor
 from grocy.api.v2.schemas import StockBooking
-from grocy.core.auth import CurrentActor
 from grocy.core.deps import DbSession
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.db.models.mealplan import MealPlanEntry

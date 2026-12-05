@@ -15,9 +15,9 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy import __version__
-from grocy.compatibility import client_defaults
 from grocy.compatibility.auth import auth_class_name
 from grocy.compatibility.php import INT_MAX, INT_MIN, numeric_value, php_error, php_string
+from grocy.core.client_defaults import client_defaults
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError
 from grocy.core.php_values import empty

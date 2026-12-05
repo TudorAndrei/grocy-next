@@ -3,7 +3,7 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from grocy.core.auth import CurrentActor
+from grocy.api.auth import CurrentActor
 from grocy.core.deps import DbSession
 from grocy.mcp.server import TOOL_CATALOG, dispatch
 

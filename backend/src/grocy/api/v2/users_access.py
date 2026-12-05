@@ -5,8 +5,8 @@ from typing import Any
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
+from grocy.api.auth import AuthenticatedActor
 from grocy.api.v2.schemas import Row, SqlValue, UserField, UserFieldValue, UserRow
-from grocy.core.auth import AuthenticatedActor
 from grocy.core.deps import DbSession
 from grocy.domains.users.presentation import UsersPresentation
 

@@ -6,13 +6,13 @@ from email.utils import formatdate
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.exc import DBAPIError
 
+from grocy.api.auth import AuthenticatedActor
 from grocy.compatibility.input import database_error
 from grocy.compatibility.lessql import cookie_parameters
 from grocy.compatibility.php import php_error
-from grocy.core.auth import AuthenticatedActor
 from grocy.core.deps import DbSession
 from grocy.core.errors import GrocyError, grocy_error_handler
-from grocy.core.request_context import legacy_page
+from grocy.core.request_context import cookie_header, legacy_page
 from grocy.core.urls import construct_url, request_base
 from grocy.domains.users import native_login
 
@@ -56,9 +56,7 @@ async def process_login(request: Request, session: DbSession) -> Response:
 async def process_logout(
     request: Request, _actor: AuthenticatedActor, session: DbSession
 ) -> Response:
-    header = b"; ".join(
-        value for name, value in request.scope["headers"] if name.lower() == b"cookie"
-    )
+    header = cookie_header(request)
     await native_login.logout(session, cookie_parameters(header).get("grocy_session"))
     return Response(
         status_code=302,

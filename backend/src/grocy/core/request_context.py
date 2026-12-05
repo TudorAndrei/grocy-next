@@ -46,6 +46,21 @@ def is_legacy_page(request: HTTPConnection) -> bool:
     return bool(request.scope.get(_LEGACY_PAGE))
 
 
+def header_values(request: HTTPConnection, name: str) -> list[bytes]:
+    """Every raw value of one header, in the order the client sent them."""
+    wanted = name.lower().encode()
+    return [value for key, value in request.scope["headers"] if key.lower() == wanted]
+
+
+def joined_header(request: HTTPConnection, name: str) -> bytes:
+    """One header as PHP's $_SERVER sees it: values trimmed and joined with commas."""
+    return b", ".join(value.strip(b" \t") for value in header_values(request, name))
+
+
+def cookie_header(request: HTTPConnection) -> bytes:
+    return b"; ".join(header_values(request, "cookie"))
+
+
 def bind_session(request: HTTPConnection, session: AsyncSession) -> None:
     setattr(request.state, _SESSION, session)
 

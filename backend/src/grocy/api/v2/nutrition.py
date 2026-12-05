@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, File, Form, Query, Response, UploadFile
 from fastapi.responses import FileResponse
 
-from grocy.core.auth import CurrentActor
+from grocy.api.auth import CurrentActor
 from grocy.core.config import get_settings
 from grocy.core.deps import DbSession, NutritionSvc
 from grocy.core.errors import GrocyError, NotFoundError

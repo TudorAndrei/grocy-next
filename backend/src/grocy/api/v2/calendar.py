@@ -5,8 +5,8 @@ from typing import Any
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
+from grocy.api.auth import AuthenticatedActor
 from grocy.api.v2.schemas import SqlValue
-from grocy.core.auth import AuthenticatedActor
 from grocy.core.deps import CalendarSvc
 from grocy.core.urls import request_base
 from grocy.domains.system.service import SystemService

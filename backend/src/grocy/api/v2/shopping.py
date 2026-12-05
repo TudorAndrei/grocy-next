@@ -6,6 +6,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
+from grocy.api.auth import AuthenticatedActor, CurrentActor
 from grocy.api.v2.schemas import (
     FieldDefinition,
     IdName,
@@ -15,7 +16,6 @@ from grocy.api.v2.schemas import (
     StockBooking,
     UnitConversion,
 )
-from grocy.core.auth import AuthenticatedActor, CurrentActor
 from grocy.core.deps import DbSession, ShoppingSvc
 from grocy.core.errors import NotFoundError
 from grocy.db.models.shopping import ShoppingList

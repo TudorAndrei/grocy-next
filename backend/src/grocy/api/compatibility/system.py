@@ -5,10 +5,10 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
 
+from grocy.api.auth import AuthenticatedActor, CurrentActor
 from grocy.compatibility.input import json_body
 from grocy.compatibility.lessql import query_parameters
 from grocy.compatibility.php import PhpJSONResponse, php_error, php_json
-from grocy.core.auth import AuthenticatedActor, CurrentActor
 from grocy.core.config import get_settings
 from grocy.core.deps import DbSession
 from grocy.core.request_context import legacy_page

@@ -15,11 +15,11 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
-from grocy.compatibility import client_defaults
 from grocy.compatibility.input import database_error
 from grocy.compatibility.php import loose_equals, php_string
 from grocy.compatibility.rows import save_rows
 from grocy.core.actor import Actor
+from grocy.core.client_defaults import client_defaults
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError
 from grocy.core.php_values import empty, is_numeric

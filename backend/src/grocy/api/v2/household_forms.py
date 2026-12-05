@@ -7,8 +7,8 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 from sqlalchemy import text
 
+from grocy.api.auth import AuthenticatedActor
 from grocy.api.v2.schemas import IdName, Row, UserChoice
-from grocy.core.auth import AuthenticatedActor
 from grocy.core.deps import DbSession, HouseholdSvc
 from grocy.core.time import server_timestamp, server_timezone
 from grocy.domains.catalog.objects import GenericObjectsService

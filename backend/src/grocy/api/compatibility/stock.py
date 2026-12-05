@@ -5,6 +5,7 @@ from fastapi import APIRouter, Query, Request, Response
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from grocy.api.auth import AuthenticatedActor, CurrentActor
 from grocy.api.compatibility.stock_input import ShoppingInput, StockInput
 from grocy.compatibility.lessql import query_parameters, query_rows
 from grocy.compatibility.php import (
@@ -15,7 +16,6 @@ from grocy.compatibility.php import (
     int_argument,
     intval,
 )
-from grocy.core.auth import AuthenticatedActor, CurrentActor
 from grocy.core.deps import DbSession, ShoppingSvc, StockSvc
 from grocy.core.errors import GrocyError
 from grocy.core.php_values import empty, is_numeric

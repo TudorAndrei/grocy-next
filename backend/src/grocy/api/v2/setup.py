@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select, text
 from starlette.concurrency import run_in_threadpool
 
-from grocy.core.auth import AuthenticatedActor
+from grocy.api.auth import AuthenticatedActor
 from grocy.core.config import get_settings
 from grocy.core.deps import DbSession
 from grocy.core.errors import ConflictError, GrocyError, UnauthorizedError
