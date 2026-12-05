@@ -96,10 +96,31 @@ Editors open in side sheets with fixed submit controls.
   remove a picture chosen with the system photo picker.
 
 This client does not provide full Grocy Android or Grocy API screen parity.
-Barcode input supports manual entry and connected keyboard-style scanners; it does
-not access a camera. Shopping requires an active server connection: there is no
-offline cache or queued synchronization. Dark/dynamic themes and
-OpenFoodFacts/OpenBeautyFacts lookup are not implemented.
+Barcode input supports manual entry and connected keyboard-style scanners. Batch
+also has a camera Scan button. NSH 0.8.1 has no barcode or camera-preview API
+(`nsh-extra` Camera takes one still photo), so the button runs the browser's
+`BarcodeDetector` in an inline-HTML web view with `capabilities.webview.media`
+`camera`. It works only where that web view has camera access and `BarcodeDetector`
+(not yet verified on a device); otherwise, or if permission is denied, it explains
+the failure and you type the code. `nsh.json` now declares `capabilities` (network,
+web view, clipboard, picker, status bar), so any new capability needs an entry there.
+The reusable `ScanButton` is in `scanner.tsx`; Stock and Shopping do not use it yet.
+
+Light, Dark and System appearances are in Settings. Dark follows the same Quiet
+Precision palette, with the same saffron accent. The choice is saved in NSH Storage.
+There is no dynamic (Material You) theme.
+
+Shopping keeps its last loaded lists, products and units in NSH Storage and shows them
+when the server is unreachable. A check or uncheck that cannot reach the server is
+queued (in `offline.ts`, through `Api`) and replayed in order when the connection
+returns; an indicator shows "Offline — N changes pending". Other edits, including
+creating, deleting, quantity edits and Put away, still need a connection. A queued
+change the server later refuses is dropped and reported. The cache holds household
+data on the device unencrypted; the API key is never stored.
+
+OpenFoodFacts: the server has a bundled `OpenFoodFactsBarcodeLookupPlugin` (set
+`GROCY_STOCK_BARCODE_LOOKUP_PLUGIN`), but this client does not call the external
+lookup yet. OpenBeautyFacts lookup does not exist.
 
 Rich-text editing, advanced recurrence, API key expiry dates, user pictures, and
 file or image values in custom records are available through the API but have no
