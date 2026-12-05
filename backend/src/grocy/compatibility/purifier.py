@@ -3,21 +3,26 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 import json
-from collections.abc import Awaitable, Callable
-from contextlib import suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
+from grocy.compatibility.php_worker import (
+    ControlChannel,
+    StatementExecutor,
+    action_fields,
+    drain_stderr,
+    runtime_version,
+    stop_process,
+)
 from grocy.core.errors import GrocyError
 from grocy.core.time import server_timezone
 
-StatementExecutor = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
-
 
 class InputPurifier:
+    """One PHP CLI worker on stdin and stdout, restarted after any failure."""
+
     def __init__(
         self,
         executable: str,
@@ -33,7 +38,7 @@ class InputPurifier:
         self._process: asyncio.subprocess.Process | None = None
         self._stderr: asyncio.Task[None] | None = None
         self._cache: TemporaryDirectory[str] | None = None
-        self._sequence = 0
+        self._channel = ControlChannel("PHP purifier", self._send_line, self._read_message)
 
     async def start(self) -> None:
         async with self._lock:
@@ -62,27 +67,36 @@ class InputPurifier:
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
-            self._stderr = asyncio.create_task(self._drain_stderr(self._process))
+            self._stderr = asyncio.create_task(drain_stderr(self._process))
             async with asyncio.timeout(10):
                 if self._process.stdout is None:
                     raise RuntimeError("The PHP purifier has no output pipe")
                 hello = json.loads(await self._process.stdout.readline())
-            if not isinstance(hello, dict):
-                raise RuntimeError("The PHP purifier sent an invalid startup message")
-            if not hello.get("ready") or hello.get("version") != "4.18.0":
-                raise RuntimeError(hello.get("error", "The PHP purifier version is incorrect"))
-            if not isinstance(hello.get("php_version"), str):
-                raise RuntimeError("The PHP purifier did not report its runtime version")
-            self.php_version = hello["php_version"]
+            self.php_version = runtime_version(hello, "PHP purifier")
         except BaseException:
             await self._stop()
             raise
 
-    @staticmethod
-    async def _drain_stderr(process: asyncio.subprocess.Process) -> None:
-        if process.stderr is not None:
-            while await process.stderr.read(8192):
-                pass
+    def _pipes(self) -> tuple[asyncio.StreamWriter, asyncio.StreamReader]:
+        process = self._process
+        if process is None or process.stdin is None or process.stdout is None:
+            raise RuntimeError("The PHP purifier is not running")
+        return process.stdin, process.stdout
+
+    async def _send_line(self, line: bytes) -> None:
+        stdin, _stdout = self._pipes()
+        stdin.write(line)
+        await stdin.drain()
+
+    async def _read_message(self) -> Any:
+        _stdin, stdout = self._pipes()
+        data = bytearray()
+        while not data.endswith(b"\n"):
+            chunk = await stdout.read(65536)
+            if not chunk:
+                raise RuntimeError("The PHP purifier stopped before it sent a response")
+            data.extend(chunk)
+        return json.loads(data)
 
     async def purify(self, body: bytes) -> Any:
         return await self._request(body, {})
@@ -114,23 +128,19 @@ class InputPurifier:
         try:
             return await worker._request(
                 body,
-                {
-                    "operation": "action",
-                    "route": route,
-                    "object_id": object_id,
-                    "user_id": user_id,
-                    "method": method,
-                    "content_type": content_type,
-                    "query_string": base64.b64encode(query_string).decode("ascii"),
-                    "uri": uri,
-                    "headers": [
-                        [base64.b64encode(name).decode(), base64.b64encode(value).decode()]
-                        for name, value in headers
-                    ],
-                    "default_permissions": default_permissions,
-                    "configuration": configuration,
-                    "arguments": arguments or {},
-                },
+                action_fields(
+                    route=route,
+                    object_id=object_id,
+                    user_id=user_id,
+                    method=method,
+                    content_type=content_type,
+                    query_string=query_string,
+                    uri=uri,
+                    headers=headers,
+                    default_permissions=default_permissions,
+                    configuration=configuration,
+                    arguments=arguments,
+                ),
                 execute=execute,
             )
         finally:
@@ -145,44 +155,10 @@ class InputPurifier:
         execute: StatementExecutor | None = None,
     ) -> Any:
         async with self._lock:
-            self._sequence += 1
-            message = json.dumps(
-                {"id": self._sequence, "json": base64.b64encode(body).decode("ascii"), **fields},
-                separators=(",", ":"),
-            ).encode()
+            message = self._channel.message(body, fields)
             try:
                 await self._start()
-                process = self._process
-                if process is None or process.stdin is None or process.stdout is None:
-                    raise RuntimeError("The PHP purifier is not running")
-                process.stdin.write(message + b"\n")
-                await process.stdin.drain()
-                while True:
-                    data = bytearray()
-                    while not data.endswith(b"\n"):
-                        chunk = await process.stdout.read(65536)
-                        if not chunk:
-                            raise RuntimeError("The PHP purifier stopped before it sent a response")
-                        data.extend(chunk)
-                    response = json.loads(data)
-                    if (
-                        not isinstance(response, dict)
-                        or response.get("id") != self._sequence
-                        or response.get("ok") is not True
-                    ):
-                        raise RuntimeError("The PHP purifier could not process this request")
-                    if "query" not in response:
-                        return response["body"]
-                    if execute is None:
-                        raise RuntimeError("The PHP worker requested an unexpected SQL query")
-                    result = await execute(response["query"])
-                    process.stdin.write(
-                        json.dumps(
-                            {"id": self._sequence, "resume": result}, separators=(",", ":")
-                        ).encode()
-                        + b"\n"
-                    )
-                    await process.stdin.drain()
+                return await self._channel.exchange(message, execute)
             except asyncio.CancelledError:
                 await self._stop()
                 raise
@@ -195,20 +171,8 @@ class InputPurifier:
 
     async def _stop(self) -> None:
         process, self._process = self._process, None
-        if process is not None and process.returncode is None:
-            with suppress(ProcessLookupError):
-                process.terminate()
-            try:
-                await asyncio.wait_for(process.wait(), timeout=2)
-            except TimeoutError:
-                with suppress(ProcessLookupError):
-                    process.kill()
-                await process.wait()
-        if self._stderr is not None:
-            self._stderr.cancel()
-            with suppress(asyncio.CancelledError, OSError):
-                await self._stderr
-            self._stderr = None
+        stderr, self._stderr = self._stderr, None
+        await stop_process(process, stderr)
 
     async def close(self) -> None:
         async with self._lock:

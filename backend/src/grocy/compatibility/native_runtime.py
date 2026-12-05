@@ -10,7 +10,7 @@ from fastapi import Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.generic import NativeStatements
-from grocy.compatibility.purifier import InputPurifier, StatementExecutor
+from grocy.compatibility.php_worker import NativeWorker, StatementExecutor
 from grocy.core.actor import Actor
 from grocy.core.auth import MissingKeyUser, actor_for_user, key_actor
 from grocy.core.config import OPEN_MODES, get_settings
@@ -20,13 +20,13 @@ from grocy.core.request_context import joined_header
 from grocy.core.routing import is_calendar_feed
 
 
-def bind_native_request(request: Request, worker: InputPurifier, context: dict[str, Any]) -> None:
+def bind_native_request(request: Request, worker: NativeWorker, context: dict[str, Any]) -> None:
     """Keep the PHP worker that owns this HTTP request and the context it resolved."""
     request.state.native_runtime = worker
     request.state.native_context = context
 
 
-def native_worker(request: Request) -> InputPurifier | None:
+def native_worker(request: Request) -> NativeWorker | None:
     """The request's own PHP worker, else the shared input purifier. None in Python mode."""
     return getattr(request.state, "native_runtime", None) or getattr(
         request.app.state, "input_purifier", None
