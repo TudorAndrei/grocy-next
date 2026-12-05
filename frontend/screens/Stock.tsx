@@ -25,6 +25,7 @@ import {
 } from "../ui";
 import { Nutrition, NutritionHistory } from "./Nutrition";
 import { Ruler, relativeDays, type RulerItem } from "./Ruler";
+import { ScanButton } from "../scanner";
 import { Grocycode, Picture, PrintLabel, PrintResult, printing } from "./Media";
 import { LocationContents, MergeProduct, PriceHistory } from "./StockTools";
 
@@ -701,6 +702,20 @@ export function Stock(p: { api: Api }) {
                 onSubmit={() => void lookupBarcode()}
               />
             </View>
+            <ScanButton
+              disabled={scanBusy() || op.busy()}
+              onProblem={(m) => {
+                scanError.set(m);
+                if (m) {
+                  unmatched.set("");
+                  found.set(null);
+                }
+              }}
+              onScan={(code) => {
+                barcode.set(code);
+                void lookupBarcode();
+              }}
+            />
             <Action
               label={scanBusy() ? "Looking up barcode…" : "Look up barcode"}
               icon="search"
