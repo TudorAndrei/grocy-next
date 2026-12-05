@@ -110,6 +110,15 @@ export function dueSoonByDate(r: Row) {
   return inStock(r) && days >= 0 && days <= dueSoon("stock");
 }
 
+/** The signed-in user's id; null when the server does not say, so nothing is marked as yours. */
+export async function currentUserId(api: Api, signal?: AbortSignal): Promise<number | null> {
+  const me = await api
+    .request<Row[] | Row>("/api/user", "GET", undefined, signal)
+    .catch(() => null);
+  const current = Array.isArray(me) ? me[0] : me;
+  return current?.id == null ? null : Number(current.id);
+}
+
 /** The product a barcode belongs to (null when the answer names none) and its stock amount. */
 export async function productByBarcode(api: Api, code: string) {
   const found = await api.request<Row>(

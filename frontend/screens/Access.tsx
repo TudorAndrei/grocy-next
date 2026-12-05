@@ -21,7 +21,7 @@ import {
 } from "../ui";
 import { addDays, dateISO, isNever, shortDate } from "../format";
 import { t, raw, type Msg } from "../i18n";
-import { routes, getRows } from "../queries";
+import { routes, getRows, currentUserId } from "../queries";
 
 /** Plain names for Grocy's permission hierarchy, by permission name. */
 const permissionLabels: Record<string, string> = {
@@ -81,10 +81,9 @@ function Users(p: { api: Api }) {
   const state = remote(async (s) => {
     const [users, me] = await Promise.all([
       getRows(p.api, routes.users, s),
-      p.api.request<Row[] | Row>("/api/user", "GET", undefined, s).catch(() => null),
+      currentUserId(p.api, s),
     ]);
-    const current = Array.isArray(me) ? me[0] : me;
-    return { users, current: current?.id == null ? null : Number(current.id) };
+    return { users, current: me };
   });
   const op = operations(state.refresh);
   const query = signal(""),
@@ -442,10 +441,9 @@ function Keys(p: { api: Api }) {
     const [keys, users, me] = await Promise.all([
       p.api.v2("/api/v2/api-keys", { signal: s }),
       getRows(p.api, routes.users, s),
-      p.api.request<Row[] | Row>("/api/user", "GET", undefined, s).catch(() => null),
+      currentUserId(p.api, s),
     ]);
-    const current = Array.isArray(me) ? me[0] : me;
-    return { keys, users, current: current?.id == null ? "" : String(current.id) };
+    return { keys, users, current: me == null ? "" : String(me) };
   });
   const op = operations(state.refresh);
   const deleting = signal<number | null>(null),

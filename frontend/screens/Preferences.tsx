@@ -71,6 +71,7 @@ export function Preferences(p: { api: Api }) {
     }
     const [lists, shared] = await Promise.all([
       p.api.v2(routes.shoppingLists, { signal: s }),
+      // A server without a sharing link still offers the calendar download.
       p.api.request<Row>("/api/calendar/ical/sharing-link", "GET", undefined, s).catch(() => null),
     ]);
     link.set(String(shared?.url ?? ""));
