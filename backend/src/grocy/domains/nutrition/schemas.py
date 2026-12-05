@@ -1,3 +1,4 @@
+from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Any
@@ -155,3 +156,30 @@ class NutritionRevisionView(BaseModel):
     review_status: str
     change_summary: str | None
     actor_id: int | None
+
+
+class NutritionEvidenceView(BaseModel):
+    id: int
+    product_id: int
+    revision: int
+    current_revision: bool
+    source_type: str
+    photo_path: str | None
+    external_url: str | None
+    file_url: str | None
+    barcode: str | None
+    notes: str | None
+    contributor_id: int | None
+    created_at: datetime
+
+
+class NutritionEvidenceReference(BaseModel):
+    """Attach a file uploaded earlier (`nutrition/<name>`) or an external web address."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source_type: SourceType = SourceType.PACKAGING_LABEL
+    photo_path: str | None = None
+    external_url: str | None = None
+    barcode: str | None = None
+    notes: str | None = None

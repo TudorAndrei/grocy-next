@@ -397,6 +397,13 @@ class RecipesService:
         base = Decimal(recipe.base_servings)
         return target / base
 
+    async def scaled_ingredients(
+        self, recipe: Recipe, servings: Decimal | None = None
+    ) -> tuple[Decimal, list[dict]]:
+        """Return the target servings and every ingredient, nested recipes included."""
+        target = servings if servings is not None else Decimal(recipe.desired_servings)
+        return target, await self._expanded_positions(recipe, self._scale(recipe, servings))
+
     async def _expanded_positions(self, recipe: Recipe, scale: Decimal) -> list[dict]:
         positions: list[dict] = []
         await self._collect_positions(recipe, scale, positions, stack=set())
