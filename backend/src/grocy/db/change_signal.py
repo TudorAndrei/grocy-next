@@ -27,7 +27,8 @@ try:
 except ImportError:  # Windows has no flock; the release Linux runtime does.
     fcntl = None
 
-AUTHENTICATION_WRITE = {"grocy_authentication_write": True}
+_AUTHENTICATION_OPTION = "grocy_authentication_write"
+AUTHENTICATION_WRITE = {_AUTHENTICATION_OPTION: True}
 _STATE = "grocy_change_signal"
 _local_locks: dict[Path, threading.Lock] = {}
 _engines: WeakKeyDictionary[Engine, tuple[Path, float]] = WeakKeyDictionary()
@@ -38,9 +39,9 @@ def lock_path(database: Path) -> Path:
     return database.with_name(database.name + ".changes.lock")
 
 
-def _fingerprint(path: Path) -> tuple[int, int] | None:
+def _wal_fingerprint(database: Path) -> tuple[int, int] | None:
     try:
-        stat = path.stat()
+        stat = Path(str(database) + "-wal").stat()
         return stat.st_mtime_ns, stat.st_size
     except FileNotFoundError:
         return None
@@ -107,7 +108,7 @@ async def _acquire(changes: _Changes) -> None:
         # SQL already owns SQLite's writer lock. A previous writer's publication
         # has now finished, so auth cannot restore an earlier business timestamp.
         changes.previous = changes.path.stat()
-        changes.wal = _fingerprint(Path(str(changes.path) + "-wal"))
+        changes.wal = _wal_fingerprint(changes.path)
     except BaseException:
         changes.release()
         raise
@@ -141,7 +142,7 @@ def install_change_signal(engine: Engine, path: Path, timeout: float) -> None:
     @event.listens_for(engine, "after_cursor_execute")
     def after_statement(connection, _cursor, _statement, _parameters, context, _many):
         changes = connection.info.get(_STATE)
-        if changes is not None and context.execution_options.get("grocy_authentication_write"):
+        if changes is not None and context.execution_options.get(_AUTHENTICATION_OPTION):
             changes.authentication += changes.count - context.grocy_changes_before
 
 
@@ -191,7 +192,7 @@ def _committed(session: Session) -> None:
     try:
         physical_change = (
             path.stat().st_mtime_ns != changes.previous.st_mtime_ns
-            or _fingerprint(Path(str(path) + "-wal")) != changes.wal
+            or _wal_fingerprint(path) != changes.wal
         )
         if changes.business and physical_change:
             os.utime(path, None)

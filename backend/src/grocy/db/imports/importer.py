@@ -7,7 +7,7 @@ from contextlib import closing
 from datetime import date
 from pathlib import Path
 
-from sqlalchemy import Date, DateTime, Text, create_engine, event, literal
+from sqlalchemy import Date, DateTime, Text, create_engine, literal
 
 from grocy.db.compatibility_views import register_compatibility_functions
 from grocy.db.imports.validate import validate_grocy_sqlite
@@ -17,6 +17,7 @@ from grocy.db.migrations.pinned.grocy_4_5_0 import (
     legacy_field_ids,
 )
 from grocy.db.models import Base
+from grocy.db.session import configure_engine
 
 _CONVERSION_CACHE = "cache__quantity_unit_conversions_resolved"
 
@@ -54,10 +55,7 @@ def import_grocy_sqlite(source: str | Path, destination: str | Path) -> dict:
                 saved.backup(backup)
         Path(temporary).unlink()
         engine = create_engine(f"sqlite:///{temporary}")
-
-        @event.listens_for(engine, "connect")
-        def foreign_keys(connection, _record):
-            connection.execute("PRAGMA foreign_keys=ON")
+        configure_engine(engine)
 
         Base.metadata.create_all(engine)
         with closing(sqlite3.connect(snapshot)) as source_db, engine.begin() as conn:

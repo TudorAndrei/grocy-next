@@ -1,7 +1,6 @@
 """Relay the pinned PHP controller's status, headers, and response bytes."""
 
 import base64
-from pathlib import Path
 from typing import Any
 from urllib.parse import quote_from_bytes
 
@@ -11,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from grocy.compatibility.generic import NativeStatements
 from grocy.compatibility.purifier import InputPurifier
 from grocy.core.config import get_settings
+from grocy.db.session import sqlite_file
 
 
 def native_response(result: dict[str, Any]) -> Response:
@@ -59,10 +59,8 @@ def native_configuration(session: AsyncSession) -> dict[str, Any]:
     configuration.update(
         {"GROCY_" + name: value for name, value in settings.thermal_printer_configuration().items()}
     )
-    filename = session.get_bind().engine.url.database
-    configuration["NATIVE_DATABASE_FILE"] = (
-        str(Path(filename).resolve()) if filename and filename != ":memory:" else None
-    )
+    database = sqlite_file(session.get_bind().engine.url)
+    configuration["NATIVE_DATABASE_FILE"] = str(database.resolve()) if database else None
     return configuration
 
 

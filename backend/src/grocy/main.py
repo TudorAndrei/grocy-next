@@ -1,7 +1,6 @@
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -30,6 +29,7 @@ from grocy.db.session import (
     configure_sqlite,
     get_engine,
     get_session_factory,
+    sqlite_file,
     upgrade_schema,
 )
 from grocy.mcp.http import create_mcp_http_app, mcp_http_routes
@@ -38,9 +38,8 @@ from grocy.mcp.http import create_mcp_http_app, mcp_http_routes
 @asynccontextmanager
 async def lifespan(_app: FastAPI | None) -> AsyncGenerator[None]:
     settings = get_settings()
-    if settings.active_database_url().startswith("sqlite"):
-        db_path = settings.active_database_url().split("///")[-1]
-        Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+    if database := sqlite_file(settings.active_database_url()):
+        database.parent.mkdir(parents=True, exist_ok=True)
     engine = get_engine(settings)
     await configure_sqlite(engine, settings)
     if settings.auto_create_schema:
@@ -76,7 +75,8 @@ async def lifespan(_app: FastAPI | None) -> AsyncGenerator[None]:
             await http.close()
         if purifier is not None:
             await purifier.close()
-        await close_engines(engine)
+        await engine.dispose()
+        await close_engines()
 
 
 def create_app() -> FastAPI:

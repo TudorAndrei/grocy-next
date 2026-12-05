@@ -4,12 +4,11 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
-from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from grocy.core.config import get_settings
 from grocy.db.compatibility_views import register_compatibility_functions
 from grocy.db.models import Base
-from grocy.db.session import migration_connection
+from grocy.db.session import build_engine, migration_connection
 
 config = context.config
 if config.config_file_name is not None:
@@ -39,11 +38,7 @@ def do_run_migrations(connection: Connection) -> None:
 
 
 async def run_async_migrations() -> None:
-    connectable = async_engine_from_config(
-        config.get_section(config.config_ini_section, {}),
-        prefix="sqlalchemy.",
-        poolclass=pool.NullPool,
-    )
+    connectable = build_engine(get_settings(), poolclass=pool.NullPool)
     async with migration_connection(connectable) as connection:
         await connection.run_sync(do_run_migrations)
     await connectable.dispose()

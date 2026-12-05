@@ -31,19 +31,11 @@ def cmd_init(args: argparse.Namespace) -> int:
 
     from grocy.core.config import get_settings
     from grocy.db.models.users import ApiKey, User, UserPermission
-    from grocy.db.session import get_engine, get_session_factory, upgrade_schema
+    from grocy.db.session import get_engine, get_session_factory, sqlite_file, upgrade_schema
 
     async def initialize():
-        settings = get_settings()
-        database_url = settings.active_database_url()
-        if database_url.startswith("sqlite") and ":memory:" not in database_url:
-            from sqlalchemy.engine import make_url
-
-            database = make_url(database_url).database
-            if database:
-                from pathlib import Path
-
-                Path(database).parent.mkdir(parents=True, exist_ok=True)
+        if database := sqlite_file(get_settings().active_database_url()):
+            database.parent.mkdir(parents=True, exist_ok=True)
         engine = get_engine()
         await upgrade_schema(engine)
         async with get_session_factory()() as session:
