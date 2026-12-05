@@ -2949,6 +2949,16 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * Allergen
+         * @enum {string}
+         */
+        Allergen: "gluten" | "crustaceans" | "eggs" | "fish" | "peanuts" | "soybeans" | "milk" | "nuts" | "celery" | "mustard" | "sesame" | "sulphites" | "lupin" | "molluscs";
+        /**
+         * AllergenStatus
+         * @enum {string}
+         */
+        AllergenStatus: "contains" | "may_contain" | "free";
+        /**
          * BasisUnit
          * @enum {string}
          */
@@ -3116,6 +3126,13 @@ export interface components {
              * @default []
              */
             missing_nutrients: string[];
+            /**
+             * Allergens
+             * @default {}
+             */
+            allergens: {
+                [key: string]: components["schemas"]["AllergenStatus"];
+            };
         };
         /**
          * IngredientStatus
@@ -3310,6 +3327,18 @@ export interface components {
             complete: boolean;
             /** Entry Ids */
             entry_ids: number[];
+            /**
+             * Allergens
+             * @default {}
+             */
+            allergens: {
+                [key: string]: components["schemas"]["AllergenStatus"];
+            };
+            /**
+             * Unknown Allergen Product Ids
+             * @default []
+             */
+            unknown_allergen_product_ids: number[];
         };
         /** MealPlanNutrition */
         MealPlanNutrition: {
@@ -3333,6 +3362,18 @@ export interface components {
             days: components["schemas"]["MealPlanDayNutrition"][];
             /** Entries */
             entries: components["schemas"]["MealNutrition"][];
+            /**
+             * Allergens
+             * @default {}
+             */
+            allergens: {
+                [key: string]: components["schemas"]["AllergenStatus"];
+            };
+            /**
+             * Unknown Allergen Product Ids
+             * @default []
+             */
+            unknown_allergen_product_ids: number[];
         };
         /** MealShoppingBody */
         MealShoppingBody: {
@@ -3369,6 +3410,76 @@ export interface components {
             fiber_g?: number | string | null;
             /** Salt G */
             salt_g?: number | string | null;
+            /** Monounsaturated Fat G */
+            monounsaturated_fat_g?: number | string | null;
+            /** Polyunsaturated Fat G */
+            polyunsaturated_fat_g?: number | string | null;
+            /** Trans Fat G */
+            trans_fat_g?: number | string | null;
+            /** Cholesterol Mg */
+            cholesterol_mg?: number | string | null;
+            /** Sodium Mg */
+            sodium_mg?: number | string | null;
+            /** Polyols G */
+            polyols_g?: number | string | null;
+            /** Starch G */
+            starch_g?: number | string | null;
+            /** Added Sugars G */
+            added_sugars_g?: number | string | null;
+            /** Vitamin A Ug */
+            vitamin_a_ug?: number | string | null;
+            /** Vitamin D Ug */
+            vitamin_d_ug?: number | string | null;
+            /** Vitamin E Mg */
+            vitamin_e_mg?: number | string | null;
+            /** Vitamin K Ug */
+            vitamin_k_ug?: number | string | null;
+            /** Vitamin C Mg */
+            vitamin_c_mg?: number | string | null;
+            /** Thiamin Mg */
+            thiamin_mg?: number | string | null;
+            /** Riboflavin Mg */
+            riboflavin_mg?: number | string | null;
+            /** Niacin Mg */
+            niacin_mg?: number | string | null;
+            /** Vitamin B6 Mg */
+            vitamin_b6_mg?: number | string | null;
+            /** Folate Ug */
+            folate_ug?: number | string | null;
+            /** Vitamin B12 Ug */
+            vitamin_b12_ug?: number | string | null;
+            /** Biotin Ug */
+            biotin_ug?: number | string | null;
+            /** Pantothenic Acid Mg */
+            pantothenic_acid_mg?: number | string | null;
+            /** Potassium Mg */
+            potassium_mg?: number | string | null;
+            /** Chloride Mg */
+            chloride_mg?: number | string | null;
+            /** Calcium Mg */
+            calcium_mg?: number | string | null;
+            /** Phosphorus Mg */
+            phosphorus_mg?: number | string | null;
+            /** Magnesium Mg */
+            magnesium_mg?: number | string | null;
+            /** Iron Mg */
+            iron_mg?: number | string | null;
+            /** Zinc Mg */
+            zinc_mg?: number | string | null;
+            /** Copper Mg */
+            copper_mg?: number | string | null;
+            /** Manganese Mg */
+            manganese_mg?: number | string | null;
+            /** Fluoride Mg */
+            fluoride_mg?: number | string | null;
+            /** Selenium Ug */
+            selenium_ug?: number | string | null;
+            /** Chromium Ug */
+            chromium_ug?: number | string | null;
+            /** Molybdenum Ug */
+            molybdenum_ug?: number | string | null;
+            /** Iodine Ug */
+            iodine_ug?: number | string | null;
         };
         /** Nutrients */
         "Nutrients-Output": {
@@ -3390,6 +3501,76 @@ export interface components {
             fiber_g?: string | null;
             /** Salt G */
             salt_g?: string | null;
+            /** Monounsaturated Fat G */
+            monounsaturated_fat_g?: string | null;
+            /** Polyunsaturated Fat G */
+            polyunsaturated_fat_g?: string | null;
+            /** Trans Fat G */
+            trans_fat_g?: string | null;
+            /** Cholesterol Mg */
+            cholesterol_mg?: string | null;
+            /** Sodium Mg */
+            sodium_mg?: string | null;
+            /** Polyols G */
+            polyols_g?: string | null;
+            /** Starch G */
+            starch_g?: string | null;
+            /** Added Sugars G */
+            added_sugars_g?: string | null;
+            /** Vitamin A Ug */
+            vitamin_a_ug?: string | null;
+            /** Vitamin D Ug */
+            vitamin_d_ug?: string | null;
+            /** Vitamin E Mg */
+            vitamin_e_mg?: string | null;
+            /** Vitamin K Ug */
+            vitamin_k_ug?: string | null;
+            /** Vitamin C Mg */
+            vitamin_c_mg?: string | null;
+            /** Thiamin Mg */
+            thiamin_mg?: string | null;
+            /** Riboflavin Mg */
+            riboflavin_mg?: string | null;
+            /** Niacin Mg */
+            niacin_mg?: string | null;
+            /** Vitamin B6 Mg */
+            vitamin_b6_mg?: string | null;
+            /** Folate Ug */
+            folate_ug?: string | null;
+            /** Vitamin B12 Ug */
+            vitamin_b12_ug?: string | null;
+            /** Biotin Ug */
+            biotin_ug?: string | null;
+            /** Pantothenic Acid Mg */
+            pantothenic_acid_mg?: string | null;
+            /** Potassium Mg */
+            potassium_mg?: string | null;
+            /** Chloride Mg */
+            chloride_mg?: string | null;
+            /** Calcium Mg */
+            calcium_mg?: string | null;
+            /** Phosphorus Mg */
+            phosphorus_mg?: string | null;
+            /** Magnesium Mg */
+            magnesium_mg?: string | null;
+            /** Iron Mg */
+            iron_mg?: string | null;
+            /** Zinc Mg */
+            zinc_mg?: string | null;
+            /** Copper Mg */
+            copper_mg?: string | null;
+            /** Manganese Mg */
+            manganese_mg?: string | null;
+            /** Fluoride Mg */
+            fluoride_mg?: string | null;
+            /** Selenium Ug */
+            selenium_ug?: string | null;
+            /** Chromium Ug */
+            chromium_ug?: string | null;
+            /** Molybdenum Ug */
+            molybdenum_ug?: string | null;
+            /** Iodine Ug */
+            iodine_ug?: string | null;
         };
         /** NutritionBasis */
         "NutritionBasis-Input": {
@@ -3476,6 +3657,10 @@ export interface components {
             barcode?: string | null;
             basis: components["schemas"]["NutritionBasis-Input"];
             nutrients: components["schemas"]["Nutrients-Input"];
+            /** Allergens */
+            allergens?: {
+                [key: string]: components["schemas"]["AllergenStatus"];
+            };
             source?: components["schemas"]["NutritionSource"];
             /** Note */
             note?: string | null;
@@ -3495,6 +3680,10 @@ export interface components {
             barcode?: string | null;
             basis: components["schemas"]["NutritionBasis-Output"];
             nutrients: components["schemas"]["Nutrients-Output"];
+            /** Allergens */
+            allergens?: {
+                [key: string]: components["schemas"]["AllergenStatus"];
+            };
             source?: components["schemas"]["NutritionSource"];
             /** Note */
             note?: string | null;
@@ -3520,6 +3709,10 @@ export interface components {
             /** Serving Size Unit */
             serving_size_unit?: string | null;
             nutrients: components["schemas"]["Nutrients-Output"];
+            /** Allergens */
+            allergens?: {
+                [key: string]: components["schemas"]["AllergenStatus"];
+            };
             source?: components["schemas"]["NutritionSource"] | null;
             /** Updated By */
             updated_by?: number | null;
@@ -3538,6 +3731,10 @@ export interface components {
             basis_quantity: string;
             basis_unit: components["schemas"]["BasisUnit"];
             nutrients: components["schemas"]["Nutrients-Output"];
+            /** Allergens */
+            allergens?: {
+                [key: string]: components["schemas"]["AllergenStatus"];
+            };
             /** Origin */
             origin: string;
             /** Review Status */
@@ -3584,6 +3781,25 @@ export interface components {
             incomplete_nutrients: {
                 [key: string]: number[];
             };
+            /**
+             * Allergens
+             * @default {}
+             */
+            allergens: {
+                [key: string]: components["schemas"]["AllergenStatus"];
+            };
+            /**
+             * Unknown Allergen Product Ids
+             * @default []
+             */
+            unknown_allergen_product_ids: number[];
+            /**
+             * Incomplete Allergens
+             * @default {}
+             */
+            incomplete_allergens: {
+                [key: string]: number[];
+            };
         };
         /** NutritionUpsertRequest */
         NutritionUpsertRequest: {
@@ -3593,6 +3809,10 @@ export interface components {
             barcode?: string | null;
             basis: components["schemas"]["NutritionBasis-Input"];
             nutrients: components["schemas"]["Nutrients-Input"];
+            /** Allergens */
+            allergens?: {
+                [key: string]: components["schemas"]["AllergenStatus"];
+            };
             source?: components["schemas"]["NutritionSource"];
             /** Note */
             note?: string | null;
@@ -3768,6 +3988,25 @@ export interface components {
             missing_conversion_product_ids: number[];
             /** Incomplete Nutrients */
             incomplete_nutrients: {
+                [key: string]: number[];
+            };
+            /**
+             * Allergens
+             * @default {}
+             */
+            allergens: {
+                [key: string]: components["schemas"]["AllergenStatus"];
+            };
+            /**
+             * Unknown Allergen Product Ids
+             * @default []
+             */
+            unknown_allergen_product_ids: number[];
+            /**
+             * Incomplete Allergens
+             * @default {}
+             */
+            incomplete_allergens: {
                 [key: string]: number[];
             };
             /** Recipe Id */

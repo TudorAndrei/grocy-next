@@ -274,3 +274,23 @@ def test_new_tools_run_as_the_calling_users_granted_permissions(
     assert limited.raw("stock_undo", booking_id=1).status_code == 403
     granted = Tools(client, user_headers([24]))
     assert granted("chore_execute", chore_id=1)["done_by_user_id"] > 1
+
+
+def test_nutrition_tools_accept_and_return_micronutrients_and_allergens(call: Tools) -> None:
+    payload = {
+        "basis": {"quantity": "100", "unit": "g"},
+        "nutrients": {"energy_kcal": "50", "vitamin_c_mg": "12", "selenium_ug": "5"},
+        "allergens": {"sesame": "contains", "lupin": "may_contain"},
+    }
+    proposal = call("nutrition_propose_update", payload={"product_id": 1, **payload})
+    assert proposal["payload"]["allergens"] == payload["allergens"]
+    committed = call("nutrition_commit_update", proposal_id=proposal["id"])
+    assert Decimal(committed["nutrients"]["vitamin_c_mg"]) == 12
+    assert committed["allergens"] == payload["allergens"]
+    assert call("nutrition_get", product_id=1)["allergens"] == payload["allergens"]
+    written = call(
+        "nutrition_upsert", product_id=2, payload={**payload, "allergens": {"fish": "free"}}
+    )
+    assert written["allergens"] == {"fish": "free"}
+    bad = call.raw("nutrition_upsert", product_id=2, payload={**payload, "allergens": {"x": "y"}})
+    assert bad.status_code == 422

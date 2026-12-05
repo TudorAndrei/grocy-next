@@ -63,6 +63,17 @@ Permissions are the Grocy permission names. A user with the `ADMIN` permission c
 
 `shopping_list_get` and `shopping_list_add` use shopping list `1` when you omit `shopping_list_id`. This is the default list of a new database. A household can delete or rename it, so call `shopping_lists_list` first and pass the id you mean.
 
+### Nutrition fields and allergens
+
+`nutrition_get`, `nutrition_propose_update` and `nutrition_upsert` use one payload shape. `nutrients` holds these optional values per basis. A missing value is `null`.
+
+- Core: `energy_kj`, `energy_kcal`, `protein_g`, `carbohydrates_g`, `sugars_g`, `fat_g`, `saturated_fat_g`, `fiber_g`, `salt_g`.
+- Fats and carbohydrates: `monounsaturated_fat_g`, `polyunsaturated_fat_g`, `trans_fat_g`, `cholesterol_mg`, `polyols_g`, `starch_g`, `added_sugars_g`. Also `sodium_mg`.
+- Vitamins: `vitamin_a_ug`, `vitamin_d_ug`, `vitamin_e_mg`, `vitamin_k_ug`, `vitamin_c_mg`, `thiamin_mg`, `riboflavin_mg`, `niacin_mg`, `vitamin_b6_mg`, `folate_ug`, `vitamin_b12_ug`, `biotin_ug`, `pantothenic_acid_mg`.
+- Minerals: `potassium_mg`, `chloride_mg`, `calcium_mg`, `phosphorus_mg`, `magnesium_mg`, `iron_mg`, `zinc_mg`, `copper_mg`, `manganese_mg`, `fluoride_mg`, `selenium_ug`, `chromium_ug`, `molybdenum_ug`, `iodine_ug`.
+
+`allergens` is an object that maps an EU allergen to a status. The 14 allergens are `gluten`, `crustaceans`, `eggs`, `fish`, `peanuts`, `soybeans`, `milk`, `nuts`, `celery`, `mustard`, `sesame`, `sulphites`, `lupin`, and `molluscs`. The status is `contains`, `may_contain` (traces), or `free`. An allergen that is absent (or `null`) is unknown, which is not the same as `free`. Proposals, approvals, revisions and restores carry the allergens with the nutrients. A new record replaces the old allergens as a whole.
+
 ### Nutrition totals
 
 `recipe_nutrition_totals` and `meal_plan_nutrition_totals` return the same data as `GET /api/v2/recipes/{id}/nutrition?servings=` and `GET /api/v2/meal-plan/nutrition?start=&end=`.
@@ -70,6 +81,8 @@ Permissions are the Grocy permission names. A user with the `ADMIN` permission c
 - Each ingredient amount converts to the basis unit of the product's nutrition record (per `g`, per `ml`, or per `serving`). The conversion uses the quantity-unit conversions, product-specific ones first. A `g` or `ml` basis needs a quantity unit named gram or millilitre. A `serving` basis reads one stock unit of the product as one serving.
 - Nested recipes are included, scaled by the nesting servings.
 - The result never counts missing data as zero. Each ingredient has a `status`: `ok`, `no_nutrition` (the product has no record), or `no_conversion` (the amount cannot convert to the basis unit). The result lists these product ids, and lists per nutrient the products that lack that value (`incomplete_nutrients`). `complete` is `true` only when every ingredient is `ok`. A nutrient total is `null` when no ingredient supplies it.
+- Optional nutrients (not in the core list) are summed with the same rules. `incomplete_nutrients` names an optional nutrient only when some ingredient supplies it and others do not.
+- `allergens` is the union over the ingredients, and it is not scaled. `contains` wins over `may_contain`. `free` holds only when every ingredient says `free`. An allergen that no ingredient marks present, and that at least one ingredient leaves unknown, is absent. `unknown_allergen_product_ids` lists ingredients with no allergen data, and `incomplete_allergens` lists per allergen the products that leave it unknown. Meal plan results and each day carry the same fields.
 - Meal plan entries of type `note` add nothing and are marked `counted: false`.
 
 Photo decoding and OCR are out of scope for this server. External assistants extract values and submit structured payloads.
