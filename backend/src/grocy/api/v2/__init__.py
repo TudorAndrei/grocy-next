@@ -8,6 +8,7 @@ from grocy.api.v2 import (
     codes,
     content,
     custom_data,
+    download_links,
     files,
     household,
     household_forms,
@@ -38,6 +39,7 @@ router.include_router(mealplan.router)
 router.include_router(mealplan_calendar.router)
 router.include_router(mealplan_sections.router)
 router.include_router(files.router)
+router.include_router(download_links.router)
 router.include_router(battery_overview.router)
 router.include_router(chore_overview.router)
 router.include_router(task_overview.router)
