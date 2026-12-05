@@ -1,4 +1,5 @@
 import { Image, Scroll, Text, View, token, type JSX } from "nsh";
+import { dueSoon, type DueKind } from "./settings";
 import { Button, Input, Select, Sheet, DatePicker, Checkbox } from "nsh/base";
 import "./assets/fonts/Geist-400.woff2";
 import "./assets/fonts/Geist-500.woff2";
@@ -545,7 +546,7 @@ export function dueDays(value?: string | null): number | null {
     ? Math.round((d - Date.parse(dateISO() + "T12:00:00")) / 86400000)
     : null;
 }
-export function dueLabel(value?: string | null): string {
+export function dueLabel(value?: string | null, soon = dueSoon("stock")): string {
   const days = dueDays(value);
   if (days == null) return "";
   return days < 0
@@ -554,18 +555,19 @@ export function dueLabel(value?: string | null): string {
       ? "Due today"
       : days === 1
         ? "Due tomorrow"
-        : days <= 5
+        : days <= soon
           ? `Due in ${days} days`
           : shortDate(value!);
 }
-/** Due text: destructive when overdue, amber within five days, muted after. */
-export function Due(p: { value?: string | null }) {
-  const days = dueDays(p.value) ?? 99;
+/** Due text: destructive when overdue, amber within the due-soon days, muted after. */
+export function Due(p: { value?: string | null; soon?: DueKind }) {
+  const days = () => dueDays(p.value) ?? 99;
+  const soon = () => dueSoon(p.soon ?? "stock");
   return (
     <Text
-      class={`text-[13px] tabular-nums ${days < 0 ? "text-destructive" : days <= 5 ? "text-due" : "text-muted-foreground"}`}
+      class={`text-[13px] tabular-nums ${days() < 0 ? "text-destructive" : days() <= soon() ? "text-due" : "text-muted-foreground"}`}
     >
-      {dueLabel(p.value)}
+      {dueLabel(p.value, soon())}
     </Text>
   );
 }

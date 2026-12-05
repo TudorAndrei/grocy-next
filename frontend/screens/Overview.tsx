@@ -1,6 +1,7 @@
 import { Text, View, type JSX } from "nsh";
 import { Api, type Row } from "../api";
 import { remote, LoadState } from "../data";
+import { dueSoon } from "../settings";
 import { Action, Heading, Note, Subheading, dueDays } from "../ui";
 
 /** A large tabular figure over a short muted label; tone only when the figure means trouble. */
@@ -53,7 +54,7 @@ export function Overview(p: {
   const due = () =>
     inStock().filter((r) => {
       const days = dueDays(r.best_before_date) ?? 99;
-      return days >= 0 && days <= 5;
+      return days >= 0 && days <= dueSoon("stock");
     }).length;
   return (
     <View class="gap-5">
@@ -75,7 +76,15 @@ export function Overview(p: {
           >
             <View class="flex-row flex-wrap gap-x-10 gap-y-4">
               <Figure value={overdue()} label="overdue" tone="destructive" />
-              <Figure value={due()} label="due within five days" tone="due" />
+              <Figure
+                value={due()}
+                label={
+                  dueSoon("stock") === 0
+                    ? "due today"
+                    : `due within ${dueSoon("stock")} ${dueSoon("stock") === 1 ? "day" : "days"}`
+                }
+                tone="due"
+              />
             </View>
             <View class="flex-row flex-wrap gap-2">
               <Action label="Purchase" icon="plus" primary onPress={() => p.batch("Purchase")} />

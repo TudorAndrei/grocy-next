@@ -1,6 +1,7 @@
 import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { type Row } from "../api";
+import { dueSoon } from "../settings";
 import { addDays, dateISO, shortDate } from "../ui";
 
 /** A dated, in-stock product placed on the freshness ruler. */
@@ -68,7 +69,8 @@ function place(items: RulerItem[], span: number, width: number): Placed[] {
  * product hangs from its best-before day; overdue ones sit in a pale red zone
  * left of today, later ones collapse into a dashed zone at the right edge.
  */
-const tone = (days: number) => (days < 0 ? "destructive" : days <= 5 ? "due" : "foreground");
+const tone = (days: number) =>
+  days < 0 ? "destructive" : days <= dueSoon("stock") ? "due" : "foreground";
 export function Ruler(p: {
   items: RulerItem[];
   span: number;
@@ -213,7 +215,7 @@ export function Ruler(p: {
           <Each of={markers()} key={(m: Placed) => m.id}>
             {(m) => (
               <View
-                class={`absolute w-px ${m().days <= 5 ? "bg-due-mark/50" : "bg-input"}`}
+                class={`absolute w-px ${m().days <= dueSoon("stock") ? "bg-due-mark/50" : "bg-input"}`}
                 style={{
                   left: `${m().pct}%`,
                   top: m().lane * LANE + 18,
@@ -225,7 +227,7 @@ export function Ruler(p: {
           <Each of={markers()} key={(m: Placed) => m.id}>
             {(m) => (
               <View
-                class={`absolute w-[7px] h-[7px] -translate-x-1/2 rounded-full ring-2 ring-card ${m().days <= 5 ? "bg-due-mark" : "bg-foreground"}`}
+                class={`absolute w-[7px] h-[7px] -translate-x-1/2 rounded-full ring-2 ring-card ${m().days <= dueSoon("stock") ? "bg-due-mark" : "bg-foreground"}`}
                 style={{ left: `${m().pct}%`, bottom: AXIS - 3 }}
               />
             )}

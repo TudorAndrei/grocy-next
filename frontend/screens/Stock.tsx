@@ -1,6 +1,7 @@
 import { signal, Text, View, windowSize } from "nsh";
 import { Button } from "nsh/base";
 import { Api, message, positive, type Row } from "../api";
+import { consumeAmount, dueSoon } from "../settings";
 import { remote, operations, Feedback, LoadState } from "../data";
 import {
   Action,
@@ -48,7 +49,7 @@ const byName = (a: Row, b: Row) => String(a.product_name).localeCompare(String(b
 const urgency = (a: Row, b: Row) => (daysLeft(a) ?? 999) - (daysLeft(b) ?? 999) || byName(a, b);
 const attention = (r: Row) =>
   Number(r.amount) < Number(r.min_stock_amount) ||
-  (Number(r.amount) > 0 && (dueDays(r.best_before_date) ?? 99) <= 5);
+  (Number(r.amount) > 0 && (dueDays(r.best_before_date) ?? 99) <= dueSoon("stock"));
 
 /**
  * One status filter, two views of it: the urgent statuses are segments above
@@ -63,7 +64,7 @@ const statuses: { value: string; title: string; short?: string; test: (r: Row) =
     title: "Due soon",
     test: (r) => {
       const d = daysLeft(r);
-      return d != null && d >= 0 && d <= 5;
+      return d != null && d >= 0 && d <= dueSoon("stock");
     },
   },
   { value: "low", title: "Below minimum", short: "Below min", test: belowMin },
@@ -96,7 +97,7 @@ const relTone = (d: number | null) =>
     ? "text-muted-foreground"
     : d < 0
       ? "text-destructive font-medium"
-      : d <= 5
+      : d <= dueSoon("stock")
         ? "text-due font-medium"
         : "text-muted-foreground";
 
@@ -106,7 +107,7 @@ const phoneDue = (r: Row) => {
   if (!inStock(r)) return "";
   if (d == null) return dateText(r) === "Never" ? "" : "no date";
   if (d < 0) return `expired ${relativeDays(d)}`;
-  if (d <= 5) return relativeDays(d);
+  if (d <= dueSoon("stock")) return relativeDays(d);
   return calendarDate(r.best_before_date);
 };
 
@@ -338,9 +339,7 @@ export function Stock(p: { api: Api }) {
         details({ product_id: item.id });
         if (action !== "details") {
           amount.set(
-            action === "inventory"
-              ? String(result.stock_amount ?? 0)
-              : String(item.quick_consume_amount || 1),
+            action === "inventory" ? String(result.stock_amount ?? 0) : String(consumeAmount(item)),
           );
           mode.set(action);
         }
@@ -398,7 +397,7 @@ export function Stock(p: { api: Api }) {
     }
   }
   async function quick(r: Row) {
-    const count = Number(r.quick_consume_amount) || 1;
+    const count = consumeAmount(r);
     let transaction = "";
     const ok = await op.run(async () => {
       const result = await p.api.post(`/api/stock/products/${r.product_id}/consume`, {
@@ -416,7 +415,7 @@ export function Stock(p: { api: Api }) {
 
   const row = (r: Row) => {
     const d = daysLeft(r);
-    const use = Number(r.quick_consume_amount) || 1;
+    const use = consumeAmount(r);
     return (
       <View class="flex-row items-center gap-3 md:gap-2 border-b border-border min-h-16 md:min-h-[52px] hover:bg-card">
         <Button

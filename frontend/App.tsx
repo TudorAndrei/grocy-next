@@ -2,6 +2,7 @@ import { effect, mount, signal, Storage, Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Api, message, type Row } from "./api";
 import { changes, remote } from "./data";
+import { loadPrefs } from "./settings";
 import { Action, Count, dueDays, Field, Heading, Icon, Note, Tabs, type IconName } from "./ui";
 import { Nutrition } from "./screens/Nutrition";
 import { Stock } from "./screens/Stock";
@@ -14,6 +15,7 @@ import { Overview } from "./screens/Overview";
 import { Journal } from "./screens/Journal";
 import { CustomData } from "./screens/CustomData";
 import { Access } from "./screens/Access";
+import { Preferences } from "./screens/Preferences";
 function App() {
   const client = signal<Api | null>(null),
     server = signal("http://127.0.0.1:8000"),
@@ -157,6 +159,7 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
     } as Record<string, number>;
   });
   const count = (name: string) => counts.data()?.[name] ?? 0;
+  void loadPrefs(p.api);
   // Refetch the summaries when the destination changes or any screen saves.
   effect(() => {
     page();
@@ -305,7 +308,7 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
                       <Note>Connected to {p.api.base}</Note>
                     </View>
                     <Tabs
-                      items={["Records", "Custom data", "Users and keys"]}
+                      items={["Records", "Custom data", "Users and keys", "Preferences"]}
                       value={settingsTab()}
                       onChange={(v) => settingsTab.set(v)}
                     />
@@ -315,6 +318,8 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
                           <CustomData api={p.api} />
                         ) : tab() === "Users and keys" ? (
                           <Access api={p.api} />
+                        ) : tab() === "Preferences" ? (
+                          <Preferences api={p.api} />
                         ) : (
                           <Catalog api={p.api} />
                         )
