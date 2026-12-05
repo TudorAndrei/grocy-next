@@ -28,10 +28,6 @@ class RecipesService:
         self.stock = StockService(session)
         self.shopping = ShoppingService(session)
 
-    async def list_recipes(self) -> list[Recipe]:
-        stmt = select(Recipe).options(selectinload(Recipe.positions)).order_by(Recipe.name)
-        return list((await self.session.execute(stmt)).scalars().all())
-
     async def get(self, recipe_id: int) -> Recipe:
         stmt = select(Recipe).options(selectinload(Recipe.positions)).where(Recipe.id == recipe_id)
         recipe = (await self.session.execute(stmt)).scalars().first()

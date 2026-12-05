@@ -5,7 +5,7 @@ from decimal import Decimal
 from sqlalchemy import or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.core.errors import GrocyError, NotFoundError
+from grocy.core.errors import GrocyError
 from grocy.db.models.catalog import Product, QuantityUnit
 from grocy.db.models.units import QuantityUnitConversion
 from grocy.db.types import database_time
@@ -14,10 +14,6 @@ from grocy.db.types import database_time
 class UnitsService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
-
-    async def list_units(self) -> list[QuantityUnit]:
-        stmt = select(QuantityUnit).order_by(QuantityUnit.name)
-        return list((await self.session.execute(stmt)).scalars().all())
 
     async def list_conversions(
         self,
@@ -33,35 +29,6 @@ class UnitsService:
                 )
             )
         return list((await self.session.execute(stmt)).scalars().all())
-
-    async def add_conversion(
-        self,
-        from_qu_id: int,
-        to_qu_id: int,
-        factor: Decimal,
-        *,
-        product_id: int | None = None,
-    ) -> QuantityUnitConversion:
-        if from_qu_id == to_qu_id:
-            raise GrocyError("from and to quantity units must differ", code="invalid_conversion")
-        if factor <= 0:
-            raise GrocyError("conversion factor must be positive", code="invalid_factor")
-        for qu_id in (from_qu_id, to_qu_id):
-            if await self.session.get(QuantityUnit, qu_id) is None:
-                raise NotFoundError(f"Quantity unit {qu_id} not found")
-        if product_id is not None and await self.session.get(Product, product_id) is None:
-            raise NotFoundError(f"Product {product_id} not found")
-        row = QuantityUnitConversion(
-            from_qu_id=from_qu_id,
-            to_qu_id=to_qu_id,
-            factor=factor,
-            product_id=product_id,
-        )
-        self.session.add(row)
-        await self.session.flush()
-        await self.session.commit()
-        await self.session.refresh(row)
-        return row
 
     async def convert(
         self,
@@ -151,13 +118,4 @@ class UnitsService:
             "active": unit.active,
             "plural_forms": unit.plural_forms,
             "row_created_timestamp": database_time(unit.row_created_timestamp),
-        }
-
-    def serialize_conversion(self, row: QuantityUnitConversion) -> dict:
-        return {
-            "id": row.id,
-            "from_qu_id": row.from_qu_id,
-            "to_qu_id": row.to_qu_id,
-            "factor": float(row.factor),
-            "product_id": row.product_id,
         }

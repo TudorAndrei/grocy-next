@@ -292,37 +292,6 @@ class ShoppingService:
         await self.session.commit()
         return {"purchased": purchased, "bookings": bookings}
 
-    async def ensure_item(
-        self,
-        product_id: int,
-        amount: Decimal,
-        *,
-        shopping_list_id: int = 1,
-        note: str | None = None,
-    ) -> Decimal:
-        await self._ensure_list(shopping_list_id)
-        await self.products.get(product_id)
-        rows = (
-            (
-                await self.session.execute(
-                    select(ShoppingListItem).where(
-                        ShoppingListItem.product_id == product_id,
-                        ShoppingListItem.shopping_list_id == shopping_list_id,
-                        ShoppingListItem.done == 0,
-                    )
-                )
-            )
-            .scalars()
-            .all()
-        )
-        present = sum((row.amount for row in rows), Decimal("0"))
-        missing = max(Decimal("0"), amount - present)
-        if missing:
-            await self._upsert_item(
-                product_id, missing, shopping_list_id=shopping_list_id, note=note
-            )
-        return missing
-
     async def add_missing_products(self, *, shopping_list_id: int = 1, commit: bool = True) -> None:
         from grocy.domains.stock.service import StockService
 
@@ -493,33 +462,3 @@ class ShoppingService:
         if shopping_list is None:
             raise NotFoundError(f"Shopping list {shopping_list_id} not found")
         return shopping_list
-
-    async def _upsert_item(
-        self,
-        product_id: int,
-        amount: Decimal,
-        *,
-        shopping_list_id: int = 1,
-        note: str | None = None,
-    ) -> None:
-        if not amount.is_finite() or amount <= 0:
-            raise GrocyError("Amount must be positive", code="invalid_amount")
-        stmt = select(ShoppingListItem).where(
-            ShoppingListItem.shopping_list_id == shopping_list_id,
-            ShoppingListItem.product_id == product_id,
-        )
-        item = (await self.session.execute(stmt)).scalars().first()
-        if item is None:
-            item = ShoppingListItem(
-                product_id=product_id,
-                amount=amount,
-                shopping_list_id=shopping_list_id,
-                note=note,
-                qu_id=(await self.products.get(product_id)).qu_id_stock,
-            )
-            self.session.add(item)
-        else:
-            item.amount += amount
-            if note is not None:
-                item.note = note
-        await self.session.commit()
