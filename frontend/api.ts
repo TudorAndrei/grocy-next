@@ -13,6 +13,7 @@ import {
   Unreachable,
   waitsForCreate,
 } from "./offline";
+import { t } from "./i18n";
 /** The client sends Grocy's public contract; all domain decisions stay on the server. */
 export type Row = Record<string, any>;
 export class Api {
@@ -31,10 +32,10 @@ export class Api {
       url.hash
     )
       throw new Error(
-        "Enter an HTTP or HTTPS server URL without credentials, a query, or a fragment.",
+        t("Enter an HTTP or HTTPS server URL without credentials, a query, or a fragment."),
       );
     this.base = url.href.replace(/\/+$/, "");
-    if (!key.trim()) throw new Error("Enter your API key.");
+    if (!key.trim()) throw new Error(t("Enter your API key."));
     void restore(this.base);
   }
   /** Replays queued offline changes in order; it stops while the server is unreachable. */
@@ -98,7 +99,7 @@ export class Api {
       data = null;
     }
     if (text && data === null)
-      throw new Error("The server returned an unexpected response. Check the server URL.");
+      throw new Error(t("The server returned an unexpected response. Check the server URL."));
     return data as T;
   }
   /** A request with the API key whose body and response stay as they are (files, pictures). */
@@ -125,7 +126,10 @@ export class Api {
         );
       // Browsers report a stopped server and a blocked origin (CORS) the same way.
       throw new Unreachable(
-        `Can't reach ${this.base}. Check that the server is running at this address and allows requests from this page.`,
+        t(
+          "Can't reach %s. Check that the server is running at this address and allows requests from this page.",
+          this.base,
+        ),
         { cause: e },
       );
     }
@@ -141,12 +145,12 @@ export class Api {
       const detail = data?.message ?? data?.detail ?? data?.error_message;
       throw new Error(
         response.status === 401
-          ? "API key rejected. Check your connection settings."
+          ? t("API key rejected. Check your connection settings.")
           : typeof detail === "string"
             ? detail
             : Array.isArray(detail)
               ? detail.map((d: Row) => `${d.loc?.join(".")}: ${d.msg}`).join("; ")
-              : `Request failed (${response.status}).`,
+              : t("Request failed (%s).", response.status),
       );
     }
     return response;
@@ -158,7 +162,7 @@ export class Api {
    */
   async downloadUrl(path: string): Promise<string> {
     const link = await this.post("/api/v2/download-links", { path });
-    if (typeof link?.url !== "string") throw new Error("The server returned no download link.");
+    if (typeof link?.url !== "string") throw new Error(t("The server returned no download link."));
     return `${this.base}${link.url}`;
   }
   objects(entity: string) {
@@ -218,7 +222,7 @@ export function positive(value: string, allowZero = false): number {
   const amount = Number(value);
   if (!value.trim() || !Number.isFinite(amount) || (allowZero ? amount < 0 : amount <= 0))
     throw new Error(
-      allowZero ? "Enter a quantity of zero or more." : "Enter a quantity greater than zero.",
+      allowZero ? t("Enter a quantity of zero or more.") : t("Enter a quantity greater than zero."),
     );
   return amount;
 }

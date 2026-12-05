@@ -21,6 +21,7 @@ import {
   dateISO,
   shortDate,
 } from "../ui";
+import { t } from "../i18n";
 
 const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
 
@@ -59,11 +60,11 @@ const permissionLabels: Record<string, string> = {
 };
 
 const has = (r?: Row) => Boolean(r && Number(r.has_permission));
-const keyName = (k: Row) => String(k.description || `Key ${k.id}`);
+const keyName = (k: Row) => String(k.description || t("Key %s", k.id));
 type Permission = { id: number; name: string; parent: number | null; depth: number };
-const label = (perm: Permission) => permissionLabels[perm.name] ?? perm.name;
+const label = (perm: Permission) => t(permissionLabels[perm.name] ?? perm.name);
 const userName = (u?: Row | null) =>
-  u ? String(u.display_name || u.username || `User ${u.id}`) : "";
+  u ? String(u.display_name || u.username || t("User %s", u.id)) : "";
 
 /** Users, their permissions, and the API keys clients connect with. */
 export function Access(p: { api: Api }) {
@@ -86,7 +87,7 @@ function RowAction(p: {
 }) {
   return (
     <Button
-      accessibilityLabel={p.label}
+      accessibilityLabel={t(p.label)}
       disabled={p.disabled}
       onPress={p.onPress}
       class={`w-11 h-11 md:w-8 md:h-8 rounded-md items-center justify-center hover:bg-accent active:bg-accent ${focusRing} disabled:opacity-40`}
@@ -162,14 +163,14 @@ function Users(p: { api: Api }) {
     const ok = await op.run(
       async () => {
         const username = d.username.trim();
-        if (!username) throw new Error("Username is required.");
+        if (!username) throw new Error(t("Username is required."));
         const body: Row = {
           username,
           first_name: d.first_name.trim(),
           last_name: d.last_name.trim(),
         };
         if (id() == null) {
-          if (!d.password) throw new Error("Password is required.");
+          if (!d.password) throw new Error(t("Password is required."));
           body.password = d.password;
           await p.api.post("/api/users", body);
         } else {
@@ -179,7 +180,7 @@ function Users(p: { api: Api }) {
           await p.api.request(`/api/users/${id()}`, "PUT", body);
         }
       },
-      id() == null ? "User added." : "User saved.",
+      id() == null ? t("User added.") : t("User saved."),
     );
     if (ok) editing.set(false);
   }
@@ -200,14 +201,14 @@ function Users(p: { api: Api }) {
       <Feedback error={op.error()} success={op.success()} />
       <Panel
         open={editing()}
-        title={id() == null ? "New user" : "Edit user"}
+        title={id() == null ? t("New user") : t("Edit user")}
         onClose={() => editing.set(false)}
         busy={op.busy()}
         footer={
           <View class="gap-2">
             <Feedback error={op.error()} success="" />
             <Action
-              label={id() == null ? "Create user" : "Save user"}
+              label={id() == null ? t("Create user") : t("Save user")}
               primary
               disabled={op.busy()}
               onPress={() => void save()}
@@ -232,12 +233,12 @@ function Users(p: { api: Api }) {
         />
         <View class="gap-1.5">
           <Field
-            label={id() == null ? "Password" : "New password"}
+            label={id() == null ? t("Password") : t("New password")}
             value={draft().password}
             secret
             onChange={(v) => draft.set({ ...draft(), password: v })}
           />
-          {id() != null ? <Note>Leave blank to keep the current password.</Note> : null}
+          {id() != null ? <Note>{t("Leave blank to keep the current password.")}</Note> : null}
         </View>
         {id() != null ? (
           <Each of={[id()!]}>
@@ -278,7 +279,7 @@ function Users(p: { api: Api }) {
             onSaved={() => {
               permissionsFor.set(null);
               op.error.set("");
-              op.success.set(`Permissions saved for ${userName(u())}.`);
+              op.success.set(t("Permissions saved for %s.", userName(u())));
             }}
           />
         )}
@@ -287,7 +288,7 @@ function Users(p: { api: Api }) {
       {loaded() && !users().length ? (
         <Empty title="No users yet" detail="Add the first user and they will be listed here." />
       ) : loaded() && !visible().length ? (
-        <Empty title="No matches" detail={`No user matches “${query().trim()}”.`}>
+        <Empty title="No matches" detail={t("No user matches “%s”.", query().trim())}>
           <Action label="Clear search" quiet onPress={() => query.set("")} />
         </Empty>
       ) : null}
@@ -307,13 +308,13 @@ function Users(p: { api: Api }) {
                     style={{ numberOfLines: 1 }}
                     class="text-[13px] text-muted-foreground min-w-0 md:flex-1"
                   >
-                    {[u().username, isMe(u()) ? "You" : ""].filter(Boolean).join(" · ")}
+                    {[u().username, isMe(u()) ? t("You") : ""].filter(Boolean).join(" · ")}
                   </Text>
                 </View>
                 <View class="flex-row items-center md:gap-0.5">
                   <RowAction
                     icon="settings"
-                    label={`Permissions for ${userName(u())}`}
+                    label={t("Permissions for %s", userName(u()))}
                     disabled={op.busy()}
                     onPress={() => {
                       deleting.set(null);
@@ -322,14 +323,14 @@ function Users(p: { api: Api }) {
                   />
                   <RowAction
                     icon="pencil"
-                    label={`Edit ${userName(u())}`}
+                    label={t("Edit %s", userName(u()))}
                     disabled={op.busy()}
                     onPress={() => edit(u())}
                   />
                   {isMe(u()) ? null : (
                     <RowAction
                       icon="trash"
-                      label={`Delete ${userName(u())}`}
+                      label={t("Delete %s", userName(u()))}
                       disabled={op.busy()}
                       onPress={() => deleting.set(Number(u().id))}
                     />
@@ -338,7 +339,10 @@ function Users(p: { api: Api }) {
               </View>
               {deleting() === Number(u().id) ? (
                 <ConfirmDelete
-                  text={`Delete ${userName(u())}? Their API keys stop working. This cannot be undone.`}
+                  text={t(
+                    "Delete %s? Their API keys stop working. This cannot be undone.",
+                    userName(u()),
+                  )}
                   keep="Keep user"
                   busy={op.busy()}
                   onKeep={() => deleting.set(null)}
@@ -431,7 +435,7 @@ function Permissions(p: {
   return (
     <Panel
       open
-      title={`Permissions for ${userName(p.user)}`}
+      title={t("Permissions for %s", userName(p.user))}
       onClose={p.onClose}
       busy={saving.busy()}
       footer={
@@ -448,8 +452,10 @@ function Permissions(p: {
     >
       <Note>
         {p.self
-          ? "These are your own permissions. Removing administrator access can lock you out of this screen."
-          : "A permission includes every permission listed under it."}
+          ? t(
+              "These are your own permissions. Removing administrator access can lock you out of this screen.",
+            )
+          : t("A permission includes every permission listed under it.")}
       </Note>
       <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
       <View>
@@ -473,8 +479,8 @@ function Permissions(p: {
 /** Never-expiring keys carry Grocy's far-future date. */
 function expiry(value: unknown): string {
   const text = value == null ? "" : String(value);
-  if (!text || text.slice(0, 4) >= "2888") return "Never expires";
-  return `Expires ${shortDate(text)}`;
+  if (!text || text.slice(0, 4) >= "2888") return t("Never expires");
+  return t("Expires %s", shortDate(text));
 }
 
 function Keys(p: { api: Api }) {
@@ -498,7 +504,7 @@ function Keys(p: { api: Api }) {
   const keys = () => state.data()?.keys ?? [];
   const users = () => state.data()?.users ?? [];
   const ownerName = (id: unknown) =>
-    userName(users().find((u) => String(u.id) === String(id))) || `User ${id}`;
+    userName(users().find((u) => String(u.id) === String(id))) || t("User %s", id);
   function start() {
     deleting.set(null);
     owner.set(state.data()?.current || String(users()[0]?.id ?? ""));
@@ -510,9 +516,9 @@ function Keys(p: { api: Api }) {
   }
   async function create() {
     await op.run(async () => {
-      if (!owner()) throw new Error("Choose who the key belongs to.");
+      if (!owner()) throw new Error(t("Choose who the key belongs to."));
       if (expires() && expires() < dateISO())
-        throw new Error("Choose an expiry date that is today or later.");
+        throw new Error(t("Choose an expiry date that is today or later."));
       const result = await p.api.post("/api/v2/api-keys", {
         user_id: Number(owner()),
         description: description().trim() || null,
@@ -524,9 +530,9 @@ function Keys(p: { api: Api }) {
   async function copy() {
     try {
       await Clipboard.writeText(created() ?? "");
-      copied.set("Key copied.");
+      copied.set(t("Key copied."));
     } catch {
-      copied.set("Couldn’t copy. Select the key and copy it yourself.");
+      copied.set(t("Couldn’t copy. Select the key and copy it yourself."));
     }
   }
   const loaded = () => !state.loading() && !state.error();
@@ -536,11 +542,13 @@ function Keys(p: { api: Api }) {
         <Subheading title="API keys" detail={loaded() ? String(keys().length) : undefined} />
         <Action label="New key" icon="plus" primary onPress={start} />
       </View>
-      <Note>Apps and assistants use a key to connect as a user, with that user’s permissions.</Note>
+      <Note>
+        {t("Apps and assistants use a key to connect as a user, with that user’s permissions.")}
+      </Note>
       <Feedback error={creating() ? "" : op.error()} success={creating() ? "" : op.success()} />
       <Panel
         open={creating()}
-        title={created() ? "Key created" : "New API key"}
+        title={created() ? t("Key created") : t("New API key")}
         onClose={() => {
           creating.set(false);
           created.set(null);
@@ -572,7 +580,7 @@ function Keys(p: { api: Api }) {
       >
         {created() ? (
           <View class="gap-4">
-            <Note>Copy this key now. It will not be shown again.</Note>
+            <Note>{t("Copy this key now. It will not be shown again.")}</Note>
             <Surface>
               <Text accessibilityLabel="New API key" class="text-sm text-foreground font-mono">
                 {created()!}
@@ -639,14 +647,14 @@ function Keys(p: { api: Api }) {
                 </View>
                 <RowAction
                   icon="trash"
-                  label={`Delete ${keyName(k())}`}
+                  label={t("Delete %s", keyName(k()))}
                   disabled={op.busy()}
                   onPress={() => deleting.set(Number(k().id))}
                 />
               </View>
               {deleting() === Number(k().id) ? (
                 <ConfirmDelete
-                  text={`Delete ${keyName(k())}? Apps that use it lose access at once.`}
+                  text={t("Delete %s? Apps that use it lose access at once.", keyName(k()))}
                   keep="Keep key"
                   busy={op.busy()}
                   onKeep={() => deleting.set(null)}

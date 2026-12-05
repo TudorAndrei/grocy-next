@@ -1,4 +1,5 @@
 import { Text, View } from "nsh";
+import { t } from "./i18n";
 
 /*
  * Read-only display of the HTML Grocy keeps in descriptions. There is no HTML
@@ -125,7 +126,7 @@ export function blocks(html: unknown): Block[] {
 /** Formatted, read-only text from Grocy HTML. Plain text passes through as paragraphs. */
 export function RichText(p: { html: unknown; label?: string }) {
   return (
-    <View class="gap-2" accessibilityLabel={p.label}>
+    <View class="gap-2" accessibilityLabel={p.label ? t(p.label) : undefined}>
       <Each of={blocks(p.html)}>
         {(b) =>
           b().kind === "li" ? (

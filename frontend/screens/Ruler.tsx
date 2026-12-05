@@ -3,23 +3,24 @@ import { Button } from "nsh/base";
 import { type Row } from "../api";
 import { dueSoon } from "../settings";
 import { addDays, dateISO, shortDate } from "../ui";
+import { t, tn } from "../i18n";
 
 /** A dated, in-stock product placed on the freshness ruler. */
 export type RulerItem = { id: string; name: string; days: number; row: Row };
 
 /** "in 2 days", "3 days ago", "today", "in 2 months". */
 export function relativeDays(days: number): string {
-  if (days === 0) return "today";
-  if (days === 1) return "tomorrow";
-  if (days === -1) return "yesterday";
+  if (days === 0) return t("today");
+  if (days === 1) return t("tomorrow");
+  if (days === -1) return t("yesterday");
   const a = Math.abs(days);
   const span =
     a < 45
-      ? `${a} days`
+      ? tn("%s day", "%s days", a, a)
       : a < 730
-        ? `${Math.round(a / 30.4)} months`
-        : `${Math.round(a / 365)} years`;
-  return days < 0 ? `${span} ago` : `in ${span}`;
+        ? tn("%s month", "%s months", Math.round(a / 30.4), Math.round(a / 30.4))
+        : tn("%s year", "%s years", Math.round(a / 365), Math.round(a / 365));
+  return days < 0 ? t("%s ago", span) : t("in %s", span);
 }
 
 const LANE = 22; // height of one label row
@@ -106,21 +107,21 @@ export function Ruler(p: {
   const area = () => Math.max(lanes() * LANE + 16, later().length ? (p.compact ? 52 : 92) : 44);
   const weeks = () => Array.from({ length: Math.floor(p.span / 7) }, (_, i) => (i + 1) * 7);
   const ticks = () => Array.from({ length: p.span + 1 }, (_, i) => i);
-  const label = (item: RulerItem) => `${item.name}, best before ${relativeDays(item.days)}`;
+  const label = (item: RulerItem) => t("%s, best before %s", item.name, relativeDays(item.days));
   return (
     <View
-      accessibilityLabel={`Best-before dates over the next ${p.span} days`}
+      accessibilityLabel={t("Best-before dates over the next %s days", p.span)}
       class="rounded-xl border border-border bg-card px-4 md:px-5 pt-3 pb-2.5 gap-2"
     >
       <View class="flex-row items-baseline justify-between gap-3">
         <View class="flex-row items-baseline">
-          <Text class="text-[13px] font-medium text-ink-soft">Best before</Text>
+          <Text class="text-[13px] font-medium text-ink-soft">{t("Best before")}</Text>
           <Text class="text-[13px] text-muted-foreground tabular-nums">
-            {` · next ${p.span} days`}
+            {t(" · next %s days", p.span)}
           </Text>
         </View>
         {p.compact ? null : (
-          <Text class="text-[13px] text-muted-foreground">Select a product to open it</Text>
+          <Text class="text-[13px] text-muted-foreground">{t("Select a product to open it")}</Text>
         )}
       </View>
       <View class="relative flex-row" style={{ height: area() + AXIS }}>
@@ -166,7 +167,7 @@ export function Ruler(p: {
               class="absolute text-[12px] font-medium text-destructive tabular-nums"
               style={{ left: pastX() + 7, top: shownOverdue().length * LANE }}
             >
-              {`+${overdue().length - shownOverdue().length} more`}
+              {t("+%s more", overdue().length - shownOverdue().length)}
             </Text>
           ) : null}
           <Each of={overdue().length ? [pastX()] : []}>
@@ -194,7 +195,7 @@ export function Ruler(p: {
           <View class="absolute left-0 top-0 w-px bg-foreground" style={{ bottom: AXIS }} />
           <View class="absolute bottom-0 left-0 w-16 -translate-x-1/2 items-center">
             <Text style={{ numberOfLines: 1 }} class="text-xs font-semibold text-foreground">
-              Today
+              {t("Today")}
             </Text>
           </View>
           <Each of={weeks()}>
@@ -260,12 +261,12 @@ export function Ruler(p: {
                 <Text class="text-[13px] font-medium text-ink-soft tabular-nums">
                   {`+${later().length}`}
                 </Text>
-                <Text class="text-xs text-muted-foreground">later</Text>
+                <Text class="text-xs text-muted-foreground">{t("later")}</Text>
               </View>
             ) : (
               <View class="gap-0.5">
                 <Text class="text-[12.5px] font-medium text-ink-soft tabular-nums">
-                  {`${later().length} later`}
+                  {t("%s later", later().length)}
                 </Text>
                 <Text
                   style={{ numberOfLines: 4 }}
@@ -305,7 +306,7 @@ function Marker(p: {
   }[p.tone];
   return (
     <Button
-      accessibilityLabel={p.label}
+      accessibilityLabel={t(p.label)}
       onPress={p.onPress}
       class={`absolute h-[18px] items-center gap-1.5 rounded-[3px] hover:bg-accent focus:outline-2 focus:outline-ring ${p.flip ? "flex-row-reverse" : "flex-row"}`}
       style={p.style}

@@ -1,5 +1,6 @@
 import { Image, Scroll, Text, View, token, type JSX } from "nsh";
 import { dueSoon, type DueKind } from "./settings";
+import { dateLocale, formatDate, t, tn } from "./i18n";
 import { Button, Input, Select, Sheet, DatePicker, Checkbox } from "nsh/base";
 import "./assets/fonts/Geist-400.woff2";
 import "./assets/fonts/Geist-500.woff2";
@@ -139,7 +140,7 @@ export function Action(p: {
       : "text-foreground";
   return (
     <Button
-      accessibilityLabel={p.accessibilityLabel ?? p.label}
+      accessibilityLabel={t(p.accessibilityLabel ?? p.label)}
       onPress={p.onPress}
       disabled={p.disabled}
       class={`${p.compact ? "min-h-9 px-2.5" : "min-h-11 md:min-h-9 px-3"} flex-row gap-1.5 rounded-lg justify-center items-center ${shape} ${focusRing} disabled:opacity-40`}
@@ -151,7 +152,7 @@ export function Action(p: {
           tint={p.primary ? "primary-foreground" : p.danger ? "destructive" : "foreground"}
         />
       ) : null}
-      <Text class={`text-sm font-medium ${text}`}>{p.label}</Text>
+      <Text class={`text-sm font-medium ${text}`}>{t(p.label)}</Text>
       {p.shortcut ? (
         <View
           class={`hidden md:flex ml-1 px-1.5 rounded border ${p.primary ? "border-primary-foreground/20" : "border-border"}`}
@@ -191,11 +192,13 @@ export function Segments(p: {
   value: string;
   onChange: (v: string) => void;
   label?: string;
+  /** The labels are the client's own wording; leave them off for names from the server. */
+  fixed?: boolean;
 }) {
   return (
     <Scroll horizontal scrollbar={false} class="max-w-full grow-0">
       <View
-        accessibilityLabel={p.label}
+        accessibilityLabel={p.label ? t(p.label) : undefined}
         class="flex-row gap-0.5 p-0.5 rounded-lg bg-secondary self-start"
       >
         <Each of={p.items}>
@@ -208,7 +211,7 @@ export function Segments(p: {
               <Text
                 class={`text-sm ${p.value === item().value ? "text-foreground font-medium" : "text-muted-foreground"}`}
               >
-                {item().label}
+                {p.fixed ? t(item().label) : item().label}
               </Text>
               {item().count != null ? (
                 <Text class="text-xs tabular-nums text-muted-foreground">
@@ -236,9 +239,9 @@ export function Field(p: {
 }) {
   return (
     <View class="gap-1.5 min-w-0">
-      <Text class="text-[13px] font-medium text-muted-foreground">{p.label}</Text>
+      <Text class="text-[13px] font-medium text-muted-foreground">{t(p.label)}</Text>
       <Input
-        accessibilityLabel={p.label}
+        accessibilityLabel={t(p.label)}
         value={p.value}
         onChange={(e) => p.onChange(e.value)}
         masked={p.secret}
@@ -247,7 +250,7 @@ export function Field(p: {
         keyboardType={p.numeric ? "decimal-pad" : "default"}
         autoFocus={p.autoFocus}
         multiline={p.multiline}
-        placeholder={p.placeholder}
+        placeholder={p.placeholder ? t(p.placeholder) : undefined}
         onSubmit={p.onSubmit}
         class={`min-h-11 md:min-h-10 rounded-lg border border-input bg-card px-3 py-2 text-[15px] text-foreground placeholder:text-muted-foreground ${p.numeric ? "tabular-nums" : ""} focus:border-ring focus:outline-2 focus:outline-ring/30`}
       />
@@ -270,18 +273,18 @@ export function Search(p: {
         <Icon name="search" size={15} />
       </View>
       <Input
-        accessibilityLabel={p.label}
+        accessibilityLabel={t(p.label)}
         value={p.value}
         onChange={(e) => p.onChange(e.value)}
         autoCapitalize="none"
         autoCorrect={false}
-        placeholder={p.placeholder ?? p.label}
+        placeholder={t(p.placeholder ?? p.label)}
         onSubmit={p.onSubmit}
         class="min-h-11 md:min-h-9 rounded-lg border border-input bg-card pl-9 pr-12 py-1.5 text-[15px] md:text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-2 focus:outline-ring/30"
       />
       {p.hint ? (
         <View class="hidden md:flex absolute right-2 px-1.5 rounded border border-border bg-background">
-          <Text class="text-[11px] text-muted-foreground">{p.hint}</Text>
+          <Text class="text-[11px] text-muted-foreground">{t(p.hint)}</Text>
         </View>
       ) : null}
     </View>
@@ -296,7 +299,7 @@ export function Heading(p: { title: string; detail?: string }) {
         role="header"
         class="text-[22px] md:text-2xl font-semibold tracking-tight text-foreground"
       >
-        {p.title}
+        {t(p.title)}
       </Text>
       {p.detail ? <Text class="text-sm text-muted-foreground tabular-nums">{p.detail}</Text> : null}
     </View>
@@ -308,7 +311,7 @@ export function Subheading(p: { title: string; detail?: string }) {
   return (
     <View class="flex-row items-baseline gap-2">
       <Text role="header" class="text-sm font-semibold text-foreground">
-        {p.title}
+        {t(p.title)}
       </Text>
       {p.detail ? (
         <Text class="text-[13px] text-muted-foreground tabular-nums">{p.detail}</Text>
@@ -354,9 +357,9 @@ export function Empty(p: {
         p.plain ? "py-10 items-center gap-2" : "py-10 items-center gap-2 border-b border-border"
       }
     >
-      <Text class="text-[15px] font-medium text-foreground">{p.title}</Text>
+      <Text class="text-[15px] font-medium text-foreground">{t(p.title)}</Text>
       {p.detail ? (
-        <Text class="text-sm text-muted-foreground text-center max-w-sm">{p.detail}</Text>
+        <Text class="text-sm text-muted-foreground text-center max-w-sm">{t(p.detail)}</Text>
       ) : null}
       {p.children}
     </View>
@@ -366,23 +369,31 @@ export function Empty(p: {
 export function Choice(p: {
   label: string;
   value: string;
-  items: { value: string; title: string }[];
+  /** `fixed` marks the client's own wording; other titles come from the server and stay as they are. */
+  items: { value: string; title: string; fixed?: boolean }[];
   onChange: (value: string) => void;
+  /** Every title is the client's own wording. */
+  fixed?: boolean;
 }) {
+  const shown = (i: { title: string; fixed?: boolean }) =>
+    p.fixed || i.fixed ? t(i.title) : i.title;
   return (
     <View class="gap-1.5">
-      <Text class="text-[13px] font-medium text-muted-foreground">{p.label}</Text>
+      <Text class="text-[13px] font-medium text-muted-foreground">{t(p.label)}</Text>
       <Select
-        accessibilityLabel={p.label}
+        accessibilityLabel={t(p.label)}
         searchable
-        searchAccessibilityLabel={`Search ${p.label}`}
+        searchAccessibilityLabel={t("Search %s", t(p.label))}
         value={p.value || null}
-        items={p.items}
+        items={p.items.map((i) => ({ ...i, title: shown(i) }))}
         onChange={(e) => p.onChange(e.value ?? "")}
         trigger={
           <View class="min-h-11 md:min-h-10 flex-row items-center justify-between gap-2 border border-input bg-card rounded-lg px-3 py-2">
             <Text class="text-[15px] text-foreground flex-1 min-w-0">
-              {p.items.find((i) => i.value === p.value)?.title ?? "Choose…"}
+              {(() => {
+                const chosen = p.items.find((i) => i.value === p.value);
+                return chosen ? shown(chosen) : t("Choose…");
+              })()}
             </Text>
             <Icon name="chevron-down" size={14} />
           </View>
@@ -390,7 +401,7 @@ export function Choice(p: {
         popupClass="bg-popover border border-border rounded-xl p-1.5 shadow-lg"
         itemClass="min-h-10 px-3 py-2 rounded-md focus:bg-accent selected:bg-selected"
         searchClass="m-1 px-3 py-2 rounded-lg border border-input text-foreground"
-        empty={<Note>No matches.</Note>}
+        empty={<Note>{t("No matches.")}</Note>}
       />
     </View>
   );
@@ -420,11 +431,11 @@ export function Panel(p: {
         <View class="flex-row items-center justify-between gap-3 pl-5 pr-3 py-3 border-b border-border">
           <View class="flex-1 min-w-0">
             <Text role="header" class="text-[17px] font-semibold text-foreground">
-              {p.title}
+              {t(p.title)}
             </Text>
           </View>
           <Button
-            accessibilityLabel="Close"
+            accessibilityLabel={t("Close")}
             disabled={p.busy}
             onPress={p.onClose}
             class={`w-11 h-11 md:w-9 md:h-9 rounded-lg items-center justify-center hover:bg-accent ${focusRing} disabled:opacity-40`}
@@ -454,7 +465,7 @@ export function Toggle(p: {
 }) {
   return (
     <Checkbox
-      accessibilityLabel={p.label}
+      accessibilityLabel={t(p.label)}
       checked={p.checked}
       disabled={p.disabled}
       onChange={(e) => p.onChange(e.checked)}
@@ -463,7 +474,7 @@ export function Toggle(p: {
       indicator={p.checked ? <Icon name="check" size={13} tint="background" /> : null}
     >
       <Text style={{ numberOfLines: 2 }} class="flex-1 min-w-0 text-[15px] text-foreground">
-        {p.label}
+        {t(p.label)}
       </Text>
     </Checkbox>
   );
@@ -478,9 +489,9 @@ export function DateField(p: {
 }) {
   return (
     <View class="gap-1.5">
-      <Text class="text-[13px] font-medium text-muted-foreground">{p.label}</Text>
+      <Text class="text-[13px] font-medium text-muted-foreground">{t(p.label)}</Text>
       <DatePicker
-        accessibilityLabel={p.label}
+        accessibilityLabel={t(p.label)}
         value={p.value || null}
         onChange={(e) => p.onChange(typeof e.value === "string" ? e.value : "")}
         trigger={
@@ -489,11 +500,11 @@ export function DateField(p: {
             <Text class="text-[15px] text-foreground tabular-nums">
               {p.value
                 ? p.value.slice(0, 4) >= "2888"
-                  ? "Never"
+                  ? t("Never")
                   : shortDate(p.value)
                 : p.optional
-                  ? (p.emptyLabel ?? "No date")
-                  : "Choose date"}
+                  ? t(p.emptyLabel ?? t("No date"))
+                  : t("Choose date")}
             </Text>
           </View>
         }
@@ -503,20 +514,20 @@ export function DateField(p: {
         bodyClass="gap-1"
         rowClass="flex-row justify-between"
         itemClass="group w-10 h-10 items-center justify-center rounded-md hover:bg-accent selected:bg-foreground focus:bg-accent"
-        previousAccessibilityLabel="Previous month"
-        nextAccessibilityLabel="Next month"
+        previousAccessibilityLabel={t("Previous month")}
+        nextAccessibilityLabel={t("Next month")}
         renderItem={(item) => (
           <Text class="text-[13px] tabular-nums text-foreground group-selected:text-background group-data-outside:text-muted-foreground">
             {item.kind === "previous"
-              ? "Prev"
+              ? t("Prev")
               : item.kind === "next"
-                ? "Next"
+                ? t("Next")
                 : item.kind === "weekday"
-                  ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][item.value]
+                  ? dateLocale()
+                    ? formatDate(new Date(2023, 0, 1 + item.value, 12), { weekday: "short" })
+                    : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][item.value]
                   : item.kind === "monthToggle" || item.kind === "month"
-                    ? new Date(item.year, item.value - 1, 1).toLocaleDateString(undefined, {
-                        month: "short",
-                      })
+                    ? formatDate(new Date(item.year, item.value - 1, 1), { month: "short" })
                     : String(item.value)}
           </Text>
         )}
@@ -534,10 +545,7 @@ export function addDays(value: string, days: number): string {
   return dateISO(date);
 }
 export function shortDate(value: string): string {
-  return new Date(value.slice(0, 10) + "T12:00:00").toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-  });
+  return formatDate(new Date(value.slice(0, 10) + "T12:00:00"), { day: "numeric", month: "short" });
 }
 export function dueDays(value?: string | null): number | null {
   if (!value || value.slice(0, 4) >= "2888") return null;
@@ -550,13 +558,13 @@ export function dueLabel(value?: string | null, soon = dueSoon("stock")): string
   const days = dueDays(value);
   if (days == null) return "";
   return days < 0
-    ? `${Math.abs(days)} ${days === -1 ? "day" : "days"} overdue`
+    ? tn("%s day overdue", "%s days overdue", Math.abs(days), Math.abs(days))
     : days === 0
-      ? "Due today"
+      ? t("Due today")
       : days === 1
-        ? "Due tomorrow"
+        ? t("Due tomorrow")
         : days <= soon
-          ? `Due in ${days} days`
+          ? t("Due in %s days", days)
           : shortDate(value!);
 }
 /** Due text: destructive when overdue, amber within the due-soon days, muted after. */
@@ -590,7 +598,7 @@ export function Tabs(p: { items: string[]; value: string; onChange: (v: string) 
               <Text
                 class={`text-sm ${p.value === item() ? "font-medium text-foreground" : "text-muted-foreground"}`}
               >
-                {item()}
+                {t(item())}
               </Text>
             </Button>
           )}

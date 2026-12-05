@@ -2,7 +2,8 @@ import { cleanup, effect, lifecycle, mount, signal, Storage, Scroll, Text, View 
 import { Button } from "nsh/base";
 import { Api, message, type Row } from "./api";
 import { changes, reloadAll, remote } from "./data";
-import { loadPrefs } from "./settings";
+import { loadForUser, t } from "./i18n";
+import { loadPrefs, prefs } from "./settings";
 import { Action, Count, dueDays, Field, Heading, Icon, Note, Tabs, type IconName } from "./ui";
 import { AppearanceChoice, restoreAppearance } from "./appearance";
 import { OfflineIndicator } from "./OfflineIndicator";
@@ -37,7 +38,7 @@ function App() {
     try {
       const api = new Api(server(), key(), () => {
         client.set(null);
-        error.set("Your session has expired. Enter your API key to reconnect.");
+        error.set(t("Your session has expired. Enter your API key to reconnect."));
       });
       await api.request("/api/system/info");
       void Storage.setItem("grocy.server", api.base).catch(() => {});
@@ -65,14 +66,15 @@ function App() {
             <View class="flex-row items-center gap-2.5">
               <Mark />
               <Text class="text-[15px] font-semibold tracking-tight text-foreground">
-                Grocy Next
+                {t("Grocy Next")}
               </Text>
             </View>
             <View class="gap-2">
               <Heading title="Connect your household" />
               <Note>
-                Your pantry, shopping lists, and household routines, together. Connect to your Grocy
-                server to get started.
+                {t(
+                  "Your pantry, shopping lists, and household routines, together. Connect to your Grocy server to get started.",
+                )}
               </Note>
             </View>
             <View class="gap-4">
@@ -89,10 +91,10 @@ function App() {
                 onChange={(v) => key.set(v)}
                 onSubmit={() => void connect()}
               />
-              <Note>Your key stays in memory until you disconnect or reload.</Note>
+              <Note>{t("Your key stays in memory until you disconnect or reload.")}</Note>
               {error() ? <Note error>{error()}</Note> : null}
               <Action
-                label={connecting() ? "Connecting…" : "Connect"}
+                label={connecting() ? t("Connecting…") : t("Connect")}
                 primary
                 disabled={connecting()}
                 onPress={() => void connect()}
@@ -100,8 +102,9 @@ function App() {
             </View>
             <View class="gap-3 pt-6 border-t border-border">
               <Note>
-                On another device, use your server’s network address or the web origin that proxies
-                the API. Localhost always means this device.
+                {t(
+                  "On another device, use your server’s network address or the web origin that proxies the API. Localhost always means this device.",
+                )}
               </Note>
               <View class="self-start">
                 <Action
@@ -162,7 +165,8 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
     } as Record<string, number>;
   });
   const count = (name: string) => counts.data()?.[name] ?? 0;
-  void loadPrefs(p.api);
+  // The catalog follows the saved language; a failure leaves English.
+  void loadPrefs(p.api).then(() => loadForUser(p.api, prefs()));
   // Live refresh: the server's change time is cheap to read; reload what is on screen when it moves.
   let changed = "";
   async function watch(reload: boolean) {
@@ -197,7 +201,9 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
       <View class="hidden md:flex md:flex-col w-[232px] shrink-0 bg-rail border-r border-border px-3 pt-5 pb-4 gap-6">
         <View class="flex-row items-center gap-2.5 px-2.5">
           <Mark />
-          <Text class="text-[15px] font-semibold tracking-tight text-foreground">Grocy Next</Text>
+          <Text class="text-[15px] font-semibold tracking-tight text-foreground">
+            {t("Grocy Next")}
+          </Text>
         </View>
         <View class="gap-0.5">
           <Nav
@@ -226,7 +232,7 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
             onPress={() => page.set("Batch")}
           />
           <Text class="px-2.5 text-xs text-muted-foreground">
-            Purchase, consume, open, or count several products.
+            {t("Purchase, consume, open, or count several products.")}
           </Text>
           <Nav
             label="Journal"
@@ -259,13 +265,15 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
       <View class="flex-1 min-w-0 min-h-0">
         <View class="md:hidden flex-row items-center justify-between gap-2 pl-2 pr-2 min-h-14 border-b border-border bg-background">
           <Button
-            accessibilityLabel="Overview"
+            accessibilityLabel={t("Overview")}
             selected={page() === "Overview"}
             onPress={() => page.set("Overview")}
             class={`min-h-11 px-2 flex-row items-center gap-2.5 rounded-lg ${page() === "Overview" ? "bg-selected" : ""} focus:outline-2 focus:outline-ring`}
           >
             <Mark />
-            <Text class="text-[15px] font-semibold tracking-tight text-foreground">Grocy Next</Text>
+            <Text class="text-[15px] font-semibold tracking-tight text-foreground">
+              {t("Grocy Next")}
+            </Text>
           </Button>
           <View class="flex-row items-center">
             <IconButton
@@ -275,7 +283,7 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
               onPress={() => page.set("Batch")}
             />
             <IconButton
-              label={pending() ? `Review, ${pending()} pending` : "Review"}
+              label={pending() ? t("Review, %s pending", pending()) : t("Review")}
               icon="inbox"
               count={pending()}
               selected={page() === "Review"}
@@ -320,10 +328,12 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
                       <View class="flex-row items-center min-h-11">
                         <Heading
                           title="Review"
-                          detail={pending() ? `${pending()} pending` : undefined}
+                          detail={pending() ? t("%s pending", pending()) : undefined}
                         />
                       </View>
-                      <Note>Changes proposed by assistants wait here until you approve them.</Note>
+                      <Note>
+                        {t("Changes proposed by assistants wait here until you approve them.")}
+                      </Note>
                     </View>
                     <Nutrition api={p.api} onReviewed={() => void proposals.refresh()} />
                   </View>
@@ -335,7 +345,7 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
                         <Heading title="Settings" />
                         <Action label="Disconnect" icon="log-out" onPress={p.onDisconnect} />
                       </View>
-                      <Note>Connected to {p.api.base}</Note>
+                      <Note>{t("Connected to %s", p.api.base)}</Note>
                     </View>
                     <Tabs
                       items={["Records", "Custom data", "Users and keys", "Preferences"]}
@@ -408,7 +418,7 @@ function Nav(p: {
       <Text
         class={`flex-1 text-sm ${p.selected ? "font-medium text-foreground" : "text-ink-soft"}`}
       >
-        {p.label}
+        {t(p.label)}
       </Text>
       {p.count ? <Count value={p.count} strong={p.strong} /> : null}
       {p.selected && !p.count ? <View class="w-1.5 h-1.5 rounded-full bg-primary" /> : null}
@@ -424,7 +434,7 @@ function IconButton(p: {
 }) {
   return (
     <Button
-      accessibilityLabel={p.label}
+      accessibilityLabel={t(p.label)}
       selected={p.selected}
       onPress={p.onPress}
       class={`w-11 h-11 rounded-lg items-center justify-center relative ${p.selected ? "bg-selected" : ""} focus:outline-2 focus:outline-ring`}
@@ -458,7 +468,7 @@ function Tab(p: {
       <Text
         class={`text-[11px] ${p.selected ? "font-medium text-foreground" : "text-muted-foreground"}`}
       >
-        {p.label}
+        {t(p.label)}
       </Text>
       {/* After the label in reading order, so the tab reads "Shopping 2"; drawn on the icon's corner. */}
       {p.count ? (

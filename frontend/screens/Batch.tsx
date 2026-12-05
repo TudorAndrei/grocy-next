@@ -14,6 +14,7 @@ import {
   Surface,
   Toggle,
 } from "../ui";
+import { t } from "../i18n";
 
 type Booking = {
   id: number;
@@ -68,7 +69,7 @@ export function Batch(p: { api: Api; initialMode?: string }) {
       );
       const id = result.product?.id ?? result.id;
       if (!id || !state.data()?.products.some((r) => String(r.id) === String(id)))
-        throw new Error("No matching product. Add its barcode in the product catalog first.");
+        throw new Error(t("No matching product. Add its barcode in the product catalog first."));
       if (op.alive()) {
         choose(String(id));
         barcode.set("");
@@ -80,7 +81,7 @@ export function Batch(p: { api: Api; initialMode?: string }) {
     if (op.busy()) return;
     await op.run(async () => {
       const item = selected();
-      if (!item) throw new Error("Choose a product or look up its barcode.");
+      if (!item) throw new Error(t("Choose a product or look up its barcode."));
       const quantity = positive(amount(), mode() === "Inventory");
       const operation = mode();
       const action = modes[operation];
@@ -114,17 +115,19 @@ export function Batch(p: { api: Api; initialMode?: string }) {
         <View class="flex-row items-center min-h-11">
           <Heading
             title="Batch processing"
-            detail={history().length ? `${history().length} booked` : undefined}
+            detail={history().length ? t("%s booked", history().length) : undefined}
           />
         </View>
         <Note>
-          Work through your groceries one product at a time. Each booking saves immediately and
-          appears below.
+          {t(
+            "Work through your groceries one product at a time. Each booking saves immediately and appears below.",
+          )}
         </Note>
       </View>
       <Segments
         label="Booking type"
         items={Object.keys(modes).map((name) => ({ value: name, label: name }))}
+        fixed
         value={mode()}
         onChange={(name) => {
           if (op.busy()) return;
@@ -156,7 +159,7 @@ export function Batch(p: { api: Api; initialMode?: string }) {
                 }}
               />
               <Action
-                label={lookup() ? "Looking up…" : "Look up barcode"}
+                label={lookup() ? t("Looking up…") : t("Look up barcode")}
                 icon="scan"
                 disabled={op.busy() || !barcode().trim() || state.loading()}
                 onPress={() => void findBarcode()}
@@ -180,7 +183,7 @@ export function Batch(p: { api: Api; initialMode?: string }) {
               ) : null}
             </View>
             <Field
-              label={mode() === "Inventory" ? "Counted quantity" : "Booking quantity"}
+              label={mode() === "Inventory" ? t("Counted quantity") : t("Booking quantity")}
               numeric
               value={amount()}
               onChange={(v) => amount.set(v)}
@@ -218,7 +221,9 @@ export function Batch(p: { api: Api; initialMode?: string }) {
             ) : null}
             {mode() === "Inventory" ? (
               <Note>
-                This replaces the total stock quantity. Enter zero to record an empty product.
+                {t(
+                  "This replaces the total stock quantity. Enter zero to record an empty product.",
+                )}
               </Note>
             ) : null}
             <Feedback error={op.error()} success={op.success()} />
@@ -226,10 +231,10 @@ export function Batch(p: { api: Api; initialMode?: string }) {
               <Action
                 label={
                   op.busy() && !lookup()
-                    ? "Booking…"
+                    ? t("Booking…")
                     : mode() === "Inventory"
-                      ? "Save count and continue"
-                      : `${mode()} and continue`
+                      ? t("Save count and continue")
+                      : t("%s and continue", mode())
                 }
                 primary
                 disabled={op.busy() || !product()}
@@ -245,7 +250,9 @@ export function Batch(p: { api: Api; initialMode?: string }) {
           />
           {!history().length ? (
             <View class="py-3 border-t border-border">
-              <Note>Your bookings will appear here, with undo when the server provides it.</Note>
+              <Note>
+                {t("Your bookings will appear here, with undo when the server provides it.")}
+              </Note>
             </View>
           ) : null}
           <View class={history().length ? "border-t border-border" : ""}>
@@ -260,13 +267,13 @@ export function Batch(p: { api: Api; initialMode?: string }) {
                       {entry().name}
                     </Text>
                     <Text class="text-[13px] text-muted-foreground tabular-nums">
-                      {`${entry().operation} · ${entry().amount} ${entry().unit}`}
+                      {`${t(entry().operation)} · ${entry().amount} ${entry().unit}`}
                     </Text>
                   </View>
                   {entry().transaction ? (
                     <Action
                       label="Undo"
-                      accessibilityLabel={`Undo ${entry().name}`}
+                      accessibilityLabel={t("Undo %s", entry().name)}
                       icon="undo"
                       quiet
                       disabled={op.busy()}

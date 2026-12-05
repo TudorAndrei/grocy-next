@@ -2,6 +2,7 @@ import { signal, Text, View } from "nsh";
 import { Api, type Row } from "../api";
 import { remote, operations, Feedback, LoadState } from "../data";
 import { Action, Choice, Note, Panel, Subheading, shortDate } from "../ui";
+import { formatDate, t } from "../i18n";
 
 /** "2.50"; a missing price stays blank. */
 const money = (value: unknown) =>
@@ -10,7 +11,7 @@ const money = (value: unknown) =>
     : (Math.round(Number(value) * 100) / 100).toFixed(2);
 
 const fullDate = (value: string) =>
-  new Date(value.slice(0, 10) + "T12:00:00").toLocaleDateString(undefined, {
+  formatDate(new Date(value.slice(0, 10) + "T12:00:00"), {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -30,7 +31,7 @@ export function PriceHistory(p: { api: Api; productId: number; unit: string }) {
       <LoadState loading={history.loading()} error={history.error()} retry={history.refresh} />
       {!history.loading() && !history.error() && !history.data()?.length ? (
         <View class="py-3 border-b border-border">
-          <Note>No prices recorded yet.</Note>
+          <Note>{t("No prices recorded yet.")}</Note>
         </View>
       ) : null}
       <View>
@@ -47,7 +48,7 @@ export function PriceHistory(p: { api: Api; productId: number; unit: string }) {
                 {entry().shopping_location?.name ?? ""}
               </Text>
               <Text class="text-sm font-medium text-foreground tabular-nums">
-                {`${money(entry().price)}${p.unit ? ` per ${p.unit}` : ""}`}
+                {`${money(entry().price)}${p.unit ? t(" per %s", p.unit) : ""}`}
               </Text>
             </View>
           )}
@@ -70,7 +71,7 @@ export function MergeProduct(p: {
     confirming = signal(false);
   const op = operations(p.onMerged);
   const otherName = () =>
-    String(p.products.find((r) => String(r.id) === other())?.name ?? "this product");
+    String(p.products.find((r) => String(r.id) === other())?.name ?? t("this product"));
   return (
     <View class="gap-3">
       {!choosing() ? (
@@ -100,7 +101,11 @@ export function MergeProduct(p: {
           {confirming() ? (
             <View class="gap-3">
               <Text class="text-sm text-foreground">
-                {`Merge ${otherName()} into ${p.keepName}? Its stock, history, barcodes and shopping items move to ${p.keepName}, and ${otherName()} is deleted. This cannot be undone.`}
+                {t(
+                  "Merge %1$s into %2$s? Its stock, history, barcodes and shopping items move to %2$s, and %1$s is deleted. This cannot be undone.",
+                  otherName(),
+                  p.keepName,
+                )}
               </Text>
               <View class="flex-row flex-wrap gap-2">
                 <Action
@@ -112,7 +117,7 @@ export function MergeProduct(p: {
                     void op
                       .run(
                         () => p.api.post(`/api/stock/products/${p.keepId}/merge/${other()}`),
-                        `${otherName()} merged into ${p.keepName}.`,
+                        t("%s merged into %s.", otherName(), p.keepName),
                       )
                       .then((ok) => {
                         if (ok) {
@@ -169,7 +174,7 @@ function Contents(p: { api: Api; locationId: string; products: Row[]; units: Row
       } else
         byProduct.set(id, {
           id,
-          name: String(product?.name ?? "Unknown product"),
+          name: String(product?.name ?? t("Unknown product")),
           amount: Number(entry.amount),
           unit: String(
             p.units.find((u) => Number(u.id) === Number(product?.qu_id_stock))?.name ?? "",
@@ -183,7 +188,7 @@ function Contents(p: { api: Api; locationId: string; products: Row[]; units: Row
     <View class="gap-1">
       <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
       {!state.loading() && !state.error() && !state.data()?.length ? (
-        <Note>Nothing is stored here.</Note>
+        <Note>{t("Nothing is stored here.")}</Note>
       ) : null}
       <Each of={contents()}>
         {(item) => (
@@ -195,7 +200,11 @@ function Contents(p: { api: Api; locationId: string; products: Row[]; units: Row
               {`${Math.round(item().amount * 100) / 100} ${item().unit}`.trim()}
             </Text>
             <Text class="w-20 text-right text-[13px] text-muted-foreground tabular-nums">
-              {item().due.slice(0, 4) >= "2888" ? "Never" : item().due ? shortDate(item().due) : ""}
+              {item().due.slice(0, 4) >= "2888"
+                ? t("Never")
+                : item().due
+                  ? shortDate(item().due)
+                  : ""}
             </Text>
           </View>
         )}
