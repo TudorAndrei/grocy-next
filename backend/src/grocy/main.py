@@ -6,6 +6,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastmcp.utilities.lifespan import combine_lifespans
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from starlette.exceptions import HTTPException
 
@@ -33,6 +34,7 @@ from grocy.db.session import (
     get_session_factory,
     upgrade_schema,
 )
+from grocy.mcp.http import create_mcp_http_app, mcp_http_routes
 
 
 @asynccontextmanager
@@ -91,10 +93,11 @@ async def lifespan(_app: FastAPI | None) -> AsyncGenerator[None]:
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    mcp_app = create_mcp_http_app() if settings.mcp_enabled else None
     app = FastAPI(
         title=settings.app_name,
         version=__version__,
-        lifespan=lifespan,
+        lifespan=combine_lifespans(lifespan, mcp_app.lifespan) if mcp_app else lifespan,
     )
     app.add_middleware(
         CORSMiddleware,
@@ -130,6 +133,9 @@ def create_app() -> FastAPI:
 
     app.include_router(compatibility_router)
     app.include_router(v2_router)
+    if mcp_app is not None:
+        # After the v2 router, so the custom /api/v2/mcp/call and /tools routes keep priority.
+        app.router.routes.extend(mcp_http_routes(mcp_app))
     return app
 
 

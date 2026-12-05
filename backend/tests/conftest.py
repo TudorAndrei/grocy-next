@@ -64,6 +64,34 @@ async def session() -> AsyncIterator[AsyncSession]:
 
 
 @pytest.fixture
+def user_headers(client: TestClient, api_headers: dict[str, str], monkeypatch):
+    """Create a user with exactly the given permission ids and return its API key headers."""
+    from grocy.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    created = 0
+
+    def make(permissions: list[int]) -> dict[str, str]:
+        nonlocal created
+        created += 1
+        name = f"limited{created}"
+        body = {"username": name, "password": "secret"}
+        assert client.post("/api/users", headers=api_headers, json=body).status_code == 204
+        users = client.get("/api/users", headers=api_headers).json()
+        user_id = next(user["id"] for user in users if user["username"] == name)
+        key = client.post("/api/v2/api-keys", headers=api_headers, json={"user_id": user_id})
+        grant = client.put(
+            f"/api/users/{user_id}/permissions",
+            headers=api_headers,
+            json={"permissions": permissions},
+        )
+        assert grant.status_code == 204
+        return {"GROCY-API-KEY": key.json()["api_key"]}
+
+    return make
+
+
+@pytest.fixture
 def php_http_settings(request):
     from grocy.core.config import get_settings
 

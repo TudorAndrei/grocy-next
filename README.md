@@ -15,6 +15,9 @@ The Python API is the core product and the Grocy parity completion target. Its H
 - Custom entity definitions, custom records, and custom field values.
 - Stored user permissions, API key creation and removal, and calendar subscriptions.
 - Nutrition proposals, approval, rejection, revision restore, and label photos.
+- Label photo evidence over HTTP: upload, list, serve, and delete, with the same permissions as other nutrition routes.
+- Nutrition totals for a recipe (`/api/v2/recipes/{id}/nutrition`) and for a meal plan range (`/api/v2/meal-plan/nutrition`). Missing nutrition data and missing unit conversions are reported per ingredient.
+- MCP tools for stock, chores, tasks, batteries, meal plans, recipes, shopping lists, and nutrition. The standard streamable HTTP transport is at `/api/v2/mcp`. See [MCP tools](docs/mcp-tools.md).
 - Database import with a source snapshot and a separate destination database.
 
 The Python API provides the 86 contract operations and reads for the 33 listable entities. The generic API blocks API key reads, as the contract requires. The release uses Python (`GROCY_USE_NATIVE_PHP=false`). PHP is used only as a test reference. State comparison tests use a temporary Grocy v4.5.0 server. See [API parity status](docs/api-parity-status.md) for the finite acceptance scope and certification results, and [compatibility](docs/compatibility.md) for implementation details and historical evidence.
