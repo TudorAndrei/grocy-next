@@ -93,23 +93,3 @@ trait NativeUrlContext
         };
     }
 }
-
-// DatabaseService retains its raw SQL and explicit transaction calls.
-
-function nativeListRead(array $request, NativeDatabase $database): array
-{
-    $http = nativeGetRequest($request);
-    [$controller, $method, $args] = match ($request['route']) {
-        'tasks' => [new NativeTasksController($database), 'Current', []],
-        'chores' => [new NativeChoresController($database), 'Current', []],
-        'batteries' => [new NativeBatteriesController($database), 'Current', []],
-        'recipes' => [new NativeRecipesController($database), 'GetRecipeFulfillment', []],
-        'stock' => [new NativeStockController($database), 'CurrentStock', []],
-        'volatile' => [new NativeStockController($database), 'CurrentVolatileStock', []],
-        'product_entries' => [new NativeStockController($database), 'ProductStockEntries', ['productId' => $request['object_id']]],
-        'product_locations' => [new NativeStockController($database), 'ProductStockLocations', ['productId' => $request['object_id']]],
-        'location_entries' => [new NativeStockController($database), 'LocationStockEntries', ['locationId' => $request['object_id']]],
-        default => throw new RuntimeException('Unknown native list route'),
-    };
-    return nativeEncodedResponse($controller->$method($http, nativeApiResponse(), $args));
-}

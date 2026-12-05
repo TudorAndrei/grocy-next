@@ -37,21 +37,6 @@ def native_uri(request: Request) -> str:
     return str(request.url.replace(path=path))
 
 
-async def native_list_response(
-    request: Request, session: AsyncSession, route: str, object_id: str | None = None
-) -> Response:
-    runtime: InputPurifier = getattr(
-        request.state, "native_runtime", request.app.state.input_purifier
-    )
-    result = await runtime.native_list(
-        route=route,
-        object_id=object_id,
-        query_string=request.scope["query_string"],
-        execute=NativeStatements(session).execute,
-    )
-    return native_response(result)
-
-
 def native_configuration(session: AsyncSession) -> dict[str, Any]:
     settings = get_settings()
     configuration: dict[str, Any] = {
@@ -100,7 +85,7 @@ async def native_action_response(
         route=route,
         object_id=object_id,
         user_id=user_id,
-        method=request.scope.get("grocy_original_method", request.method),
+        method=request.method,
         body=await request.body() if body is None else body,
         content_type=request.headers.get("content-type"),
         query_string=request.scope["query_string"],

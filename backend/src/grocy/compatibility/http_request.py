@@ -17,7 +17,6 @@ from starlette.requests import ClientDisconnect
 from starlette.types import Receive, Scope, Send
 
 from grocy.compatibility.purifier import InputPurifier
-from grocy.compatibility.values import decode_value, encode_value
 from grocy.core.errors import GrocyError
 from grocy.core.time import server_timezone
 
@@ -50,10 +49,8 @@ class NativeHttpRuntime(InputPurifier):
         self._writer: asyncio.StreamWriter | None = None
         self._client: httpx.AsyncClient | None = None
         self._pump: asyncio.Task[None] | None = None
-        self._function_lock = asyncio.Lock()
         self._closing = False
         self.sent = False
-        self._function_sequence = 0
         self._control_buffer = bytearray()
 
     async def _upload(self, path: Path):
@@ -266,26 +263,6 @@ class NativeHttpRuntime(InputPurifier):
             },
             execute=execute,
         )
-
-    async def sqlite_function(self, name: str, arguments: tuple) -> dict[str, Any]:
-        async with self._function_lock:
-            self._function_sequence += 1
-            identity = -self._function_sequence
-            await self._write(
-                {
-                    "id": identity,
-                    "operation": "sqlite_function",
-                    "name": name,
-                    "arguments": [encode_value(value) for value in arguments],
-                }
-            )
-            response = await self._read()
-            if response.get("id") != identity or response.get("ok") is not True:
-                raise RuntimeError("The PHP SQL function reply is invalid")
-            result = response["body"]
-            if "value" in result:
-                result["value"] = decode_value(result["value"])
-            return result
 
     async def emit(self, status: int, headers: list[tuple[bytes, bytes]], body: bytes) -> None:
         await self._request(

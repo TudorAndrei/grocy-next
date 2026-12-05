@@ -67,17 +67,7 @@ while (($line = nativeReadMessage()) !== false) {
     try {
         $request = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
         $id = $request['id'];
-        if (($request['operation'] ?? 'purify') === 'sqlite_function') {
-            try {
-                $value = nativeSqliteFunction($request['name'], $request['arguments']);
-                $body = ['value' => nativeEncodeValue($value)];
-            } catch (Throwable $error) {
-                $body = ['error' => $error->getMessage(), 'error_kind' => $error instanceof Error ? 'error' : 'exception'];
-            }
-            reply(['id' => $id, 'ok' => true, 'body' => $body]);
-            continue;
-        }
-        if (in_array($request['operation'] ?? 'purify', ['context', 'generic', 'field_write', 'field_read', 'generic_read', 'list_read', 'action'], true)) {
+        if (in_array($request['operation'] ?? 'purify', ['context', 'action'], true)) {
             $body = nativeDatabaseRequest($request, $nativeSchema);
             reply(['id' => $id, 'ok' => true, 'body' => $body]);
             if (defined('NATIVE_HTTP_CONTEXT') && (($body['terminal'] ?? false) || ($body['emitted'] ?? false))) break;
