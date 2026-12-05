@@ -29,3 +29,7 @@ condition = "AND"
 regexTarget = "line"
 paths = ['''^contracts/api-release-gates\.json$''']
 regexes = ['''^\s*"apiImageId": "(?:sha256:)?[a-f0-9]{64}",?\s*$''']
+
+[[allowlists]]
+description = "Generated, git-ignored NSH build cache"
+paths = ['''^frontend/\.nsh/''']
