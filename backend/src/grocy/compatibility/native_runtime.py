@@ -26,9 +26,11 @@ def bind_native_request(request: Request, worker: InputPurifier, context: dict[s
     request.state.native_context = context
 
 
-def native_worker(request: Request) -> InputPurifier:
-    """The request's own PHP worker in native mode, else the shared input purifier."""
-    return getattr(request.state, "native_runtime", request.app.state.input_purifier)
+def native_worker(request: Request) -> InputPurifier | None:
+    """The request's own PHP worker, else the shared input purifier. None in Python mode."""
+    return getattr(request.state, "native_runtime", None) or getattr(
+        request.app.state, "input_purifier", None
+    )
 
 
 def native_context(request: Request) -> dict[str, Any]:
@@ -99,8 +101,11 @@ async def native_action(
     body: bytes | None = None,
     execute: StatementExecutor | None = None,
 ) -> dict[str, Any]:
+    worker = native_worker(request)
+    if worker is None:
+        raise RuntimeError("The native PHP runtime is not running")
     settings = get_settings()
-    return await native_worker(request).native_action(
+    return await worker.native_action(
         route=route,
         object_id=object_id,
         user_id=user_id,

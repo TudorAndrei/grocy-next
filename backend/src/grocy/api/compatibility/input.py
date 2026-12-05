@@ -83,8 +83,8 @@ class CompatibilityRoute(APIRoute):
                     if request.headers.get("content-type") != "application/json":
                         raise GrocyError("Bad Content-Type")
                     raw = await request.body()
-                    if getattr(request.app.state, "use_native_php", False):
-                        body = await native_worker(request).purify(raw)
+                    if worker := native_worker(request):
+                        body = await worker.purify(raw)
                     else:
                         body = json.loads(raw) if raw else {}
                     if not rule.permission_before_filter:

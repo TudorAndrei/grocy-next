@@ -1,7 +1,7 @@
 from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from grocy.core.legacy_http import application_scope
+from grocy.api.legacy_http import application_scope
 from grocy.core.routing import is_next_api
 
 _GROCY_CORS = (

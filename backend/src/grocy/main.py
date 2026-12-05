@@ -4,7 +4,6 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastmcp.utilities.lifespan import combine_lifespans
 from sqlalchemy.exc import DBAPIError, IntegrityError
@@ -12,7 +11,8 @@ from starlette.exceptions import HTTPException
 
 from grocy import __version__
 from grocy.api.compatibility import router as compatibility_router
-from grocy.api.native_protocol import NativeProtocol
+from grocy.api.legacy_http import legacy_http_error
+from grocy.api.middleware import add_middleware
 from grocy.api.v2 import router as v2_router
 from grocy.api.v2.setup import setup_token
 from grocy.compatibility.http_request import NativeHttpRequests
@@ -21,8 +21,6 @@ from grocy.compatibility.php import php_error
 from grocy.compatibility.purifier import InputPurifier
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, grocy_error_handler
-from grocy.core.grocy_cors import GrocyCorsHeadersMiddleware
-from grocy.core.legacy_http import LegacyHttpMiddleware, legacy_http_error
 from grocy.core.routing import is_legacy_api
 from grocy.db.models.catalog import Location
 from grocy.db.seed import has_ever_had_users, seed_if_empty
@@ -70,7 +68,6 @@ async def lifespan(_app: FastAPI | None) -> AsyncGenerator[None]:
         if _app is not None:
             _app.state.input_purifier = purifier
             _app.state.native_http = http
-            _app.state.use_native_php = settings.use_native_php
         yield
     finally:
         if http is not None:
@@ -88,18 +85,7 @@ def create_app() -> FastAPI:
         version=__version__,
         lifespan=combine_lifespans(lifespan, mcp_app.lifespan) if mcp_app else lifespan,
     )
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.cors_origins,
-        allow_credentials=False,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
-    if not settings.use_native_php:
-        app.add_middleware(LegacyHttpMiddleware)
-    app.add_middleware(GrocyCorsHeadersMiddleware)
-    if settings.use_native_php:
-        app.add_middleware(NativeProtocol)
+    add_middleware(app, settings)
     app.add_exception_handler(GrocyError, grocy_error_handler)
 
     app.add_exception_handler(HTTPException, legacy_http_error)
