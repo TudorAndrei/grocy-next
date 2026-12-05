@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -7,11 +8,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.core.actor import Actor
+from grocy.core.time import server_timezone
 from grocy.db.models.mealplan import MealPlanEntry
 from grocy.domains.catalog.objects import GenericObjectsService
 from grocy.domains.household.service import HouseholdService
 from grocy.domains.nutrition.evidence import EvidenceService
-from grocy.domains.nutrition.schemas import NutritionProposeRequest, ProposalStatus
+from grocy.domains.nutrition.schemas import (
+    NutritionProposeRequest,
+    NutritionUpsertRequest,
+    ProposalStatus,
+)
 from grocy.domains.nutrition.service import NutritionService
 from grocy.domains.nutrition.totals import NutritionTotalsService
 from grocy.domains.products.service import ProductsService
@@ -61,8 +67,6 @@ async def inventory_purchase(
     price: float | None = None,
     location_id: int | None = None,
 ) -> dict[str, Any]:
-    from datetime import date
-
     bbd = date.fromisoformat(best_before_date) if best_before_date else None
     logs = await StockService(session).purchase(
         actor,
@@ -140,8 +144,6 @@ async def inventory_set_amount(
     note: str | None = None,
 ) -> list[dict[str, Any]]:
     """Set the counted stock amount of a product (an inventory correction)."""
-    from datetime import date
-
     return await StockService(session).inventory(
         actor,
         product_id,
@@ -170,10 +172,6 @@ async def stock_undo(
 
 
 def _now() -> str:
-    from datetime import datetime
-
-    from grocy.core.time import server_timezone
-
     return datetime.now(server_timezone()).strftime("%Y-%m-%d %H:%M:%S")
 
 
@@ -252,8 +250,6 @@ def _meal_entry(entry: MealPlanEntry) -> dict[str, Any]:
 
 async def meal_plan_get(session: AsyncSession, start: str, end: str) -> list[dict[str, Any]]:
     """List meal plan entries from start to end (both ISO dates, inclusive)."""
-    from datetime import date
-
     first, last = date.fromisoformat(start), date.fromisoformat(end)
     if last < first:
         raise ValueError("end must not be before start")
@@ -278,8 +274,6 @@ async def meal_plan_add(
     section_id: int | None = None,
 ) -> dict[str, Any]:
     """Add a meal plan entry on an ISO date. Type is recipe, product, or note."""
-    from datetime import date
-
     payload: dict[str, Any] = {"day": date.fromisoformat(day).isoformat(), "type": type}
     optional = {
         "recipe_id": recipe_id,
@@ -344,8 +338,6 @@ async def meal_plan_nutrition_totals(session: AsyncSession, start: str, end: str
 
     The result has totals per day and per entry, with missing data reported explicitly.
     """
-    from datetime import date
-
     result = await NutritionTotalsService(session).meal_plan(
         date.fromisoformat(start), date.fromisoformat(end)
     )
@@ -406,8 +398,6 @@ async def shopping_list_add(
 
 
 async def recipes_search(session: AsyncSession, query: str) -> list[dict[str, Any]]:
-    from grocy.domains.recipes.service import RecipesService
-
     service = RecipesService(session)
     rows = await service.search(query)
     return [service.serialize(row) for row in rows]
@@ -447,8 +437,6 @@ async def nutrition_upsert(
     product_id: int,
     payload: dict[str, Any],
 ) -> dict[str, Any]:
-    from grocy.domains.nutrition.schemas import NutritionUpsertRequest
-
     body = NutritionUpsertRequest.model_validate(payload)
     record = await NutritionService(session).upsert(actor, product_id, body)
     return record.model_dump(mode="json")

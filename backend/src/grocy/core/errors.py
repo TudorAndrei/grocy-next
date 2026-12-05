@@ -4,6 +4,8 @@ from typing import Any
 from fastapi import Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from grocy.core.urls import construct_url, request_base
+
 
 class GrocyError(Exception):
     def __init__(
@@ -40,8 +42,6 @@ async def grocy_error_handler(_request: Request, exc: Exception) -> Response:
     assert isinstance(exc, GrocyError)
     if _request.scope.get("grocy_legacy_base_path"):
         if isinstance(exc, UnauthorizedError):
-            from grocy.core.urls import construct_url, request_base
-
             return Response(
                 status_code=302,
                 headers={
