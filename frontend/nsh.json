@@ -5,6 +5,13 @@
   "build": 1,
   "theme": "theme.json",
   "statusBar": {
-    "foreground": "dark"
+    "foreground": "auto"
+  },
+  "capabilities": {
+    "network": { "hosts": ["*"] },
+    "webview": { "hosts": [], "media": ["camera"] },
+    "clipboard": true,
+    "picker": true,
+    "statusBar": true
   }
 }
