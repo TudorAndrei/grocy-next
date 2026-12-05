@@ -1,3 +1,15 @@
+import {
+  cacheRead,
+  cacheWrite,
+  enqueue,
+  flush,
+  isCacheable,
+  overlayChecks,
+  restore,
+  shouldFlush,
+  stale,
+  Unreachable,
+} from "./offline";
 /** The client sends Grocy's public contract; all domain decisions stay on the server. */
 export type Row = Record<string, any>;
 export class Api {
@@ -20,8 +32,44 @@ export class Api {
       );
     this.base = url.href.replace(/\/+$/, "");
     if (!key.trim()) throw new Error("Enter your API key.");
+    void restore(this.base);
   }
+  /** Replays queued offline changes in order; it stops while the server is unreachable. */
+  sync() {
+    return flush((e) => this.exchange(e.path, e.method, e.body));
+  }
+  /**
+   * Reads and writes as the server answers, with two offline aids: the last response
+   * of shopping reads is kept and served when the server is unreachable, and queued
+   * changes are replayed before the next request once the server answers again.
+   */
   async request<T = any>(
+    path: string,
+    method = "GET",
+    body?: unknown,
+    signal?: AbortSignal,
+  ): Promise<T> {
+    if (shouldFlush()) await this.sync().catch(() => {});
+    const cached = method === "GET" && isCacheable(path);
+    try {
+      const data = await this.exchange<T>(path, method, body, signal);
+      if (cached) {
+        stale.set(false);
+        void cacheWrite(path, data);
+      }
+      return data;
+    } catch (e) {
+      if (cached && e instanceof Unreachable) {
+        const copy = await cacheRead(path);
+        if (copy !== undefined) {
+          stale.set(true);
+          return overlayChecks(path, copy) as T;
+        }
+      }
+      throw e;
+    }
+  }
+  private async exchange<T = any>(
     path: string,
     method = "GET",
     body?: unknown,
@@ -67,12 +115,12 @@ export class Api {
       // The caller cancelled: pass the abort through untouched.
       if (signal?.aborted) throw e;
       if ((e as Error)?.name === "TimeoutError")
-        throw new Error(
+        throw new Unreachable(
           `${this.base} didn't respond within 20 seconds. Check the server and try again.`,
           { cause: e },
         );
       // Browsers report a stopped server and a blocked origin (CORS) the same way.
-      throw new Error(
+      throw new Unreachable(
         `Can't reach ${this.base}. Check that the server is running at this address and allows requests from this page.`,
         { cause: e },
       );
@@ -102,12 +150,17 @@ export class Api {
   objects(entity: string) {
     return this.request<Row[]>(`/api/objects/${entity}`);
   }
-  save(entity: string, body: Row, id?: number) {
-    return this.request(
-      `/api/objects/${entity}${id == null ? "" : `/${id}`}`,
-      id == null ? "POST" : "PUT",
-      body,
-    );
+  async save(entity: string, body: Row, id?: number) {
+    const path = `/api/objects/${entity}${id == null ? "" : `/${id}`}`;
+    try {
+      return await this.request(path, id == null ? "POST" : "PUT", body);
+    } catch (e) {
+      // Only a check or uncheck waits for the connection; every other save reports the failure.
+      const check = entity === "shopping_list" && id != null && Object.keys(body).join() === "done";
+      if (!check || !(e instanceof Unreachable)) throw e;
+      await enqueue({ method: "PUT", path, body });
+      return null;
+    }
   }
   post(path: string, body: unknown = {}) {
     return this.request(path, "POST", body);
