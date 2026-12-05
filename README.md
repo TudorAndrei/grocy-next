@@ -38,7 +38,7 @@ uv run grocy
 
 The API listens at <http://127.0.0.1:8000>. Check `/api/health` and send the development key `dev-key` in the `GROCY-API-KEY` header for authenticated requests. The application applies schema upgrades at startup when `GROCY_AUTO_CREATE_SCHEMA=true`. See the backend setup for configuration and API-key creation.
 
-Start the Native Shell client separately after installing NSH 0.4.0:
+Start the Native Shell client separately. `mise install` installs the pinned NSH 0.8.1:
 
 ```sh
 mise run web:dev

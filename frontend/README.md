@@ -1,6 +1,6 @@
 # Grocy Next web client
 
-The primary web client uses [Native Shell 0.4.0](https://nsh.dev/docs/web/), TSX signals,
+The primary web client uses [Native Shell 0.8.1](https://nsh.dev/docs/web/), TSX signals,
 and the NSH DOM/Wasm renderer. It has no React, npm runtime dependencies, or Vite.
 The Python API remains an independent service.
 
@@ -8,8 +8,9 @@ The household overview, barcode workflows, batch processing and in-store shoppin
 take behavioral inspiration from [Grocy Android](https://github.com/patzly/grocy-android).
 This is an independent NSH implementation; no Android source code or assets are copied.
 
-Install the [NSH 0.4.0 distribution](https://nsh.dev/docs/installation/) and put `nsh`
-on your PATH. Keep the distribution's runtime directory beside its bin directory.
+`mise install` installs the pinned [NSH 0.8.1](https://nsh.dev/docs/installation/)
+and puts `nsh` on your PATH. NSH downloads the web and Android runtimes the first
+time a command needs them. Offline machines run `nsh component add web android` first.
 
 Install the development-only lint and format tools from the repository root
 using Node.js 20.19+ or 22.12+ (mise pins Node 24):
@@ -167,12 +168,13 @@ server's `/api/openapi/specification` for that resolved compatibility document.
 
 ## Android development on a USB phone
 
-NSH 0.4.0's packaged Android app rejects plain HTTP by default. The development
-packager adds a network security policy that permits HTTP only for `127.0.0.1`,
-`localhost`, and `::1`. Other server addresses still require HTTPS. The standard
-NSH release package is unchanged.
+A packaged NSH Android app rejects plain HTTP by default. The development
+packager sets `android.usesCleartextTraffic` in a temporary copy of the client,
+so the development APK permits HTTP to all servers. The release package built
+from `frontend/nsh.json` is unchanged and permits HTTPS only. Do not use the
+development APK on an untrusted network.
 
-With Android SDK platform 35, build tools, a JDK, Python, and NSH on your PATH:
+With a JDK, Python, and NSH on your PATH:
 
 ```sh
 python scripts/package-android-dev.py
@@ -190,6 +192,4 @@ The script uses a development signing key under `frontend/.nsh/android/`; retain
 that key to update the installed app without losing data. `--out` changes the
 output directory; `--keystore` can reuse an existing Android debug key (alias
 `androiddebugkey`, password `android`). It builds arm64, matching the connected
-OnePlus. This is a development build, not a store-signed release. The custom
-manifest targets the pinned NSH 0.4.0 activity and must be reviewed when updating
-NSH; the script refuses apps with resource assets that would need merging.
+OnePlus. This is a development build, not a store-signed release.
