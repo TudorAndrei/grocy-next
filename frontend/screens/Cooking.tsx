@@ -2,6 +2,7 @@ import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Api, plain, positive, type Row } from "../api";
 import { remote, operations, Feedback, LoadState } from "../data";
+import { RichText } from "../rich";
 import { Grocycode, Picture, PrintLabel } from "./Media";
 import {
   Action,
@@ -380,9 +381,7 @@ export function Meals(p: { api: Api }) {
         {plain(c.card.preparation_html) ? (
           <View class="gap-2">
             <Subheading title="Preparation" />
-            <Text class="text-[15px] leading-6 text-ink-soft">
-              {plain(c.card.preparation_html)}
-            </Text>
+            <RichText html={c.card.preparation_html} label="Preparation steps" />
           </View>
         ) : null}
       </View>

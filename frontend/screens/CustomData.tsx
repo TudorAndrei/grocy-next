@@ -1,7 +1,8 @@
-import { effect, signal, Text, View } from "nsh";
+import { cleanup, effect, Image, Picker, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { Api, plain, type Row } from "../api";
+import { Api, message, plain, type Row } from "../api";
 import { remote, operations, Feedback, LoadState } from "../data";
+import { fileKey, openOutside, storedName } from "./Media";
 import {
   Action,
   Choice,
@@ -614,13 +615,18 @@ function Records(p: { api: Api; name: string }) {
     deleting = signal<number | null>(null),
     query = signal("");
   const op = operations(state.refresh);
+  const discard = (group: string, stored: string) => {
+    unused.push({ group, stored });
+  };
   const fields = () => (state.data()?.fields ?? []) as Row[];
   const rows = () => (state.data()?.rows ?? []) as Row[];
   const caption = () => String(state.data()?.userentity?.caption || p.name);
-  /** The fields that are typed in here; file and image values are kept as they are. */
-  const editable = () => fields().filter((f) => f.type !== "file" && f.type !== "image");
+  const editable = () => fields();
+  /** Files a saved record no longer uses; they are deleted once the save succeeds. */
+  let unused: { group: string; stored: string }[] = [];
   function edit(row?: Row) {
     deleting.set(null);
+    unused = [];
     id.set(row ? Number(row.id) : undefined);
     draft.set(
       Object.fromEntries(
@@ -660,6 +666,11 @@ function Records(p: { api: Api; name: string }) {
       }
       if (Object.keys(body).length)
         await p.api.request(`/api/userfields/${namespace}/${id()}`, "PUT", body);
+      // The record no longer points at replaced or removed files; a leftover file is harmless.
+      const old = unused;
+      unused = [];
+      for (const u of old)
+        await p.api.raw(`/api/files/${u.group}/${u.stored}`, { method: "DELETE" }).catch(() => {});
     }, "Record saved.");
     if (ok) editing.set(false);
   }
@@ -717,15 +728,14 @@ function Records(p: { api: Api; name: string }) {
         <Each of={editable()}>
           {(f) => (
             <ValueField
+              api={p.api}
               field={f()}
               value={draft()[f().name] ?? ""}
               onChange={(v) => set(f().name, v)}
+              discard={discard}
             />
           )}
         </Each>
-        {fields().length > editable().length ? (
-          <Note>Files and images are kept as they are. Upload them through the API.</Note>
-        ) : null}
       </Panel>
       <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
       {loaded() && !rows().length ? (
@@ -778,11 +788,18 @@ function shown(f: Row, value: unknown): string {
     }
   }
   if (f.type === "preset-checklist") return String(value).split(",").join(", ");
+  if (f.type === "file" || f.type === "image") return fileTitle(String(value));
   return plain(value);
 }
 
 /** The control that fits a custom field's type. Values travel as Grocy's strings. */
-function ValueField(p: { field: Row; value: string; onChange: (v: string) => void }) {
+function ValueField(p: {
+  api: Api;
+  field: Row;
+  value: string;
+  onChange: (v: string) => void;
+  discard: (group: string, stored: string) => void;
+}) {
   const label = `${p.field.caption || p.field.name}${truthy(p.field.input_required) ? "" : " (optional)"}`;
   const type = String(p.field.type);
   if (type === "checkbox")
@@ -795,6 +812,17 @@ function ValueField(p: { field: Row; value: string; onChange: (v: string) => voi
     );
   if (type === "date")
     return <DateField label={label} value={p.value} optional onChange={p.onChange} />;
+  if (type === "file" || type === "image")
+    return (
+      <FileValue
+        api={p.api}
+        label={label}
+        image={type === "image"}
+        value={p.value}
+        onChange={p.onChange}
+        discard={p.discard}
+      />
+    );
   if (type === "preset-list")
     return (
       <Choice
@@ -867,5 +895,146 @@ function ValueField(p: { field: Row; value: string; onChange: (v: string) => voi
       }
       onChange={p.onChange}
     />
+  );
+}
+
+/*
+ * File and image values. Grocy stores `base64(stored name)_base64(shown name)`:
+ * the file lives in `userfiles` (files) or `userpictures` (images) under the
+ * stored name, and the second part is the name people see.
+ */
+const b64 = (text: string) => fileKey(text);
+const unb64 = (text: string): string => {
+  try {
+    return new TextDecoder().decode(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)));
+  } catch {
+    return text;
+  }
+};
+const fileParts = (value: string) => {
+  const [stored = "", shownName = ""] = value.split("_");
+  return { stored, name: shownName ? unb64(shownName) : unb64(stored) };
+};
+const fileTitle = (value: string) => fileParts(value).name;
+
+function FileValue(p: {
+  api: Api;
+  label: string;
+  image: boolean;
+  value: string;
+  onChange: (v: string) => void;
+  discard: (group: string, stored: string) => void;
+}) {
+  let active = true;
+  let shownUrl = "";
+  const group = p.image ? "userpictures" : "userfiles";
+  const busy = signal(false),
+    error = signal(""),
+    url = signal("");
+  const show = (value: string) => {
+    if (shownUrl) URL.revokeObjectURL(shownUrl);
+    shownUrl = value;
+    url.set(value);
+  };
+  cleanup(() => {
+    active = false;
+    if (shownUrl) URL.revokeObjectURL(shownUrl);
+  });
+  let loaded = "";
+  effect(() => {
+    const value = p.value;
+    if (!p.image || value === loaded) return;
+    loaded = value;
+    if (!value) return show("");
+    void (async () => {
+      try {
+        const response = await p.api.raw(
+          `/api/files/${group}/${fileParts(value).stored}?force_serve_as=picture&best_fit_width=320&best_fit_height=320`,
+        );
+        const blob = await response.blob();
+        if (active && loaded === value) show(URL.createObjectURL(blob));
+      } catch (e) {
+        if (active) error.set(`The image could not be loaded. ${message(e)}`);
+      }
+    })();
+  });
+  async function choose() {
+    if (busy()) return;
+    busy.set(true);
+    error.set("");
+    try {
+      let original: string, body: Blob, type: string;
+      if (p.image) {
+        const image = (await Picker.pickImages({ maxDimension: 1600, quality: 0.85 }))[0];
+        if (!image?.file) return;
+        ({ name: original, type } = image.file);
+        body = image.file;
+      } else {
+        const chosen = (await Picker.pickFiles({ maxSize: 50 * 1024 * 1024 }))[0];
+        if (!chosen) return;
+        if (!chosen.file) throw new Error(`${chosen.name} is too large to upload.`);
+        original = chosen.name;
+        type = chosen.type;
+        body = chosen.file;
+      }
+      const stored = storedName(original || "file", type, p.image ? "picture" : "file");
+      await p.api.raw(`/api/files/${group}/${b64(stored)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/octet-stream" },
+        body,
+      });
+      const previous = p.value;
+      if (previous) p.discard(group, fileParts(previous).stored);
+      p.onChange(`${b64(stored)}_${b64(original || stored)}`);
+    } catch (e) {
+      if (active) error.set(message(e));
+    } finally {
+      if (active) busy.set(false);
+    }
+  }
+  async function open() {
+    try {
+      await openOutside(p.api.authorizedUrl(`/api/files/${group}/${fileParts(p.value).stored}`));
+    } catch (e) {
+      error.set(message(e));
+    }
+  }
+  const noun = p.image ? "image" : "file";
+  return (
+    <View class="gap-2">
+      <Text class="text-[13px] font-medium text-muted-foreground">{p.label}</Text>
+      {p.image && url() ? (
+        <Image
+          src={url()}
+          accessibilityLabel={`${p.label} image`}
+          class="w-full h-40 rounded-xl border border-border bg-secondary"
+        />
+      ) : null}
+      <Note>{p.value ? fileTitle(p.value) : `No ${noun} yet.`}</Note>
+      <View class="flex-row flex-wrap gap-2">
+        {p.value && !p.image ? (
+          <Action label={`Open ${p.label}`} quiet disabled={busy()} onPress={() => void open()} />
+        ) : null}
+        <Action
+          label={`${p.value ? "Replace" : "Add"} ${noun}: ${p.label}`}
+          icon={p.value ? "pencil" : "plus"}
+          disabled={busy()}
+          onPress={() => void choose()}
+        />
+        {p.value ? (
+          <Action
+            label={`Remove ${noun}: ${p.label}`}
+            icon="trash"
+            quiet
+            disabled={busy()}
+            onPress={() => {
+              p.discard(group, fileParts(p.value).stored);
+              p.onChange("");
+            }}
+          />
+        ) : null}
+      </View>
+      {error() ? <Note error>{error()}</Note> : null}
+    </View>
   );
 }

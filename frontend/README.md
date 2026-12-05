@@ -52,7 +52,8 @@ and [design specification](DESIGN.md). Desktop has a 224px navigation rail; phon
 have four bottom destinations, with Overview, Batch and Settings in the header.
 Editors open in side sheets with fixed submit controls.
 
-- **Overview:** live stock and due-date counts, shopping-list and recipe counts,
+- **Overview:** live overdue, due-soon, expired and below-minimum counts from the server's
+  volatile stock lists (with a date-based fallback), shopping-list and recipe counts,
   links to household work, and Purchase, Consume, Open and Inventory shortcuts.
 - **Stock:** compact rows, relative due dates, urgency grouping, all-product search
   (including out-of-stock products), status/location/group filters, name/due/quantity
@@ -157,9 +158,15 @@ OpenFoodFacts: the server has a bundled `OpenFoodFactsBarcodeLookupPlugin` (set
 `GROCY_STOCK_BARCODE_LOOKUP_PLUGIN`), but this client does not call the external
 lookup yet. OpenBeautyFacts lookup does not exist.
 
-Rich-text editing, advanced recurrence, user pictures, and file or image values in
-custom records are available through the API but have no dedicated controls here. HTML descriptions are shown as plain text; they are never
-inserted as HTML.
+Rich-text editing and adaptive or monthly recurrence settings are available through
+the API but have no dedicated controls here. Chore weekdays and assigned users,
+user pictures, and file or image values in custom records do have controls.
+
+Grocy descriptions hold HTML. The client never inserts it as HTML and has no HTML
+engine: `rich.tsx` reads a whitelist (p, br, b/strong, i/em, h1-h4, ul/ol/li) and
+shows it as native text in recipe preparation and the product sheet. Other tags,
+attributes, `script` and `style` content are dropped; escaped text such as `&lt;b&gt;`
+shows literally. Editing stays plain text, with a formatted preview when the text has tags.
 
 ## Verification
 
