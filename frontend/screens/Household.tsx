@@ -25,13 +25,39 @@ import {
 } from "../ui";
 import { addDays, dateISO, dueIn } from "../format";
 import { t, raw } from "../i18n";
-import { chargeDate, household } from "../queries";
+import { chargeDate, household, undoCharge, undoExecution } from "../queries";
 
 const groups = ["Overdue", "Today", "This week", "Later", "No date"];
-const kinds: Record<string, { label: string; icon: IconName }> = {
-  tasks: { label: "Task", icon: "circle-check" },
-  chores: { label: "Chore", icon: "calendar" },
-  batteries: { label: "Battery", icon: "battery" },
+/** Each kind of household work: how it is shown, how it is done, and how that is undone. */
+const kinds: Record<
+  string,
+  {
+    label: string;
+    icon: IconName;
+    /** The route action that completes (or, for a done task, reopens) a row. */
+    action: (r: Row) => string;
+    /** The route that undoes it, from the server's answer; "" when it cannot be undone. */
+    undo: (r: Row, result: Row | null) => string;
+  }
+> = {
+  tasks: {
+    label: "Task",
+    icon: "circle-check",
+    action: (r) => (Number(r.done) ? "undo" : "complete"),
+    undo: (r) => `/api/tasks/${r.id}/${Number(r.done) ? "complete" : "undo"}`,
+  },
+  chores: {
+    label: "Chore",
+    icon: "calendar",
+    action: () => "execute",
+    undo: (_, result) => (result?.id ? undoExecution(result.id) : ""),
+  },
+  batteries: {
+    label: "Battery",
+    icon: "battery",
+    action: () => "charge",
+    undo: (_, result) => (result?.id ? undoCharge(result.id) : ""),
+  },
 };
 const key = (r: Row) => `${r.kind}:${r.id}`;
 
@@ -154,23 +180,13 @@ export function Household(p: { api: Api }) {
     pending.set(key(r));
     void op
       .run(async () => {
-        const action =
-          r.kind === "tasks"
-            ? Number(r.done)
-              ? "undo"
-              : "complete"
-            : r.kind === "chores"
-              ? "execute"
-              : "charge";
-        const result = await p.api.request(`/api/${r.kind}/${r.id}/${action}`, "POST", body);
-        if (op.alive())
-          undo.set(
-            r.kind === "tasks"
-              ? `/api/tasks/${r.id}/${action === "complete" ? "undo" : "complete"}`
-              : result?.id
-                ? `/api/${r.kind}/${r.kind === "batteries" ? "charge-cycles" : "executions"}/${result.id}/undo`
-                : "",
-          );
+        const kind = kinds[r.kind];
+        const result = await p.api.request(
+          `/api/${r.kind}/${r.id}/${kind.action(r)}`,
+          "POST",
+          body,
+        );
+        if (op.alive()) undo.set(kind.undo(r, result));
       }, text)
       .finally(() => {
         if (op.alive()) pending.set("");

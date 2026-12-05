@@ -63,6 +63,9 @@ export async function household(api: Api, signal?: AbortSignal, includeDoneTasks
   ]);
   return { tasks, chores, batteries };
 }
+/** Undoes one chore execution or battery charge cycle by its id. */
+export const undoExecution = (id: unknown) => `/api/chores/executions/${id}/undo`;
+export const undoCharge = (id: unknown) => `/api/batteries/charge-cycles/${id}/undo`;
 /** A battery has a charge date only when it has a charge interval. */
 export const chargeDate = (r: Row) =>
   Number(r.charge_interval_days) > 0 ? r.next_estimated_charge_time : null;

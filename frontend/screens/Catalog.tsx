@@ -22,7 +22,7 @@ import {
   wide,
   Feedback,
 } from "../ui";
-import { t, raw } from "../i18n";
+import { raw, t, tn } from "../i18n";
 import { routes, getRows } from "../queries";
 
 type Option = { value: string; title: string };
@@ -50,11 +50,17 @@ type FieldDef = {
   /** The field shows only while this holds for the draft; hidden fields are cleared on save. */
   when?: (draft: Row) => boolean;
 };
+/** The name of a related record by its table and id; "" until the related tables load. */
+type Related = (table: string, value: unknown) => string;
 type Definition = {
   title: string;
   /** Singular, lower case: "Add location", "New location". */
   one: string;
   fields: FieldDef[];
+  /** A row's title when its own name does not say enough. */
+  rowTitle?: (r: Row, related: Related) => string;
+  /** What tells this type's rows apart, before the shared active and description parts. */
+  rowMeta?: (r: Row, related: Related) => unknown[];
 };
 const text = (key: string, label: string, required = false, initial?: string): FieldDef => ({
   key,
@@ -145,6 +151,11 @@ const definitions: Record<string, Definition> = {
   products: {
     title: "Products",
     one: "product",
+    rowMeta: (r, related) => [
+      related("locations", r.location_id),
+      related("quantity_units", r.qu_id_stock),
+      related("product_groups", r.product_group_id),
+    ],
     fields: [
       section("Basics", text("name", "Product name", true)),
       note("description", "Description"),
@@ -184,6 +195,7 @@ const definitions: Record<string, Definition> = {
   locations: {
     title: "Locations",
     one: "location",
+    rowMeta: (r) => [Number(r.is_freezer) === 1 ? t("Freezer") : ""],
     fields: [
       text("name", "Location name", true),
       note("description", "Description"),
@@ -194,11 +206,21 @@ const definitions: Record<string, Definition> = {
   quantity_units: {
     title: "Quantity units",
     one: "quantity unit",
+    rowMeta: (r) => [r.name_plural ? t("Plural %s", r.name_plural) : ""],
     fields: [text("name", "Singular name", true), text("name_plural", "Plural name", true)],
   },
   quantity_unit_conversions: {
     title: "Unit conversions",
     one: "unit conversion",
+    rowTitle: (r, related) => {
+      const from = related("quantity_units", r.from_qu_id),
+        to = related("quantity_units", r.to_qu_id);
+      return from && to ? t("%s to %s", from, to) : "";
+    },
+    rowMeta: (r, related) => [
+      `× ${r.factor}`,
+      related("products", r.product_id) || t("All products"),
+    ],
     fields: [
       relation("from_qu_id", "From unit", "quantity_units", true),
       relation("to_qu_id", "To unit", "quantity_units", true),
@@ -219,6 +241,7 @@ const definitions: Record<string, Definition> = {
   product_barcodes: {
     title: "Barcodes",
     one: "barcode",
+    rowMeta: (r, related) => [related("products", r.product_id)],
     fields: [
       relation("product_id", "Product", "products", true),
       text("barcode", "Barcode", true),
@@ -241,6 +264,11 @@ const definitions: Record<string, Definition> = {
   recipes_pos: {
     title: "Recipe ingredients",
     one: "recipe ingredient",
+    rowTitle: (r, related) => related("products", r.product_id) || t("Ingredient %s", r.id),
+    rowMeta: (r, related) => [
+      [r.amount, related("quantity_units", r.qu_id)].filter(Boolean).join(" "),
+      related("recipes", r.recipe_id),
+    ],
     fields: [
       relation("recipe_id", "Recipe", "recipes", true),
       relation("product_id", "Product", "products", true),
@@ -253,6 +281,12 @@ const definitions: Record<string, Definition> = {
   recipes_nestings: {
     title: "Included recipes",
     one: "included recipe",
+    rowTitle: (r, related) =>
+      related("recipes", r.includes_recipe_id) || t("Included recipe %s", r.id),
+    rowMeta: (r, related) => [
+      t("In %s", related("recipes", r.recipe_id) || t("recipe")),
+      r.servings ? tn("%s serving", "%s servings", Number(r.servings), r.servings) : "",
+    ],
     fields: [
       relation("recipe_id", "Recipe", "recipes", true),
       relation("includes_recipe_id", "Included recipe", "recipes", true),
@@ -267,6 +301,7 @@ const definitions: Record<string, Definition> = {
   meal_plan_sections: {
     title: "Meal plan sections",
     one: "meal plan section",
+    rowMeta: (r) => [r.time_info],
     fields: [
       text("name", "Section name", true),
       number("sort_number", "Sort number", "0"),
@@ -320,6 +355,7 @@ const definitions: Record<string, Definition> = {
   batteries: {
     title: "Batteries",
     one: "battery",
+    rowMeta: (r) => [r.used_in],
     fields: [
       text("name", "Battery name", true),
       note("description", "Description"),
@@ -364,8 +400,9 @@ const groups: { title: string; entities: string[] }[] = [
   },
 ];
 const weekdayNames = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
-/** Some record types list their related rows from a dedicated route. */
-const optionsPath = (table: string) => (table === "users" ? routes.users : `/api/objects/${table}`);
+/** Related tables that Grocy lists from their own route instead of the object store. */
+const ownRoutes: Record<string, string> = { users: routes.users };
+const optionsPath = (table: string) => ownRoutes[table] ?? `/api/objects/${table}`;
 
 export function Catalog(p: { api: Api }) {
   const entity = signal("products"),
@@ -631,52 +668,20 @@ function Records(p: { api: Api; entity: string }) {
     value == null || value === ""
       ? ""
       : (options.data()?.[table]?.find((r) => String(r.id) === String(value))?.name ?? "");
-  const title = (r: Row): string => {
-    if (p.entity === "quantity_unit_conversions") {
-      const from = related("quantity_units", r.from_qu_id),
-        to = related("quantity_units", r.to_qu_id);
-      if (from && to) return t("%s to %s", from, to);
-    }
-    if (p.entity === "recipes_pos")
-      return related("products", r.product_id) || t("Ingredient %s", r.id);
-    if (p.entity === "recipes_nestings")
-      return related("recipes", r.includes_recipe_id) || t("Included recipe %s", r.id);
-    return (
-      r.name ||
-      r.barcode ||
-      (r.product_id ? t("Product %s", r.product_id) : `${t(definition.title)} ${r.id}`)
-    );
-  };
+  const title = (r: Row): string =>
+    definition.rowTitle?.(r, related) ||
+    r.name ||
+    r.barcode ||
+    (r.product_id ? t("Product %s", r.product_id) : `${t(definition.title)} ${r.id}`);
   /** One muted line of what tells records apart, from their own fields. */
-  const meta = (r: Row): string => {
-    const parts: string[] = [];
-    if (p.entity === "products")
-      parts.push(
-        related("locations", r.location_id),
-        related("quantity_units", r.qu_id_stock),
-        related("product_groups", r.product_group_id),
-      );
-    if (p.entity === "locations" && Number(r.is_freezer) === 1) parts.push(t("Freezer"));
-    if (p.entity === "meal_plan_sections" && r.time_info) parts.push(String(r.time_info));
-    if (r.active != null && Number(r.active) === 0) parts.push(t("Inactive"));
-    if (p.entity === "quantity_units" && r.name_plural) parts.push(t("Plural %s", r.name_plural));
-    if (p.entity === "quantity_unit_conversions")
-      parts.push(`× ${r.factor}`, related("products", r.product_id) || t("All products"));
-    if (p.entity === "product_barcodes") parts.push(related("products", r.product_id));
-    if (p.entity === "recipes_pos")
-      parts.push(
-        [r.amount, related("quantity_units", r.qu_id)].filter(Boolean).join(" "),
-        related("recipes", r.recipe_id),
-      );
-    if (p.entity === "recipes_nestings")
-      parts.push(
-        `In ${related("recipes", r.recipe_id) || "recipe"}`,
-        r.servings ? t("%s servings", r.servings) : "",
-      );
-    if (p.entity === "batteries" && r.used_in) parts.push(String(r.used_in));
-    if (r.description) parts.push(plain(r.description));
-    return parts.filter(Boolean).join(" · ");
-  };
+  const meta = (r: Row): string =>
+    [
+      ...(definition.rowMeta?.(r, related) ?? []),
+      r.active != null && Number(r.active) === 0 ? t("Inactive") : "",
+      r.description ? plain(r.description) : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
   const visible = () =>
     (state.data() ?? []).filter((r) =>
       [title(r), meta(r)].join(" ").toLowerCase().includes(query().trim().toLowerCase()),

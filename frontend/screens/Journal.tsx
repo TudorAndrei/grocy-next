@@ -16,7 +16,7 @@ import {
 } from "../ui";
 import { dateISO, money, quantity, shortDate, when } from "../format";
 import { t, raw, type Msg } from "../i18n";
-import { systemConfig } from "../queries";
+import { systemConfig, undoCharge, undoExecution } from "../queries";
 
 /** How many journal rows appear before "Show more". */
 const PAGE = 50;
@@ -687,12 +687,7 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
               onConfirm={() =>
                 void op.run(
                   async () => {
-                    await p.api.request(
-                      chore
-                        ? `/api/chores/executions/${r().id}/undo`
-                        : `/api/batteries/charge-cycles/${r().id}/undo`,
-                      "POST",
-                    );
+                    await p.api.request(chore ? undoExecution(r().id) : undoCharge(r().id), "POST");
                     confirming.set(null);
                   },
                   chore ? "Completion undone." : "Charge undone.",
