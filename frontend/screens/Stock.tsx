@@ -25,6 +25,7 @@ import {
 import { Nutrition, NutritionHistory } from "./Nutrition";
 import { Ruler, relativeDays, type RulerItem } from "./Ruler";
 import { Picture, PrintLabel, PrintResult, printing } from "./Media";
+import { LocationContents, MergeProduct, PriceHistory } from "./StockTools";
 
 const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
 
@@ -57,21 +58,33 @@ const attention = (r: Row) =>
 const statuses: { value: string; title: string; short?: string; test: (r: Row) => boolean }[] = [
   { value: "all", title: "All products", short: "All", test: () => true },
   { value: "attention", title: "Needs attention", test: attention },
-  { value: "expired", title: "Expired", test: (r) => (daysLeft(r) ?? 0) < 0 },
+  // The server's volatile lists decide when they have loaded; the dates decide until then.
+  {
+    value: "overdue",
+    title: "Overdue",
+    test: (r) => (r.volatile ? r.volatile.overdue : (daysLeft(r) ?? 0) < 0),
+  },
+  { value: "expired", title: "Expired", test: (r) => Boolean(r.volatile?.expired) },
   {
     value: "due",
     title: "Due soon",
     test: (r) => {
+      if (r.volatile) return r.volatile.due;
       const d = daysLeft(r);
       return d != null && d >= 0 && d <= 5;
     },
   },
-  { value: "low", title: "Below minimum", short: "Below min", test: belowMin },
+  {
+    value: "low",
+    title: "Below minimum",
+    short: "Below min",
+    test: (r) => (r.volatile ? r.volatile.missing : belowMin(r)),
+  },
   { value: "in", title: "In stock", test: inStock },
   { value: "out", title: "Out of stock", test: (r) => !inStock(r) },
 ];
 /** Statuses that earn a segment while they have products in them. */
-const urgent = ["attention", "expired", "due", "low"];
+const urgent = ["attention", "overdue", "expired", "due", "low"];
 const sorts = [
   { value: "urgency", title: "Urgency" },
   { value: "name", title: "Product name" },
@@ -166,6 +179,13 @@ export function Stock(p: { api: Api }) {
   const proposals = remote((s) =>
     p.api.request<Row[]>("/api/v2/nutrition/proposals", "GET", undefined, s),
   );
+  /** The server's due soon, overdue, expired and missing lists; the screen works without them. */
+  const volatile = remote((s) =>
+    p.api.request<Row>("/api/stock/volatile?due_soon_days=5", "GET", undefined, s),
+  );
+  const refreshAll = async () => {
+    await Promise.all([state.refresh(), volatile.refresh()]);
+  };
   const query = signal(""),
     filter = signal("all"),
     filterLocation = signal(""),
@@ -197,7 +217,13 @@ export function Stock(p: { api: Api }) {
   );
   const undo = signal(""),
     notice = signal(""),
-    op = operations(state.refresh);
+    op = operations(refreshAll);
+  const found = signal<Row | null>(null),
+    unmatched = signal(""),
+    lookingUp = signal(false),
+    lookupBarcodeValue = signal(""),
+    pendingBarcode = signal(""),
+    contents = signal(false);
   const labels = printing(p.api);
   const selected = () => state.data()?.products.find((r) => String(r.id) === product());
   const unit = (id: unknown) =>
@@ -208,6 +234,13 @@ export function Stock(p: { api: Api }) {
   const allRows = (): Row[] => {
     const data = state.data();
     if (!data) return [];
+    const list = volatile.data();
+    const idsOf = (key: string, field = "product_id") =>
+      new Set<number>(((list?.[key] ?? []) as Row[]).map((r) => Number(r[field])));
+    const due = idsOf("due_products"),
+      overdue = idsOf("overdue_products"),
+      expired = idsOf("expired_products"),
+      missing = idsOf("missing_products", "id");
     return data.products
       .map((item) => {
         const stock = data.overview.rows.find((r: Row) => Number(r.product_id) === Number(item.id));
@@ -218,6 +251,14 @@ export function Stock(p: { api: Api }) {
           amount: 0,
           unit_label: unit(item.qu_id_stock),
           ...stock,
+          volatile: list
+            ? {
+                due: due.has(Number(item.id)),
+                overdue: overdue.has(Number(item.id)),
+                expired: expired.has(Number(item.id)),
+                missing: missing.has(Number(item.id)),
+              }
+            : undefined,
           locationLabel:
             stock?.location_names?.filter(Boolean).join(", ") ||
             data.locations.find((l) => Number(l.id) === Number(item.location_id))?.name ||
@@ -297,6 +338,7 @@ export function Stock(p: { api: Api }) {
     location.set(String(item?.location_id ?? ""));
   };
   function purchase(id = "") {
+    pendingBarcode.set("");
     choose(id);
     newName.set("");
     newUnit.set(String(state.data()?.units[0]?.id ?? ""));
@@ -322,6 +364,8 @@ export function Stock(p: { api: Api }) {
     }
     scanBusy.set(true);
     scanError.set("");
+    unmatched.set("");
+    found.set(null);
     try {
       const result = await p.api.request<Row>(
         `/api/stock/products/by-barcode/${encodeURIComponent(code)}`,
@@ -347,12 +391,71 @@ export function Stock(p: { api: Api }) {
       }
       barcode.set("");
     } catch (error) {
-      if (op.alive())
+      if (op.alive()) {
+        unmatched.set(code);
         scanError.set(
           `Barcode lookup failed: ${message(error)} Check the code or add the product in Settings.`,
         );
+      }
     } finally {
       if (op.alive()) scanBusy.set(false);
+    }
+  }
+  /** Asks the server's barcode plugin about a code no product has. Nothing is saved yet. */
+  async function lookupOnline() {
+    const code = unmatched();
+    if (!code || lookingUp() || op.busy()) return;
+    lookingUp.set(true);
+    try {
+      const result = await p.api.request<Row | null>(
+        `/api/stock/barcodes/external-lookup/${encodeURIComponent(code)}`,
+      );
+      if (!op.alive()) return;
+      if (result?.name) {
+        scanError.set("");
+        found.set(result);
+        lookupBarcodeValue.set(code);
+      } else
+        scanError.set("Nothing was found online for this barcode. Create the product by hand.");
+    } catch (error) {
+      if (op.alive())
+        scanError.set(
+          /no barcode lookup plugin/i.test(message(error))
+            ? "Online lookup is not set up on this server. Ask an administrator to choose a barcode lookup plugin, or create the product by hand."
+            : `Online lookup failed: ${message(error)}`,
+        );
+    } finally {
+      if (op.alive()) lookingUp.set(false);
+    }
+  }
+  /** Opens the purchase form with the online result filled in; the person reviews it first. */
+  function reviewFound() {
+    const result = found();
+    if (!result) return;
+    purchase();
+    newName.set(String(result.name));
+    if (result.qu_id_stock) newUnit.set(String(result.qu_id_stock));
+    if (result.location_id) location.set(String(result.location_id));
+    pendingBarcode.set(lookupBarcodeValue());
+    found.set(null);
+    unmatched.set("");
+    barcode.set("");
+  }
+  /** Saves the online result as a product, with its barcode, right away. */
+  async function addFound() {
+    const code = lookupBarcodeValue();
+    let id = "";
+    const ok = await op.run(async () => {
+      const result = await p.api.request<Row>(
+        `/api/stock/barcodes/external-lookup/${encodeURIComponent(code)}?add=true`,
+      );
+      id = String(result?.id ?? "");
+    }, "Product added from the online lookup.");
+    if (ok) {
+      found.set(null);
+      unmatched.set("");
+      barcode.set("");
+      if (id) details({ product_id: id });
     }
   }
   async function book() {
@@ -374,6 +477,13 @@ export function Stock(p: { api: Api }) {
         id = String(result.created_object_id);
         if (!op.alive()) return;
         product.set(id);
+        if (pendingBarcode()) {
+          await p.api.save("product_barcodes", {
+            product_id: Number(id),
+            barcode: pendingBarcode(),
+          });
+          pendingBarcode.set("");
+        }
         await state.refresh();
       }
       if (!id) throw new Error("Choose a product.");
@@ -577,7 +687,13 @@ export function Stock(p: { api: Api }) {
                 value={barcode()}
                 autoFocus
                 placeholder="Scan or enter barcode"
-                onChange={(v) => barcode.set(v)}
+                onChange={(v) => {
+                  barcode.set(v);
+                  if (v.trim() !== unmatched()) {
+                    unmatched.set("");
+                    found.set(null);
+                  }
+                }}
                 onSubmit={() => void lookupBarcode()}
               />
             </View>
@@ -588,9 +704,39 @@ export function Stock(p: { api: Api }) {
               onPress={() => void lookupBarcode()}
             />
           </View>
+          {found() ? (
+            <View class="gap-2">
+              <Text class="text-sm text-foreground">
+                {`Found online: ${found()!.name}. Review it before anything is saved, or add it now.`}
+              </Text>
+              <View class="flex-row flex-wrap gap-2">
+                <Action
+                  label="Review in purchase form"
+                  disabled={op.busy()}
+                  onPress={reviewFound}
+                />
+                <Action
+                  label="Add product now"
+                  quiet
+                  disabled={op.busy()}
+                  onPress={() => void addFound()}
+                />
+              </View>
+            </View>
+          ) : null}
           {scanError() ? (
-            <Note error>{scanError()}</Note>
-          ) : (
+            <View class="gap-2 items-start">
+              <Note error>{scanError()}</Note>
+              {unmatched() && !found() ? (
+                <Action
+                  label={lookingUp() ? "Looking up online…" : "Look up online"}
+                  icon="search"
+                  disabled={lookingUp() || op.busy()}
+                  onPress={() => void lookupOnline()}
+                />
+              ) : null}
+            </View>
+          ) : found() ? null : (
             <Note>
               Scan with a connected scanner or type the code. You review the product before any
               stock change.
@@ -825,6 +971,19 @@ export function Stock(p: { api: Api }) {
             ]}
             onChange={(v) => filterLocation.set(v)}
           />
+          {filterLocation() ? (
+            <View class="-mt-2 items-start -ml-3">
+              <Action
+                label={`Show what is in ${locationName(filterLocation())}`}
+                icon="package"
+                quiet
+                onPress={() => {
+                  filtering.set(false);
+                  contents.set(true);
+                }}
+              />
+            </View>
+          ) : null}
           <LoadState loading={groups.loading()} error={groups.error()} retry={groups.refresh} />
           {groups.data()?.length ? (
             <Choice
@@ -1030,6 +1189,15 @@ export function Stock(p: { api: Api }) {
               </View>
               <PrintResult error={labels.error()} success={labels.success()} />
             </View>
+            <Each of={[product()]}>
+              {(id) => (
+                <PriceHistory
+                  api={p.api}
+                  productId={Number(id())}
+                  unit={unit(selected()?.qu_id_stock)}
+                />
+              )}
+            </Each>
             <View class="gap-2">
               <Action
                 label="Add purchase"
@@ -1064,6 +1232,20 @@ export function Stock(p: { api: Api }) {
                   mode.set("edit");
                 }}
               />
+              <Each of={[product()]}>
+                {(id) => (
+                  <MergeProduct
+                    api={p.api}
+                    keepId={Number(id())}
+                    keepName={String(selected()?.name ?? "this product")}
+                    products={state.data()?.products ?? []}
+                    onMerged={async () => {
+                      await refreshAll();
+                      await entries.refresh();
+                    }}
+                  />
+                )}
+              </Each>
             </View>
             <NutritionHistory api={p.api} productId={Number(product())} />
           </View>
@@ -1206,6 +1388,15 @@ export function Stock(p: { api: Api }) {
           />
         ) : null}
       </Panel>
+      <LocationContents
+        api={p.api}
+        open={contents()}
+        locationId={filterLocation()}
+        locationName={filterLocation() ? locationName(filterLocation()) : ""}
+        products={state.data()?.products ?? []}
+        units={state.data()?.units ?? []}
+        onClose={() => contents.set(false)}
+      />
       <Panel
         open={review()}
         title="Nutrition changes"
