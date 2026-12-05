@@ -179,13 +179,13 @@ export function Nutrition(p: { api: Api; onReviewed?: () => void }) {
             busy={op.busy()}
             onApprove={() =>
               void op.run(
-                () => p.api.post(`/api/v2/nutrition/proposals/${r().id}/approve`),
+                () => p.api.request(`/api/v2/nutrition/proposals/${r().id}/approve`, "POST"),
                 "Nutrition approved.",
               )
             }
             onReject={() =>
               void op.run(
-                () => p.api.post(`/api/v2/nutrition/proposals/${r().id}/reject`),
+                () => p.api.request(`/api/v2/nutrition/proposals/${r().id}/reject`, "POST"),
                 "Proposal rejected.",
               )
             }
@@ -456,8 +456,9 @@ export function NutritionHistory(p: { api: Api; productId: number }) {
                       onPress={() =>
                         void op.run(
                           () =>
-                            p.api.post(
+                            p.api.request(
                               `/api/v2/products/${p.productId}/nutrition/revisions/${r().revision}/restore`,
+                              "POST",
                             ),
                           "Revision restored.",
                         )

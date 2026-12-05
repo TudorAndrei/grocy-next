@@ -10,9 +10,9 @@ import {
   restore,
   shouldFlush,
   stale,
-  Unreachable,
   waitsForCreate,
 } from "./offline";
+import { Unreachable } from "./errors";
 import { t } from "./i18n";
 import type { paths } from "./generated/server";
 /** The client sends Grocy's public contract; all domain decisions stay on the server. */
@@ -38,6 +38,19 @@ export type V2Body<P extends V2Path, M extends V2Method<P>> =
   }
     ? B
     : never;
+/** How long a request may take before the server counts as unreachable. */
+const timeoutSeconds = 20;
+
+/** A response body as JSON; null when it is empty or is not JSON. */
+async function json(response: Response): Promise<{ text: string; data: any }> {
+  const text = await response.text();
+  try {
+    return { text, data: text ? JSON.parse(text) : null };
+  } catch {
+    return { text, data: null };
+  }
+}
+
 export class Api {
   readonly base: string;
   constructor(
@@ -102,6 +115,8 @@ export class Api {
     body?: unknown,
     signal?: AbortSignal,
   ): Promise<T> {
+    // Grocy's POST routes refuse a request without a JSON body.
+    if (method === "POST" && body === undefined) body = {};
     const response = await this.raw(
       path,
       body === undefined
@@ -113,13 +128,7 @@ export class Api {
           },
       signal,
     );
-    const text = await response.text();
-    let data: any;
-    try {
-      data = text ? JSON.parse(text) : null;
-    } catch {
-      data = null;
-    }
+    const { text, data } = await json(response);
     if (text && data === null)
       throw new Error(t("The server returned an unexpected response. Check the server URL."));
     return data as T;
@@ -131,8 +140,8 @@ export class Api {
       response = await fetch(`${this.base}${path}`, {
         ...init,
         signal: signal
-          ? AbortSignal.any([signal, AbortSignal.timeout(20000)])
-          : AbortSignal.timeout(20000),
+          ? AbortSignal.any([signal, AbortSignal.timeout(timeoutSeconds * 1000)])
+          : AbortSignal.timeout(timeoutSeconds * 1000),
         headers: {
           ...(init.headers as Record<string, string> | undefined),
           "GROCY-API-KEY": this.key.trim(),
@@ -143,7 +152,11 @@ export class Api {
       if (signal?.aborted) throw e;
       if ((e as Error)?.name === "TimeoutError")
         throw new Unreachable(
-          `${this.base} didn't respond within 20 seconds. Check the server and try again.`,
+          t(
+            "%s didn't respond within %s seconds. Check the server and try again.",
+            this.base,
+            timeoutSeconds,
+          ),
           { cause: e },
         );
       // Browsers report a stopped server and a blocked origin (CORS) the same way.
@@ -156,13 +169,7 @@ export class Api {
       );
     }
     if (!response.ok) {
-      const text = await response.text();
-      let data: any;
-      try {
-        data = text ? JSON.parse(text) : null;
-      } catch {
-        data = null;
-      }
+      const { data } = await json(response);
       if (response.status === 401) this.onUnauthorized?.();
       const detail = data?.message ?? data?.detail ?? data?.error_message;
       throw new Error(
@@ -186,9 +193,6 @@ export class Api {
     const link = await this.v2("/api/v2/download-links", { method: "post", body: { path } });
     if (typeof link?.url !== "string") throw new Error(t("The server returned no download link."));
     return `${this.base}${link.url}`;
-  }
-  objects(entity: string) {
-    return this.request<Row[]>(`/api/objects/${entity}`);
   }
   async save(entity: string, body: Row, id?: number) {
     const path = resolvePath(`/api/objects/${entity}${id == null ? "" : `/${id}`}`);
@@ -233,9 +237,6 @@ export class Api {
       return null;
     }
   }
-  post(path: string, body: unknown = {}) {
-    return this.request(path, "POST", body);
-  }
   /**
    * A typed request to an extension route: `route` is the OpenAPI path template, `params`
    * fill its `{name}` placeholders and `search` is a ready query string ("?a=1" or "").
@@ -261,9 +262,6 @@ export class Api {
       options.signal,
     );
   }
-}
-export function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 export function positive(value: string, allowZero = false): number {
   const amount = Number(value);

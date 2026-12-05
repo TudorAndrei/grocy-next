@@ -96,7 +96,7 @@ export function Batch(p: { api: Api; initialMode?: string }) {
         if (location()) body.location_id = Number(location());
       }
       if (action === "consume") body.spoiled = spoiled();
-      const result = await p.api.post(`/api/stock/products/${item.id}/${action}`, body);
+      const result = await p.api.request(`/api/stock/products/${item.id}/${action}`, "POST", body);
       if (!op.alive()) return;
       history.set([
         {
@@ -284,7 +284,10 @@ export function Batch(p: { api: Api; initialMode?: string }) {
                       disabled={op.busy()}
                       onPress={() =>
                         void op.run(async () => {
-                          await p.api.post(`/api/stock/transactions/${entry().transaction}/undo`);
+                          await p.api.request(
+                            `/api/stock/transactions/${entry().transaction}/undo`,
+                            "POST",
+                          );
                           if (op.alive()) history.set(history().filter((r) => r.id !== entry().id));
                         }, "Booking undone.")
                       }

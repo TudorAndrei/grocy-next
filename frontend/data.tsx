@@ -1,7 +1,7 @@
 import { cleanup, signal, View } from "nsh";
-import { message } from "./api";
 import { Action, Note } from "./ui";
 import { t } from "./i18n";
+import { message } from "./errors";
 
 /** The reloads of every mounted screen's data, so a change made elsewhere can refresh them all. */
 const mounted = new Set<() => void>();

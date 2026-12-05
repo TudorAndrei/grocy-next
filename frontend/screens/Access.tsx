@@ -121,7 +121,7 @@ function Users(p: { api: Api }) {
         if (id() == null) {
           if (!d.password) throw new Error(t("Password is required."));
           body.password = d.password;
-          await p.api.post("/api/users", body);
+          await p.api.request("/api/users", "POST", body);
         } else {
           // Editing sends the whole profile; keep the current picture.
           body.password = d.password;

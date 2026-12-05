@@ -1,5 +1,5 @@
 import { network, signal, Text, View } from "nsh";
-import { Api, message, positive, type Row } from "../api";
+import { Api, positive, type Row } from "../api";
 import { stale } from "../offline";
 import { remote, operations, LoadState } from "../data";
 import {
@@ -20,6 +20,7 @@ import { Item, Progress } from "./ShoppingItem";
 import { PrintList } from "../printing";
 import { t, tn } from "../i18n";
 import { findUnit, quantity, unitName } from "../format";
+import { message } from "../errors";
 
 const isDone = (r: Row) => Number(r.done) === 1;
 /** A product item's note; a free-text item already shows its note as the title. */
@@ -307,7 +308,7 @@ export function Shopping(p: { api: Api }) {
                 void op.run(async () => {
                   const pending = transactions().slice();
                   while (pending.length) {
-                    await p.api.post(`/api/stock/transactions/${pending[0]}/undo`);
+                    await p.api.request(`/api/stock/transactions/${pending[0]}/undo`, "POST");
                     pending.shift();
                     if (op.alive()) transactions.set(pending.slice());
                   }
@@ -357,7 +358,7 @@ export function Shopping(p: { api: Api }) {
                 onPress={() =>
                   void op.run(
                     () =>
-                      p.api.post("/api/stock/shoppinglist/add-missing-products", {
+                      p.api.request("/api/stock/shoppinglist/add-missing-products", "POST", {
                         list_id: Number(list()),
                       }),
                     "Missing products added.",
@@ -374,7 +375,7 @@ export function Shopping(p: { api: Api }) {
                 onPress={() =>
                   void op.run(
                     () =>
-                      p.api.post("/api/stock/shoppinglist/add-overdue-products", {
+                      p.api.request("/api/stock/shoppinglist/add-overdue-products", "POST", {
                         list_id: Number(list()),
                       }),
                     "Overdue products added.",
@@ -391,7 +392,7 @@ export function Shopping(p: { api: Api }) {
                 onPress={() =>
                   void op.run(
                     () =>
-                      p.api.post("/api/stock/shoppinglist/add-expired-products", {
+                      p.api.request("/api/stock/shoppinglist/add-expired-products", "POST", {
                         list_id: Number(list()),
                       }),
                     "Expired products added.",
@@ -625,7 +626,7 @@ export function Shopping(p: { api: Api }) {
                   .run(async () => {
                     const count = positive(reduceAmount());
                     if (!Number.isInteger(count)) throw new Error(t("Enter a whole number."));
-                    await p.api.post("/api/stock/shoppinglist/remove-product", {
+                    await p.api.request("/api/stock/shoppinglist/remove-product", "POST", {
                       list_id: Number(list()),
                       product_id: Number(reduceProduct()),
                       product_amount: count,
@@ -674,7 +675,7 @@ export function Shopping(p: { api: Api }) {
                     void op
                       .run(
                         () =>
-                          p.api.post("/api/stock/shoppinglist/clear", {
+                          p.api.request("/api/stock/shoppinglist/clear", "POST", {
                             list_id: Number(list()),
                             done_only: clearing() === "done",
                           }),

@@ -104,7 +104,8 @@ export function MergeProduct(p: {
                   onPress={() =>
                     void op
                       .run(
-                        () => p.api.post(`/api/stock/products/${p.keepId}/merge/${other()}`),
+                        () =>
+                          p.api.request(`/api/stock/products/${p.keepId}/merge/${other()}`, "POST"),
                         t("%s merged into %s.", otherName(), p.keepName),
                       )
                       .then((ok) => {

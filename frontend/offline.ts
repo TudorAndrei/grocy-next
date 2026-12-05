@@ -1,4 +1,5 @@
 import { signal, Storage } from "nsh";
+import { message, Unreachable } from "./errors";
 
 /*
  * Offline shopping. Two parts, both reached through Api (api.ts):
@@ -12,9 +13,6 @@ import { signal, Storage } from "nsh";
  * Storage is the app's key-value store on this device; it is not encrypted, so
  * the cache holds shopping and product records the server already shows.
  */
-
-/** The server could not be reached (no route, timeout, blocked origin). */
-export class Unreachable extends Error {}
 
 export type Queued = {
   id: number;
@@ -121,7 +119,7 @@ export function flush(send: Sender) {
             failedAt = Date.now();
             break;
           }
-          rejected.set(e instanceof Error ? e.message : String(e));
+          rejected.set(message(e));
         }
         entries = entries.slice(1).map((e) => ({ ...e, path: resolvePath(e.path) }));
         pending.set(entries.length);

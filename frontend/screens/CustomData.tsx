@@ -1,5 +1,5 @@
 import { cleanup, computed, effect, Image, signal, Text, View } from "nsh";
-import { Api, message, plain, type Row } from "../api";
+import { Api, plain, type Row } from "../api";
 import { remote, operations, LoadState } from "../data";
 import { deleteUnused, fileKey, openOutside, pickOne, storedName, upload } from "../files";
 import {
@@ -20,6 +20,7 @@ import {
 } from "../ui";
 import { t, tn } from "../i18n";
 import { truthy } from "../format";
+import { message } from "../errors";
 
 /*
  * Custom data: the household's own record types (custom entities), the extra

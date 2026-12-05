@@ -168,7 +168,7 @@ export function Household(p: { api: Api }) {
             : r.kind === "chores"
               ? "execute"
               : "charge";
-        const result = await p.api.post(`/api/${r.kind}/${r.id}/${action}`, body);
+        const result = await p.api.request(`/api/${r.kind}/${r.id}/${action}`, "POST", body);
         if (op.alive())
           undo.set(
             r.kind === "tasks"
@@ -202,7 +202,7 @@ export function Household(p: { api: Api }) {
             disabled={op.busy()}
             onPress={() =>
               void op.run(
-                () => p.api.post("/api/chores/executions/calculate-next-assignments"),
+                () => p.api.request("/api/chores/executions/calculate-next-assignments", "POST"),
                 "Assignments recalculated.",
               )
             }
@@ -235,7 +235,7 @@ export function Household(p: { api: Api }) {
             disabled={op.busy()}
             onPress={() =>
               void op.run(async () => {
-                await p.api.post(undo());
+                await p.api.request(undo(), "POST");
                 if (op.alive()) undo.set("");
               }, "Completion undone.")
             }
@@ -394,7 +394,7 @@ export function Household(p: { api: Api }) {
                   onPress={() =>
                     void op.run(
                       () =>
-                        p.api.post("/api/chores/executions/calculate-next-assignments", {
+                        p.api.request("/api/chores/executions/calculate-next-assignments", "POST", {
                           chore_id: Number(sheet()!.id),
                         }),
                       "Assignment recalculated.",
@@ -433,7 +433,11 @@ export function Household(p: { api: Api }) {
                     onConfirm={() =>
                       void op
                         .run(
-                          () => p.api.post(`/api/chores/${other()!.id}/merge/${sheet()!.id}`),
+                          () =>
+                            p.api.request(
+                              `/api/chores/${other()!.id}/merge/${sheet()!.id}`,
+                              "POST",
+                            ),
                           "Chores merged.",
                         )
                         .then((ok) => {

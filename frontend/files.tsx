@@ -1,8 +1,9 @@
 import { cleanup, Image, openUrl, Picker, signal, Text, View } from "nsh";
-import { Api, message } from "./api";
+import { Api } from "./api";
 import { operations } from "./data";
 import { Action, Confirm, Feedback, Note } from "./ui";
 import { t } from "./i18n";
+import { message } from "./errors";
 
 /*
  * Grocy files: pictures, manuals and the files of custom fields. A file lives in a

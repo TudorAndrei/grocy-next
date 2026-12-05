@@ -1,6 +1,6 @@
 import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { Api, message, positive, type Row } from "../api";
+import { Api, positive, type Row } from "../api";
 import { consumeAmount, dueSoon } from "../settings";
 import { remote, operations, LoadState } from "../data";
 import { RichText } from "../rich";
@@ -43,6 +43,7 @@ import { Grocycode, Picture } from "../files";
 import { PrintLabel, printing } from "../printing";
 import { LocationContents, MergeProduct, PriceHistory } from "./StockTools";
 import { t, tn } from "../i18n";
+import { message } from "../errors";
 
 const inStock = (r: Row) => Number(r.amount) > 0;
 const belowMin = (r: Row) =>
@@ -512,7 +513,7 @@ export function Stock(p: { api: Api }) {
         body.location_id_from = Number(from());
         body.location_id_to = Number(location());
       }
-      const result = await p.api.post(`/api/stock/products/${id}/${action}`, body);
+      const result = await p.api.request(`/api/stock/products/${id}/${action}`, "POST", body);
       transaction = result?.[0]?.transaction_id ?? "";
     }, "");
     if (ok) {
@@ -527,7 +528,7 @@ export function Stock(p: { api: Api }) {
     const count = consumeAmount(r);
     let transaction = "";
     const ok = await op.run(async () => {
-      const result = await p.api.post(`/api/stock/products/${r.product_id}/consume`, {
+      const result = await p.api.request(`/api/stock/products/${r.product_id}/consume`, "POST", {
         amount: count,
       });
       transaction = result?.[0]?.transaction_id ?? "";
@@ -826,7 +827,7 @@ export function Stock(p: { api: Api }) {
               disabled={op.busy()}
               onPress={() =>
                 void op.run(async () => {
-                  await p.api.post(`/api/stock/transactions/${undo()}/undo`);
+                  await p.api.request(`/api/stock/transactions/${undo()}/undo`, "POST");
                   if (op.alive()) {
                     undo.set("");
                     notice.set("");
@@ -1258,7 +1259,7 @@ export function Stock(p: { api: Api }) {
                 onPress={() =>
                   void op.run(
                     () =>
-                      p.api.post("/api/stock/shoppinglist/add-product", {
+                      p.api.request("/api/stock/shoppinglist/add-product", "POST", {
                         product_id: Number(product()),
                         product_amount: 1,
                       }),

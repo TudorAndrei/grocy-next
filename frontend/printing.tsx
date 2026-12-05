@@ -1,9 +1,10 @@
 import { View } from "nsh";
-import { Api, message, type Row } from "./api";
+import { Api, type Row } from "./api";
 import { operations, remote } from "./data";
 import { Action, Feedback } from "./ui";
 import { t } from "./i18n";
 import { truthy } from "./format";
+import { message } from "./errors";
 
 /* Labels go to the server's label printer webhook, shopping lists to its thermal printer. */
 

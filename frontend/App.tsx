@@ -1,6 +1,6 @@
 import { cleanup, effect, lifecycle, mount, signal, Storage, Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { Api, message, type Row } from "./api";
+import { Api, type Row } from "./api";
 import { onWrite, reloadAll, remote } from "./data";
 import { loadForUser, t } from "./i18n";
 import { loadPrefs, prefs } from "./settings";
@@ -32,6 +32,7 @@ import { Journal } from "./screens/Journal";
 import { CustomData } from "./screens/CustomData";
 import { Access } from "./screens/Access";
 import { Preferences } from "./screens/Preferences";
+import { message } from "./errors";
 function App() {
   const client = signal<Api | null>(null),
     server = signal("http://127.0.0.1:8000"),

@@ -507,9 +507,10 @@ export function Meals(p: { api: Api }) {
                     .run(
                       () =>
                         meal()
-                          ? p.api.post(`/api/v2/meal-plan/${meal()!.id}/consume`)
-                          : p.api.post(
+                          ? p.api.request(`/api/v2/meal-plan/${meal()!.id}/consume`, "POST")
+                          : p.api.request(
                               `/api/v2/recipes/${detail()!.recipe_id}/consume?servings=${positive(cookServings())}`,
+                              "POST",
                             ),
                       "Ingredients consumed.",
                     )
@@ -526,8 +527,9 @@ export function Meals(p: { api: Api }) {
               onPress={() =>
                 void op.run(
                   () =>
-                    p.api.post(
+                    p.api.request(
                       `/api/v2/recipes/${detail()!.recipe_id}/add-not-fulfilled-products-to-shoppinglist?servings=${positive(cookServings())}`,
+                      "POST",
                     ),
                   "Missing ingredients added to shopping.",
                 )
@@ -558,7 +560,7 @@ export function Meals(p: { api: Api }) {
                 onPress={() =>
                   void op
                     .run(async () => {
-                      await p.api.post(`/api/recipes/${id()}/copy`);
+                      await p.api.request(`/api/recipes/${id()}/copy`, "POST");
                     }, "Recipe copied.")
                     .then((ok) => {
                       if (ok) {

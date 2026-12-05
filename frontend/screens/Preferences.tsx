@@ -1,5 +1,5 @@
 import { Clipboard, signal, Text, View } from "nsh";
-import { Api, message, positive, type Row } from "../api";
+import { Api, positive, type Row } from "../api";
 import { remote, operations, LoadState } from "../data";
 import { languageName, languages, loadLocalization, locale, t } from "../i18n";
 import {
@@ -13,6 +13,7 @@ import {
 } from "../settings";
 import { Download } from "../files";
 import { Action, Choice, Field, Note, Subheading, Surface, Toggle, Feedback } from "../ui";
+import { message } from "../errors";
 
 const days = [
   ["stock_due_soon_days", "Stock due soon (days)"],

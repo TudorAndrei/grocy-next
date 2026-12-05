@@ -290,7 +290,7 @@ function StockJournal(p: { api: Api }) {
               )}
               onConfirm={() =>
                 void op.run(async () => {
-                  await p.api.post(`/api/stock/bookings/${r().id}/undo`);
+                  await p.api.request(`/api/stock/bookings/${r().id}/undo`, "POST");
                   confirming.set(null);
                 }, "Booking undone.")
               }
@@ -686,10 +686,11 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
               onConfirm={() =>
                 void op.run(
                   async () => {
-                    await p.api.post(
+                    await p.api.request(
                       chore
                         ? `/api/chores/executions/${r().id}/undo`
                         : `/api/batteries/charge-cycles/${r().id}/undo`,
+                      "POST",
                     );
                     confirming.set(null);
                   },
