@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.core.config import get_settings
 from grocy.db.models.settings import UserSetting
+from grocy.db.session_info import actor_user_id, native_user_defaults
 
 
 def register_compatibility_functions(
@@ -19,13 +20,14 @@ def register_compatibility_functions(
 
 
 async def configure_compatibility_queries(session: AsyncSession) -> None:
-    user_id = session.info.get("actor_user_id", 1)
     rows = await session.execute(
-        select(UserSetting.key, UserSetting.value).where(UserSetting.user_id == user_id)
+        select(UserSetting.key, UserSetting.value).where(
+            UserSetting.user_id == actor_user_id(session)
+        )
     )
     settings = {
         **get_settings().user_defaults(),
-        **session.info.get("native_user_defaults", {}),
+        **native_user_defaults(session),
         **{key: value for key, value in rows},
     }
 

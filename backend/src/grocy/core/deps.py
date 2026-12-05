@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.core.auth import get_db_session
+from grocy.db.session import get_db_session
 from grocy.domains.calendar.service import CalendarService
 from grocy.domains.household.service import HouseholdService
 from grocy.domains.nutrition.service import NutritionService

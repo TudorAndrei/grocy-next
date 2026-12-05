@@ -2,6 +2,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any
 
+from fastapi import Request
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import (
     AsyncConnection,
@@ -15,6 +16,7 @@ from sqlalchemy.pool import StaticPool
 from grocy.compatibility.sqlite_functions import register_sqlite_functions
 from grocy.core.config import Settings, get_settings
 from grocy.db.change_signal import ChangeTrackedSession, install_change_signal
+from grocy.db.session_info import begin_write
 
 _engines: dict[str, AsyncEngine] = {}
 _session_factories: dict[str, async_sessionmaker[AsyncSession]] = {}
@@ -87,6 +89,16 @@ def get_session_factory(settings: Settings | None = None) -> async_sessionmaker[
     cfg = settings or get_settings()
     get_engine(cfg)
     return _session_factories[cfg.active_database_url()]
+
+
+async def get_db_session(request: Request) -> AsyncGenerator[AsyncSession]:
+    if session := getattr(request.state, "grocy_session", None):
+        yield session
+        return
+    async with get_session_factory()() as session:
+        if request.method not in {"GET", "HEAD", "OPTIONS"}:
+            await begin_write(session)
+        yield session
 
 
 async def configure_sqlite(engine: AsyncEngine, settings: Settings) -> None:

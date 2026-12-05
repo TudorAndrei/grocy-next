@@ -12,8 +12,9 @@ from fastapi import Request, Response
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, model_validator
 
-from grocy.core.auth import authenticate_request, get_db_session, require_request_permission
+from grocy.core.auth import authenticate_request, require_request_permission
 from grocy.core.errors import GrocyError
+from grocy.db.session import get_db_session
 
 _FILTER_MARKER = "grocy_filtered_body"
 

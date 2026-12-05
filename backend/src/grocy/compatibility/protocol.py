@@ -11,6 +11,7 @@ from grocy.core.auth import authenticate_request
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, grocy_error_handler
 from grocy.db.session import get_session_factory
+from grocy.db.session_info import set_native_user_defaults
 
 
 class NativeProtocol:
@@ -48,9 +49,9 @@ class NativeProtocol:
                 state = scope.setdefault("state", {})
                 context = result["context"]
                 state.update(native_runtime=runtime, grocy_session=session, native_context=context)
-                session.info["native_user_defaults"] = {
-                    "stock_due_soon_days": decode_value(context["stock_due_soon_days"])
-                }
+                set_native_user_defaults(
+                    session, {"stock_due_soon_days": decode_value(context["stock_due_soon_days"])}
+                )
                 if context["base_path"] and path.startswith(context["base_path"]):
                     scope["grocy_api_path"] = path[len(context["base_path"]) :]
                 if not result["matched"]:
