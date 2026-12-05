@@ -151,7 +151,7 @@ export function fileKey(name: string): string {
   return btoa(String.fromCharCode(...new TextEncoder().encode(name)));
 }
 /** A stored name the server accepts, unique, whose encoded form has no path separator. */
-function storedName(original: string, type: string, fallback = "picture"): string {
+export function storedName(original: string, type: string, fallback = "picture"): string {
   const base =
     original
       .replace(/\.[^.]*$/, "")
@@ -183,9 +183,13 @@ export function Picture(p: {
   id: number;
   name: string;
   file?: string | null;
+  /** Stores the new file name on the entity; the default sets `picture_file_name` by id. */
+  save?: (file: string | null) => Promise<unknown>;
   onChange?: (file: string | null) => void;
 }) {
   let active = true;
+  const link = (file: string | null) =>
+    p.save ? p.save(file) : p.api.save(p.entity, { picture_file_name: file }, p.id);
   const file = signal(p.file ? String(p.file) : ""),
     url = signal(""),
     loadError = signal(""),
@@ -247,7 +251,7 @@ export function Picture(p: {
         headers: { "Content-Type": "application/octet-stream" },
         body: image,
       });
-      await p.api.save(p.entity, { picture_file_name: name }, p.id);
+      await link(name);
       const previous = file();
       if (previous)
         // The new picture is saved; a leftover old file is harmless.
@@ -262,7 +266,7 @@ export function Picture(p: {
   const remove = () =>
     run(async () => {
       const previous = file();
-      await p.api.save(p.entity, { picture_file_name: null }, p.id);
+      await link(null);
       file.set("");
       removing.set(false);
       p.onChange?.(null);

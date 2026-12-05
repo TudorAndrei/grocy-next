@@ -2,6 +2,7 @@ import { Clipboard, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Api, type Row } from "../api";
 import { remote, operations, Feedback, LoadState } from "../data";
+import { Picture } from "./Media";
 import {
   Action,
   Choice,
@@ -238,6 +239,34 @@ function Users(p: { api: Api }) {
           />
           {id() != null ? <Note>Leave blank to keep the current password.</Note> : null}
         </View>
+        {id() != null ? (
+          <Each of={[id()!]}>
+            {(userId) => (
+              <Picture
+                api={p.api}
+                group="userpictures"
+                entity="users"
+                id={userId()}
+                name={userName(original())}
+                file={original()?.picture_file_name}
+                save={(file) =>
+                  // The user route replaces the whole profile; an empty password keeps the current one.
+                  p.api.request(`/api/users/${userId()}`, "PUT", {
+                    username: original()?.username,
+                    first_name: original()?.first_name ?? "",
+                    last_name: original()?.last_name ?? "",
+                    password: "",
+                    picture_file_name: file,
+                  })
+                }
+                onChange={(file) => {
+                  original.set({ ...original()!, picture_file_name: file });
+                  void state.refresh();
+                }}
+              />
+            )}
+          </Each>
+        ) : null}
       </Panel>
       <Each of={permissionsFor() ? [permissionsFor()!] : []}>
         {(u) => (
