@@ -15,50 +15,141 @@ import {
   Toggle,
 } from "../ui";
 
+type Option = { value: string; title: string };
+type FieldKind =
+  | "text"
+  | "multiline"
+  | "number"
+  | "relation"
+  | "toggle"
+  | "choice"
+  | "date"
+  | "readonly";
+type FieldDef = {
+  key: string;
+  label: string;
+  kind: FieldKind;
+  relation?: string;
+  choices?: Option[];
+  required?: boolean;
+  initial?: string;
+  /** Heading shown above this field and the ones after it. */
+  section?: string;
+};
 type Definition = {
   title: string;
   /** Singular, lower case: "Add location", "New location". */
   one: string;
-  fields: {
-    key: string;
-    label: string;
-    relation?: string;
-    number?: boolean;
-    required?: boolean;
-    initial?: string;
-  }[];
+  fields: FieldDef[];
 };
-const text = (key: string, label: string, required = false, initial?: string) => ({
+const text = (key: string, label: string, required = false, initial?: string): FieldDef => ({
   key,
   label,
+  kind: "text",
   required,
   initial,
 });
-const number = (key: string, label: string, initial?: string) => ({
+const note = (key: string, label: string): FieldDef => ({ key, label, kind: "multiline" });
+const number = (key: string, label: string, initial?: string): FieldDef => ({
   key,
   label,
-  number: true,
+  kind: "number",
   initial,
 });
-const relation = (key: string, label: string, entity: string, required = false) => ({
+const relation = (key: string, label: string, entity: string, required = false): FieldDef => ({
   key,
   label,
+  kind: "relation",
   relation: entity,
   required,
 });
+/** A yes/no column stored as 0 or 1. */
+const toggle = (key: string, label: string, initial = "0"): FieldDef => ({
+  key,
+  label,
+  kind: "toggle",
+  initial,
+});
+const choice = (key: string, label: string, choices: Option[], initial: string): FieldDef => ({
+  key,
+  label,
+  kind: "choice",
+  choices,
+  initial,
+  required: true,
+});
+const date = (key: string, label: string): FieldDef => ({ key, label, kind: "date" });
+const readonly = (key: string, label: string): FieldDef => ({ key, label, kind: "readonly" });
+/** Mark the first field of a section. */
+const section = (title: string, field: FieldDef): FieldDef => ({ ...field, section: title });
+
+const periodTypes: Option[] = [
+  { value: "manually", title: "When needed" },
+  { value: "adaptive", title: "Adaptive, from past executions" },
+  { value: "hourly", title: "Hourly" },
+  { value: "daily", title: "Daily" },
+  { value: "weekly", title: "Weekly" },
+  { value: "monthly", title: "Monthly" },
+  { value: "yearly", title: "Yearly" },
+];
+const assignmentTypes: Option[] = [
+  { value: "no-assignment", title: "No assignment" },
+  { value: "who-least-did-first", title: "Who did it least first" },
+  { value: "random", title: "Random" },
+  { value: "in-alphabetical-order", title: "In alphabetical order" },
+];
+const dueTypes: Option[] = [
+  { value: "1", title: "Best before date" },
+  { value: "2", title: "Expiration date" },
+];
+const labelTypes: Option[] = [
+  { value: "0", title: "No label" },
+  { value: "1", title: "Single label" },
+  { value: "2", title: "Label per unit" },
+];
+const recipeTypes: Option[] = [
+  { value: "normal", title: "Recipe" },
+  { value: "mealplan-day", title: "Meal plan day" },
+  { value: "mealplan-week", title: "Meal plan week" },
+];
 const definitions: Record<string, Definition> = {
   products: {
     title: "Products",
     one: "product",
     fields: [
-      text("name", "Product name", true),
-      text("description", "Description"),
-      relation("location_id", "Default location", "locations", true),
-      relation("qu_id_stock", "Stock unit", "quantity_units", true),
-      relation("qu_id_purchase", "Purchase unit", "quantity_units", true),
+      section("Basics", text("name", "Product name", true)),
+      note("description", "Description"),
+      relation("parent_product_id", "Parent product", "products"),
       relation("product_group_id", "Product group", "product_groups"),
-      number("min_stock_amount", "Minimum stock", "0"),
-      number("default_best_before_days", "Default best-before days", "0"),
+      relation("location_id", "Default location", "locations", true),
+      relation("default_consume_location_id", "Default consume location", "locations"),
+      relation("shopping_location_id", "Default store", "shopping_locations"),
+      toggle("active", "Active", "1"),
+      section("Units", relation("qu_id_stock", "Stock unit", "quantity_units", true)),
+      relation("qu_id_purchase", "Purchase unit", "quantity_units", true),
+      relation("qu_id_consume", "Consume unit", "quantity_units"),
+      relation("qu_id_price", "Price unit", "quantity_units"),
+      number("quick_consume_amount", "Quick consume amount", "1"),
+      number("quick_open_amount", "Quick open amount", "1"),
+      section("Stock levels", number("min_stock_amount", "Minimum stock", "0")),
+      toggle("cumulate_min_stock_amount_of_sub_products", "Count sub products towards minimum"),
+      toggle("enable_tare_weight_handling", "Weigh with a tare weight"),
+      number("tare_weight", "Tare weight", "0"),
+      number("calories", "Calories per stock unit"),
+      section("Due dates", choice("due_type", "Due date type", dueTypes, "1")),
+      number("default_best_before_days", "Default due days", "0"),
+      number("default_best_before_days_after_open", "Due days after opening", "0"),
+      number("default_best_before_days_after_freezing", "Due days after freezing", "0"),
+      number("default_best_before_days_after_thawing", "Due days after thawing", "0"),
+      section("Stock behaviour", toggle("should_not_be_frozen", "Should not be frozen")),
+      toggle("treat_opened_as_out_of_stock", "Treat opened as out of stock", "1"),
+      toggle("move_on_open", "Move to the consume location on open"),
+      toggle("disable_open", "Disable opening"),
+      toggle("no_own_stock", "Has no own stock"),
+      toggle("hide_on_stock_overview", "Hide on stock overview"),
+      toggle("not_check_stock_fulfillment_for_recipes", "Ignore stock for recipe fulfilment"),
+      section("Labels", choice("default_stock_label_type", "Stock label", labelTypes, "0")),
+      toggle("auto_reprint_stock_label", "Reprint label automatically"),
     ],
   },
   locations: {
@@ -66,8 +157,9 @@ const definitions: Record<string, Definition> = {
     one: "location",
     fields: [
       text("name", "Location name", true),
-      text("description", "Description"),
-      number("is_freezer", "Freezer", "0"),
+      note("description", "Description"),
+      toggle("is_freezer", "Freezer"),
+      toggle("active", "Active", "1"),
     ],
   },
   quantity_units: {
@@ -88,12 +180,12 @@ const definitions: Record<string, Definition> = {
   product_groups: {
     title: "Product groups",
     one: "product group",
-    fields: [text("name", "Group name", true), text("description", "Description")],
+    fields: [text("name", "Group name", true), note("description", "Description")],
   },
   shopping_locations: {
     title: "Stores",
     one: "store",
-    fields: [text("name", "Store name", true), text("description", "Description")],
+    fields: [text("name", "Store name", true), note("description", "Description")],
   },
   product_barcodes: {
     title: "Barcodes",
@@ -110,10 +202,11 @@ const definitions: Record<string, Definition> = {
     one: "recipe",
     fields: [
       text("name", "Recipe name", true),
-      text("description", "Preparation"),
+      choice("type", "Type", recipeTypes, "normal"),
+      note("description", "Preparation"),
       number("base_servings", "Base servings", "1"),
       number("desired_servings", "Desired servings", "1"),
-      text("type", "Type", true, "normal"),
+      relation("product_id", "Produced product", "products"),
     ],
   },
   recipes_pos: {
@@ -140,32 +233,59 @@ const definitions: Record<string, Definition> = {
   shopping_lists: {
     title: "Shopping lists",
     one: "shopping list",
-    fields: [text("name", "List name", true), text("description", "Notes")],
+    fields: [text("name", "List name", true), note("description", "Notes")],
+  },
+  meal_plan_sections: {
+    title: "Meal plan sections",
+    one: "meal plan section",
+    fields: [
+      text("name", "Section name", true),
+      number("sort_number", "Sort number", "0"),
+      text("time_info", "Time info"),
+    ],
   },
   tasks: {
     title: "Tasks",
     one: "task",
     fields: [
       text("name", "Task name", true),
-      text("description", "Description"),
-      text("due_date", "Due date"),
+      note("description", "Description"),
+      date("due_date", "Due date"),
       relation("category_id", "Category", "task_categories"),
+      relation("assigned_to_user_id", "Assigned to", "users"),
+      readonly("done", "Status"),
     ],
   },
   task_categories: {
     title: "Task categories",
     one: "task category",
-    fields: [text("name", "Category name", true), text("description", "Description")],
+    fields: [text("name", "Category name", true), note("description", "Description")],
   },
   chores: {
     title: "Chores",
     one: "chore",
     fields: [
-      text("name", "Chore name", true),
-      text("description", "Description"),
-      text("period_type", "Period type", true, "manually"),
-      number("period_days", "Period days"),
+      section("Basics", text("name", "Chore name", true)),
+      note("description", "Description"),
+      toggle("active", "Active", "1"),
+      section("Schedule", choice("period_type", "Repeats", periodTypes, "manually")),
       number("period_interval", "Period interval", "1"),
+      number("period_days", "Period days"),
+      text("period_config", "Weekdays (weekly only, e.g. monday,friday)"),
+      date("start_date", "Start date"),
+      toggle("track_date_only", "Track the date only"),
+      toggle("rollover", "Roll over when overdue"),
+      section(
+        "Assignment",
+        choice("assignment_type", "Assignment", assignmentTypes, "no-assignment"),
+      ),
+      text("assignment_config", "Assigned user ids, comma separated"),
+      section(
+        "Consumption",
+        toggle("consume_product_on_execution", "Consume a product on execution"),
+      ),
+      relation("product_id", "Product", "products"),
+      number("product_amount", "Product amount"),
     ],
   },
   batteries: {
@@ -173,15 +293,16 @@ const definitions: Record<string, Definition> = {
     one: "battery",
     fields: [
       text("name", "Battery name", true),
-      text("description", "Description"),
+      note("description", "Description"),
       text("used_in", "Used in"),
       number("charge_interval_days", "Charge interval (days)", "0"),
+      toggle("active", "Active", "1"),
     ],
   },
   equipment: {
     title: "Equipment",
     one: "equipment",
-    fields: [text("name", "Equipment name", true), text("description", "Description")],
+    fields: [text("name", "Equipment name", true), note("description", "Description")],
   },
 };
 /** Record types grouped the way the household thinks about them. */
@@ -200,7 +321,13 @@ const groups: { title: string; entities: string[] }[] = [
   },
   {
     title: "Meals",
-    entities: ["recipes", "recipes_pos", "recipes_nestings", "shopping_lists"],
+    entities: [
+      "recipes",
+      "recipes_pos",
+      "recipes_nestings",
+      "shopping_lists",
+      "meal_plan_sections",
+    ],
   },
   {
     title: "Household",
@@ -312,6 +439,62 @@ function RowAction(p: {
   );
 }
 
+/** The control for one field, chosen by its kind. Values are strings until saved. */
+function FieldControl(p: {
+  field: FieldDef;
+  value: string;
+  options: Row[];
+  /** A record that must not be offered, such as the product itself as its parent. */
+  exclude?: number;
+  onChange: (value: string) => void;
+}) {
+  const f = p.field;
+  if (f.kind === "toggle")
+    return (
+      <Toggle
+        label={f.label}
+        checked={p.value === "1"}
+        onChange={(v) => p.onChange(v ? "1" : "0")}
+      />
+    );
+  if (f.kind === "date")
+    return <DateField label={f.label} value={p.value} optional onChange={p.onChange} />;
+  if (f.kind === "choice")
+    return <Choice label={f.label} value={p.value} items={f.choices ?? []} onChange={p.onChange} />;
+  if (f.kind === "relation") {
+    const items = p.options
+      .filter((r) => p.exclude == null || Number(r.id) !== p.exclude)
+      .map((r) => ({
+        value: String(r.id),
+        title: String(r.name || r.display_name || r.username || r.id),
+      }));
+    return (
+      <Choice
+        label={f.label}
+        value={p.value}
+        onChange={p.onChange}
+        items={f.required ? items : [{ value: "", title: "None" }, ...items]}
+      />
+    );
+  }
+  if (f.kind === "readonly")
+    return (
+      <View class="gap-1.5">
+        <Text class="text-[13px] font-medium text-muted-foreground">{f.label}</Text>
+        <Text class="text-[15px] text-foreground">{p.value === "1" ? "Done" : "Open"}</Text>
+      </View>
+    );
+  return (
+    <Field
+      label={f.label}
+      value={p.value}
+      numeric={f.kind === "number"}
+      multiline={f.kind === "multiline"}
+      onChange={p.onChange}
+    />
+  );
+}
+
 function Records(p: { api: Api; entity: string }) {
   const definition = definitions[p.entity];
   const state = remote((s) =>
@@ -343,7 +526,11 @@ function Records(p: { api: Api; entity: string }) {
       Object.fromEntries(
         definition.fields.map((f) => [
           f.key,
-          row?.[f.key] == null ? (f.initial ?? "") : String(row[f.key]),
+          row?.[f.key] == null
+            ? (f.initial ?? "")
+            : f.kind === "date"
+              ? String(row[f.key]).slice(0, 10)
+              : String(row[f.key]),
         ]),
       ),
     );
@@ -352,15 +539,22 @@ function Records(p: { api: Api; entity: string }) {
     const ok = await op.run(async () => {
       const body: Row = {};
       for (const f of definition.fields) {
+        if (f.kind === "readonly") continue;
         const value = String(draft()![f.key] ?? "").trim();
         if (f.required && !value) throw new Error(`${f.label} is required.`);
         if (!value) {
           if (id() != null) body[f.key] = null;
           continue;
         }
-        if ((f.number || f.relation) && !Number.isFinite(Number(value)))
+        const numeric =
+          f.kind === "number" ||
+          f.kind === "relation" ||
+          f.kind === "toggle" ||
+          // Choices stored as integers, such as the due date type.
+          (f.kind === "choice" && f.choices!.every((c) => /^\d+$/.test(c.value)));
+        if (numeric && !Number.isFinite(Number(value)))
           throw new Error(`${f.label} must be a number.`);
-        body[f.key] = f.number || f.relation ? Number(value) : value;
+        body[f.key] = numeric ? Number(value) : value;
       }
       await p.api.save(p.entity, body, id());
     }, "Record saved.");
@@ -397,6 +591,8 @@ function Records(p: { api: Api; entity: string }) {
         related("product_groups", r.product_group_id),
       );
     if (p.entity === "locations" && Number(r.is_freezer) === 1) parts.push("Freezer");
+    if (p.entity === "meal_plan_sections" && r.time_info) parts.push(String(r.time_info));
+    if (r.active != null && Number(r.active) === 0) parts.push("Inactive");
     if (p.entity === "quantity_units" && r.name_plural) parts.push(`Plural ${r.name_plural}`);
     if (p.entity === "quantity_unit_conversions")
       parts.push(`× ${r.factor}`, related("products", r.product_id) || "All products");
@@ -458,54 +654,19 @@ function Records(p: { api: Api; entity: string }) {
         <LoadState loading={options.loading()} error={options.error()} retry={options.refresh} />
         <Each of={definition.fields}>
           {(f) => (
-            <View>
-              {f().key === "is_freezer" ? (
-                <Toggle
-                  label="Freezer"
-                  checked={draft()[f().key] === "1"}
-                  onChange={(v) => draft.set({ ...draft(), [f().key]: v ? "1" : "0" })}
-                />
-              ) : f().key === "due_date" ? (
-                <DateField
-                  label="Due date"
-                  value={draft()[f().key] ?? ""}
-                  onChange={(v) => draft.set({ ...draft(), [f().key]: v })}
-                />
-              ) : f().key === "period_type" ? (
-                <Choice
-                  label="Repeats"
-                  value={draft()[f().key]}
-                  items={[
-                    { value: "manually", title: "When needed" },
-                    {
-                      value: "dynamic-regular",
-                      title: "Days after last completion",
-                    },
-                    { value: "daily", title: "Daily" },
-                    { value: "weekly", title: "Weekly" },
-                    { value: "monthly", title: "Monthly" },
-                  ]}
-                  onChange={(v) => draft.set({ ...draft(), [f().key]: v })}
-                />
-              ) : f().key === "type" ? null : f().relation ? (
-                <Choice
-                  label={f().label}
-                  value={draft()[f().key] ?? ""}
-                  onChange={(v) => draft.set({ ...draft(), [f().key]: v })}
-                  items={(options.data()?.[f().relation!] ?? []).map((r) => ({
-                    value: String(r.id),
-                    title: r.name || String(r.id),
-                  }))}
-                />
-              ) : (
-                <Field
-                  label={f().label}
-                  value={draft()[f().key] ?? ""}
-                  numeric={f().number}
-                  onChange={(v) => draft.set({ ...draft(), [f().key]: v })}
-                  multiline={f().key === "description"}
-                />
-              )}
+            <View class="gap-3">
+              {f().section ? (
+                <Text role="header" class="pt-3 text-sm font-semibold text-foreground">
+                  {f().section}
+                </Text>
+              ) : null}
+              <FieldControl
+                field={f()}
+                value={draft()[f().key] ?? ""}
+                options={options.data()?.[f().relation ?? ""] ?? []}
+                exclude={f().relation === p.entity ? id() : undefined}
+                onChange={(v) => draft.set({ ...draft(), [f().key]: v })}
+              />
             </View>
           )}
         </Each>

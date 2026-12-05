@@ -84,8 +84,11 @@ Editors open in side sheets with fixed submit controls.
   rail item; phones open it from Overview.
 - **Settings:** three tabs.
   - **Records:** connection and secondary household records. Catalog creation,
-    editing and confirmed deletion; freezer flags use a checkbox and recurring chore
-    periods use named choices.
+    editing and confirmed deletion. Editors cover the Grocy 4.5.0 columns: product
+    sheets are split into Basics, Units, Stock levels, Due dates, Stock behaviour and
+    Labels; yes/no columns use checkboxes saved as 0 or 1; chore periods and
+    assignment, due-date type, recipe type and label type use named choices; tasks use
+    a date picker. Meal plan sections are listed with the meal records.
   - **Custom data:** custom entities, custom fields grouped by the record type they
     extend, and custom records with a control for each field type.
   - **Users and keys:** users, a permission editor that follows the permission
