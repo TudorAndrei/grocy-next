@@ -17,12 +17,11 @@ import {
   Search,
   Subheading,
   Tabs,
-  type IconName,
+  IconButton,
+  focusRing,
 } from "../ui";
 import { addDays, dateISO, figure, findUnit, noon, quantity, shortDate, weekday } from "../format";
 import { t, tn } from "../i18n";
-
-const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
 
 function monday(day: string) {
   return addDays(day, -((noon(day).getDay() + 6) % 7));
@@ -35,20 +34,6 @@ function weekRange(start: string) {
     : `${shortDate(start)} – ${shortDate(end)}`;
 }
 const servingsText = (n: number) => tn("%s serving", "%s servings", n, figure(n));
-
-/** A quiet square icon button; the label is for assistive tech. */
-function IconButton(p: { icon: IconName; label: string; onPress: () => void; disabled?: boolean }) {
-  return (
-    <Button
-      accessibilityLabel={t(p.label)}
-      onPress={p.onPress}
-      disabled={p.disabled}
-      class={`w-11 h-11 md:w-9 md:h-9 rounded-lg items-center justify-center hover:bg-accent active:bg-accent ${focusRing} disabled:opacity-40`}
-    >
-      <Icon name={p.icon} size={16} />
-    </Button>
-  );
-}
 
 const title = (entry: Row) =>
   entry.title || entry.product_details?.product?.name || plain(entry.note_html) || t("Meal");

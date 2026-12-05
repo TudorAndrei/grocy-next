@@ -4,7 +4,19 @@ import { Api, message, type Row } from "./api";
 import { changes, reloadAll, remote } from "./data";
 import { loadForUser, t } from "./i18n";
 import { loadPrefs, prefs } from "./settings";
-import { Action, Count, Field, Heading, Icon, Note, Tabs, type IconName } from "./ui";
+import {
+  Action,
+  Count,
+  Field,
+  Heading,
+  Icon,
+  IconButton,
+  Note,
+  Tabs,
+  focusInset,
+  focusRing,
+  type IconName,
+} from "./ui";
 import { dueDays } from "./format";
 import { AppearanceChoice, restoreAppearance } from "./appearance";
 import { OfflineIndicator } from "./OfflineIndicator";
@@ -272,7 +284,7 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
             accessibilityLabel={t("Overview")}
             selected={page() === "Overview"}
             onPress={() => page.set("Overview")}
-            class={`min-h-11 px-2 flex-row items-center gap-2.5 rounded-lg ${page() === "Overview" ? "bg-selected" : ""} focus:outline-2 focus:outline-ring`}
+            class={`min-h-11 px-2 flex-row items-center gap-2.5 rounded-lg ${page() === "Overview" ? "bg-selected" : ""} ${focusInset}`}
           >
             <Mark />
             <Text class="text-[15px] font-semibold tracking-tight text-foreground">
@@ -283,12 +295,16 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
             <IconButton
               label="Batch"
               icon="scan"
+              size={20}
+              tint="foreground"
               selected={page() === "Batch"}
               onPress={() => page.set("Batch")}
             />
             <IconButton
               label={pending() ? t("Review, %s pending", pending()) : t("Review")}
               icon="inbox"
+              size={20}
+              tint="foreground"
               count={pending()}
               selected={page() === "Review"}
               onPress={() => page.set("Review")}
@@ -296,6 +312,8 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
             <IconButton
               label="Settings"
               icon="settings"
+              size={20}
+              tint="foreground"
               selected={page() === "Settings"}
               onPress={() => page.set("Settings")}
             />
@@ -416,7 +434,7 @@ function Nav(p: {
     <Button
       selected={p.selected}
       onPress={p.onPress}
-      class={`min-h-9 px-2.5 flex-row items-center gap-2.5 rounded-lg ${p.selected ? "bg-card border border-border shadow-xs" : "border border-transparent hover:bg-accent"} focus:outline-2 focus:outline-offset-2 focus:outline-ring`}
+      class={`min-h-9 px-2.5 flex-row items-center gap-2.5 rounded-lg ${p.selected ? "bg-card border border-border shadow-xs" : "border border-transparent hover:bg-accent"} ${focusRing}`}
     >
       <Icon name={p.icon} size={16} tint={p.selected ? "foreground" : "muted-foreground"} />
       <Text
@@ -426,29 +444,6 @@ function Nav(p: {
       </Text>
       {p.count ? <Count value={p.count} strong={p.strong} /> : null}
       {p.selected && !p.count ? <View class="w-1.5 h-1.5 rounded-full bg-primary" /> : null}
-    </Button>
-  );
-}
-function IconButton(p: {
-  label: string;
-  icon: IconName;
-  selected: boolean;
-  onPress: () => void;
-  count?: number;
-}) {
-  return (
-    <Button
-      accessibilityLabel={t(p.label)}
-      selected={p.selected}
-      onPress={p.onPress}
-      class={`w-11 h-11 rounded-lg items-center justify-center relative ${p.selected ? "bg-selected" : ""} focus:outline-2 focus:outline-ring`}
-    >
-      <Icon name={p.icon} size={20} tint="foreground" />
-      {p.count ? (
-        <View class="absolute top-1 right-1">
-          <Count value={p.count} strong />
-        </View>
-      ) : null}
     </Button>
   );
 }
@@ -463,7 +458,7 @@ function Tab(p: {
     <Button
       selected={p.selected}
       onPress={p.onPress}
-      class="min-h-14 pt-2 pb-1.5 items-center justify-center gap-1 focus:outline-2 focus:outline-ring"
+      class={`min-h-14 pt-2 pb-1.5 items-center justify-center gap-1 ${focusInset}`}
     >
       <View
         class={`absolute top-0 h-0.5 w-8 rounded-full ${p.selected ? "bg-primary" : "bg-transparent"}`}

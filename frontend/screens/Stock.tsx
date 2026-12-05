@@ -1,4 +1,4 @@
-import { signal, Text, View, windowSize } from "nsh";
+import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Api, message, positive, type Row } from "../api";
 import { consumeAmount, dueSoon } from "../settings";
@@ -20,6 +20,8 @@ import {
   Segments,
   Subheading,
   Toggle,
+  focusRing,
+  wide,
 } from "../ui";
 import {
   NEVER,
@@ -39,8 +41,6 @@ import { ScanButton } from "../scanner";
 import { Grocycode, Picture, PrintLabel, PrintResult, printing } from "./Media";
 import { LocationContents, MergeProduct, PriceHistory } from "./StockTools";
 import { t, tn } from "../i18n";
-
-const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
 
 const inStock = (r: Row) => Number(r.amount) > 0;
 const belowMin = (r: Row) =>
@@ -95,8 +95,6 @@ const sorts = [
   { value: "quantity", title: "Stock quantity" },
 ];
 const sortTitle = (value: string) => sorts.find((s) => s.value === value)?.title.toLowerCase();
-
-const wide = () => windowSize().width >= 768;
 
 /** Best-before date cell: red when overdue, "Never" for never-due dates. */
 const dateText = (r: Row) => {

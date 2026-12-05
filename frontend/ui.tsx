@@ -1,4 +1,4 @@
-import { Image, Scroll, Text, View, token, type JSX } from "nsh";
+import { Image, Scroll, Text, View, token, windowSize, type JSX } from "nsh";
 import { dueSoon, type DueKind } from "./settings";
 import { dateLocale, formatDate, t } from "./i18n";
 import { dueIn, dueLabel, isNever, shortDate } from "./format";
@@ -87,19 +87,16 @@ const icons = {
   scan: iconScan,
 };
 export type IconName = keyof typeof icons;
+type Tint =
+  | "foreground"
+  | "muted-foreground"
+  | "primary-foreground"
+  | "background"
+  | "destructive"
+  | "due";
 
 /** A 1.5px line icon tinted from a theme token (default: muted text). */
-export function Icon(p: {
-  name: IconName;
-  size?: number;
-  tint?:
-    | "foreground"
-    | "muted-foreground"
-    | "primary-foreground"
-    | "background"
-    | "destructive"
-    | "due";
-}) {
+export function Icon(p: { name: IconName; size?: number; tint?: Tint }) {
   const size = p.size ?? 16;
   return (
     <Image
@@ -115,7 +112,12 @@ export function Icon(p: {
   );
 }
 
-const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
+/** The saffron focus outline every pressable element carries. */
+export const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
+/** The same outline drawn inside: for targets at a screen edge or packed tight, where an offset is cut off or covers a neighbour. */
+export const focusInset = "focus:outline-2 focus:outline-ring";
+/** The desktop layout begins at the `md` breakpoint. */
+export const wide = () => windowSize().width >= 768;
 
 export function Action(p: {
   label: string;
@@ -166,6 +168,78 @@ export function Action(p: {
         </View>
       ) : null}
     </Button>
+  );
+}
+
+/** A quiet square button with one icon; the label is for assistive technology. 44pt on phones. */
+export function IconButton(p: {
+  icon: IconName;
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  selected?: boolean;
+  /** 32pt on desktop, for the actions at the end of a list row. */
+  small?: boolean;
+  size?: number;
+  tint?: Tint;
+  /** A strong count on the corner, such as pending reviews. */
+  count?: number;
+  class?: string;
+}) {
+  return (
+    <Button
+      accessibilityLabel={t(p.label)}
+      selected={p.selected}
+      disabled={p.disabled}
+      onPress={p.onPress}
+      class={`relative w-11 h-11 ${p.small ? "md:w-8 md:h-8 rounded-md" : "md:w-9 md:h-9 rounded-lg"} items-center justify-center ${p.selected ? "bg-selected" : "hover:bg-accent active:bg-accent"} ${focusRing} disabled:opacity-40 ${p.class ?? ""}`}
+    >
+      <Icon name={p.icon} size={p.size ?? (p.small ? 15 : 16)} tint={p.tint} />
+      {p.count ? (
+        <View class="absolute top-1 right-1">
+          <Count value={p.count} strong />
+        </View>
+      ) : null}
+    </Button>
+  );
+}
+
+/**
+ * An inline confirmation for a step that cannot be undone: what happens, a way back,
+ * and the danger action. `row` lays it out in one line on desktop, for list rows.
+ */
+export function Confirm(p: {
+  text: string;
+  keep: string;
+  confirm?: string;
+  icon?: IconName | null;
+  busy?: boolean;
+  row?: boolean;
+  onKeep: () => void;
+  onConfirm: () => void;
+}) {
+  const icon = p.icon === undefined ? "trash" : p.icon;
+  return (
+    <View
+      class={`rounded-lg bg-danger-soft px-3 py-2.5 gap-2 ${p.row ? "md:flex-row md:items-center md:justify-between" : ""}`}
+    >
+      <View class={`flex-row items-center gap-2 ${p.row ? "flex-1 min-w-0" : ""}`}>
+        <Icon name="alert" size={15} tint="destructive" />
+        <Text role="alert" class="text-sm text-foreground flex-1">
+          {p.text}
+        </Text>
+      </View>
+      <View class="flex-row gap-2 justify-end">
+        <Action label={p.keep} quiet onPress={p.onKeep} />
+        <Action
+          label={p.confirm ?? "Confirm delete"}
+          danger
+          icon={icon ?? undefined}
+          disabled={p.busy}
+          onPress={p.onConfirm}
+        />
+      </View>
+    </View>
   );
 }
 
@@ -435,14 +509,13 @@ export function Panel(p: {
               {t(p.title)}
             </Text>
           </View>
-          <Button
-            accessibilityLabel={t("Close")}
+          <IconButton
+            icon="x"
+            label="Close"
+            tint="foreground"
             disabled={p.busy}
             onPress={p.onClose}
-            class={`w-11 h-11 md:w-9 md:h-9 rounded-lg items-center justify-center hover:bg-accent ${focusRing} disabled:opacity-40`}
-          >
-            <Icon name="x" size={16} tint="foreground" />
-          </Button>
+          />
         </View>
         <Scroll class="flex-1">
           <View class="p-5 gap-5">{p.children}</View>

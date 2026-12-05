@@ -1,15 +1,14 @@
 import { Clipboard, signal, Text, View } from "nsh";
-import { Button } from "nsh/base";
 import { Api, type Row } from "../api";
 import { remote, operations, Feedback, LoadState } from "../data";
 import { Picture } from "./Media";
 import {
   Action,
   Choice,
+  Confirm,
   DateField,
   Empty,
   Field,
-  Icon,
   Note,
   Panel,
   Search,
@@ -17,11 +16,10 @@ import {
   Surface,
   Tabs,
   Toggle,
+  IconButton,
 } from "../ui";
 import { addDays, dateISO, isNever, shortDate } from "../format";
 import { t } from "../i18n";
-
-const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
 
 /** Plain names for Grocy's permission hierarchy, by permission name. */
 const permissionLabels: Record<string, string> = {
@@ -73,54 +71,6 @@ export function Access(p: { api: Api }) {
       <Each of={[view()]}>
         {(v) => (v() === "Users" ? <Users api={p.api} /> : <Keys api={p.api} />)}
       </Each>
-    </View>
-  );
-}
-
-function RowAction(p: {
-  icon: "pencil" | "trash" | "settings";
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <Button
-      accessibilityLabel={t(p.label)}
-      disabled={p.disabled}
-      onPress={p.onPress}
-      class={`w-11 h-11 md:w-8 md:h-8 rounded-md items-center justify-center hover:bg-accent active:bg-accent ${focusRing} disabled:opacity-40`}
-    >
-      <Icon name={p.icon} size={15} />
-    </Button>
-  );
-}
-
-/** The inline delete confirmation shared by both lists. */
-function ConfirmDelete(p: {
-  text: string;
-  keep: string;
-  busy: boolean;
-  onKeep: () => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <View class="mb-3 md:mx-3 rounded-lg bg-danger-soft px-3 py-2.5 gap-2 md:flex-row md:items-center md:justify-between">
-      <View class="flex-row items-center gap-2 flex-1 min-w-0">
-        <Icon name="alert" size={15} tint="destructive" />
-        <Text role="alert" class="text-sm text-foreground flex-1">
-          {p.text}
-        </Text>
-      </View>
-      <View class="flex-row gap-2 justify-end">
-        <Action label={p.keep} quiet onPress={p.onKeep} />
-        <Action
-          label="Confirm delete"
-          danger
-          icon="trash"
-          disabled={p.busy}
-          onPress={p.onConfirm}
-        />
-      </View>
     </View>
   );
 }
@@ -310,7 +260,8 @@ function Users(p: { api: Api }) {
                   </Text>
                 </View>
                 <View class="flex-row items-center md:gap-0.5">
-                  <RowAction
+                  <IconButton
+                    small
                     icon="settings"
                     label={t("Permissions for %s", userName(u()))}
                     disabled={op.busy()}
@@ -319,14 +270,16 @@ function Users(p: { api: Api }) {
                       permissionsFor.set(u());
                     }}
                   />
-                  <RowAction
+                  <IconButton
+                    small
                     icon="pencil"
                     label={t("Edit %s", userName(u()))}
                     disabled={op.busy()}
                     onPress={() => edit(u())}
                   />
                   {isMe(u()) ? null : (
-                    <RowAction
+                    <IconButton
+                      small
                       icon="trash"
                       label={t("Delete %s", userName(u()))}
                       disabled={op.busy()}
@@ -336,21 +289,24 @@ function Users(p: { api: Api }) {
                 </View>
               </View>
               {deleting() === Number(u().id) ? (
-                <ConfirmDelete
-                  text={t(
-                    "Delete %s? Their API keys stop working. This cannot be undone.",
-                    userName(u()),
-                  )}
-                  keep="Keep user"
-                  busy={op.busy()}
-                  onKeep={() => deleting.set(null)}
-                  onConfirm={() =>
-                    void op.run(async () => {
-                      await p.api.request(`/api/users/${u().id}`, "DELETE");
-                      deleting.set(null);
-                    }, "User deleted.")
-                  }
-                />
+                <View class="mb-3 md:mx-3">
+                  <Confirm
+                    row
+                    text={t(
+                      "Delete %s? Their API keys stop working. This cannot be undone.",
+                      userName(u()),
+                    )}
+                    keep="Keep user"
+                    busy={op.busy()}
+                    onKeep={() => deleting.set(null)}
+                    onConfirm={() =>
+                      void op.run(async () => {
+                        await p.api.request(`/api/users/${u().id}`, "DELETE");
+                        deleting.set(null);
+                      }, "User deleted.")
+                    }
+                  />
+                </View>
               ) : null}
             </View>
           )}
@@ -644,7 +600,8 @@ function Keys(p: { api: Api }) {
                     {`${ownerName(k().user_id)} · ${expiry(k().expires)}`}
                   </Text>
                 </View>
-                <RowAction
+                <IconButton
+                  small
                   icon="trash"
                   label={t("Delete %s", keyName(k()))}
                   disabled={op.busy()}
@@ -652,21 +609,24 @@ function Keys(p: { api: Api }) {
                 />
               </View>
               {deleting() === Number(k().id) ? (
-                <ConfirmDelete
-                  text={t("Delete %s? Apps that use it lose access at once.", keyName(k()))}
-                  keep="Keep key"
-                  busy={op.busy()}
-                  onKeep={() => deleting.set(null)}
-                  onConfirm={() =>
-                    void op.run(async () => {
-                      await p.api.v2("/api/v2/api-keys/{key_id}", {
-                        method: "delete",
-                        params: { key_id: k().id },
-                      });
-                      deleting.set(null);
-                    }, "Key deleted.")
-                  }
-                />
+                <View class="mb-3 md:mx-3">
+                  <Confirm
+                    row
+                    text={t("Delete %s? Apps that use it lose access at once.", keyName(k()))}
+                    keep="Keep key"
+                    busy={op.busy()}
+                    onKeep={() => deleting.set(null)}
+                    onConfirm={() =>
+                      void op.run(async () => {
+                        await p.api.v2("/api/v2/api-keys/{key_id}", {
+                          method: "delete",
+                          params: { key_id: k().id },
+                        });
+                        deleting.set(null);
+                      }, "Key deleted.")
+                    }
+                  />
+                </View>
               ) : null}
             </View>
           )}

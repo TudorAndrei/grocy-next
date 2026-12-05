@@ -1,21 +1,21 @@
 import { cleanup, effect, Image, Picker, signal, Text, View } from "nsh";
-import { Button } from "nsh/base";
 import { Api, message, plain, type Row } from "../api";
 import { remote, operations, Feedback, LoadState } from "../data";
 import { fileKey, openOutside, storedName } from "./Media";
 import {
   Action,
   Choice,
+  Confirm,
   DateField,
   Empty,
   Field,
-  Icon,
   Note,
   Panel,
   Search,
   Subheading,
   Tabs,
   Toggle,
+  IconButton,
 } from "../ui";
 import { t, tn } from "../i18n";
 import { truthy } from "../format";
@@ -26,8 +26,6 @@ import { truthy } from "../format";
  * custom entity. Grocy stores a record's values as custom-field values of the
  * namespace `userentity-<name>`.
  */
-
-const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
 
 /** Field types in the server's order, named the way the household reads them. */
 const typeNames: Record<string, string> = {
@@ -125,25 +123,6 @@ export function CustomData(p: { api: Api }) {
   );
 }
 
-/** A square icon button for quiet row actions; 44pt on phones. */
-function RowAction(p: {
-  icon: "pencil" | "trash";
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <Button
-      accessibilityLabel={t(p.label)}
-      disabled={p.disabled}
-      onPress={p.onPress}
-      class={`w-11 h-11 md:w-8 md:h-8 rounded-md items-center justify-center hover:bg-accent active:bg-accent ${focusRing} disabled:opacity-40`}
-    >
-      <Icon name={p.icon} size={15} />
-    </Button>
-  );
-}
-
 /** One hairline row: a title, a muted line of detail, edit and delete. */
 function ItemRow(p: {
   title: string;
@@ -177,13 +156,15 @@ function ItemRow(p: {
           ) : null}
         </View>
         <View class="flex-row items-center md:gap-0.5">
-          <RowAction
+          <IconButton
+            small
             icon="pencil"
             label={t("Edit %s", p.title)}
             disabled={p.busy}
             onPress={p.onEdit}
           />
-          <RowAction
+          <IconButton
+            small
             icon="trash"
             label={t("Delete %s", p.title)}
             disabled={p.busy}
@@ -192,23 +173,15 @@ function ItemRow(p: {
         </View>
       </View>
       {p.confirming ? (
-        <View class="mb-3 md:mx-3 rounded-lg bg-danger-soft px-3 py-2.5 gap-2 md:flex-row md:items-center md:justify-between">
-          <View class="flex-row items-center gap-2 flex-1 min-w-0">
-            <Icon name="alert" size={15} tint="destructive" />
-            <Text role="alert" class="text-sm text-foreground flex-1">
-              {p.confirmText}
-            </Text>
-          </View>
-          <View class="flex-row gap-2 justify-end">
-            <Action label={p.keepLabel} quiet onPress={p.onKeep} />
-            <Action
-              label="Confirm delete"
-              danger
-              icon="trash"
-              disabled={p.busy}
-              onPress={p.onConfirm}
-            />
-          </View>
+        <View class="mb-3 md:mx-3">
+          <Confirm
+            row
+            text={p.confirmText}
+            keep={p.keepLabel}
+            busy={p.busy}
+            onKeep={p.onKeep}
+            onConfirm={p.onConfirm}
+          />
         </View>
       ) : null}
     </View>

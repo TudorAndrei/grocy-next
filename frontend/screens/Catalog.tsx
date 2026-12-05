@@ -1,4 +1,4 @@
-import { signal, Text, View, windowSize } from "nsh";
+import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Api, plain, type Row } from "../api";
 import { remote, operations, Feedback, LoadState } from "../data";
@@ -7,6 +7,7 @@ import { RichText, hasMarkup } from "../rich";
 import {
   Action,
   Choice,
+  Confirm,
   DateField,
   Empty,
   Field,
@@ -16,6 +17,9 @@ import {
   Search,
   Subheading,
   Toggle,
+  IconButton,
+  focusRing,
+  wide,
 } from "../ui";
 import { t } from "../i18n";
 
@@ -360,9 +364,7 @@ const groups: { title: string; entities: string[] }[] = [
 const weekdayNames = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 /** Some record types list their related rows from a dedicated route. */
 const optionsPath = (table: string) => (table === "users" ? "/api/users" : `/api/objects/${table}`);
-const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
 
-const wide = () => windowSize().width >= 768;
 export function Catalog(p: { api: Api }) {
   const entity = signal("products"),
     picking = signal(false);
@@ -443,25 +445,6 @@ function TypeList(p: {
         )}
       </Each>
     </View>
-  );
-}
-
-/** A square icon button for quiet row actions; 44pt on phones. */
-function RowAction(p: {
-  icon: "pencil" | "trash";
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <Button
-      accessibilityLabel={t(p.label)}
-      disabled={p.disabled}
-      onPress={p.onPress}
-      class={`w-11 h-11 md:w-8 md:h-8 rounded-md items-center justify-center hover:bg-accent active:bg-accent ${focusRing} disabled:opacity-40`}
-    >
-      <Icon name={p.icon} size={15} />
-    </Button>
   );
 }
 
@@ -808,13 +791,15 @@ function Records(p: { api: Api; entity: string }) {
                   ) : null}
                 </View>
                 <View class="flex-row items-center md:gap-0.5">
-                  <RowAction
+                  <IconButton
+                    small
                     icon="pencil"
                     label={t("Edit %s", title(r()))}
                     disabled={op.busy()}
                     onPress={() => edit(r())}
                   />
-                  <RowAction
+                  <IconButton
+                    small
                     icon="trash"
                     label={t("Delete %s", title(r()))}
                     disabled={op.busy()}
@@ -823,28 +808,20 @@ function Records(p: { api: Api; entity: string }) {
                 </View>
               </View>
               {deleting() === Number(r().id) ? (
-                <View class="mb-3 md:mx-3 rounded-lg bg-danger-soft px-3 py-2.5 gap-2 md:flex-row md:items-center md:justify-between">
-                  <View class="flex-row items-center gap-2 flex-1 min-w-0">
-                    <Icon name="alert" size={15} tint="destructive" />
-                    <Text role="alert" class="text-sm text-foreground flex-1">
-                      {t("Delete %s? This cannot be undone.", title(r()))}
-                    </Text>
-                  </View>
-                  <View class="flex-row gap-2 justify-end">
-                    <Action label="Keep record" quiet onPress={() => deleting.set(null)} />
-                    <Action
-                      label="Confirm delete"
-                      danger
-                      icon="trash"
-                      disabled={op.busy()}
-                      onPress={() =>
-                        void op.run(async () => {
-                          await p.api.request(`/api/objects/${p.entity}/${r().id}`, "DELETE");
-                          deleting.set(null);
-                        }, "Record deleted.")
-                      }
-                    />
-                  </View>
+                <View class="mb-3 md:mx-3">
+                  <Confirm
+                    row
+                    text={t("Delete %s? This cannot be undone.", title(r()))}
+                    keep="Keep record"
+                    busy={op.busy()}
+                    onKeep={() => deleting.set(null)}
+                    onConfirm={() =>
+                      void op.run(async () => {
+                        await p.api.request(`/api/objects/${p.entity}/${r().id}`, "DELETE");
+                        deleting.set(null);
+                      }, "Record deleted.")
+                    }
+                  />
                 </View>
               ) : null}
             </View>

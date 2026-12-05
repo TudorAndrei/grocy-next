@@ -1,7 +1,7 @@
 import { cleanup, Image, openUrl, Picker, signal, Text, View } from "nsh";
 import { Api, message, type Row } from "../api";
 import { changes, remote } from "../data";
-import { Action, Icon, Note } from "../ui";
+import { Action, Confirm, Icon, Note } from "../ui";
 import { t } from "../i18n";
 import { truthy } from "../format";
 
@@ -296,24 +296,14 @@ export function Picture(p: {
         <Note error>{t("The picture could not be loaded. %s", loadError())}</Note>
       ) : null}
       {removing() ? (
-        <View class="rounded-lg bg-danger-soft px-3 py-2.5 gap-2">
-          <View class="flex-row items-center gap-2">
-            <Icon name="alert" size={15} tint="destructive" />
-            <Text role="alert" class="text-sm text-foreground flex-1">
-              {t("Remove the picture of %s? This cannot be undone.", p.name)}
-            </Text>
-          </View>
-          <View class="flex-row gap-2 justify-end">
-            <Action label="Keep picture" quiet onPress={() => removing.set(false)} />
-            <Action
-              label="Confirm removal"
-              danger
-              icon="trash"
-              disabled={busy()}
-              onPress={() => void remove()}
-            />
-          </View>
-        </View>
+        <Confirm
+          text={t("Remove the picture of %s? This cannot be undone.", p.name)}
+          keep="Keep picture"
+          confirm="Confirm removal"
+          busy={busy()}
+          onKeep={() => removing.set(false)}
+          onConfirm={() => void remove()}
+        />
       ) : (
         <View class="flex-row flex-wrap gap-2">
           <Action
@@ -478,24 +468,14 @@ export function Manual(p: {
         <Note>{t("No manual yet.")}</Note>
       )}
       {removing() ? (
-        <View class="rounded-lg bg-danger-soft px-3 py-2.5 gap-2">
-          <View class="flex-row items-center gap-2">
-            <Icon name="alert" size={15} tint="destructive" />
-            <Text role="alert" class="text-sm text-foreground flex-1">
-              {t("Remove the manual of %s? This cannot be undone.", p.name)}
-            </Text>
-          </View>
-          <View class="flex-row gap-2 justify-end">
-            <Action label="Keep manual" quiet onPress={() => removing.set(false)} />
-            <Action
-              label="Confirm manual removal"
-              danger
-              icon="trash"
-              disabled={busy()}
-              onPress={() => void remove()}
-            />
-          </View>
-        </View>
+        <Confirm
+          text={t("Remove the manual of %s? This cannot be undone.", p.name)}
+          keep="Keep manual"
+          confirm="Confirm manual removal"
+          busy={busy()}
+          onKeep={() => removing.set(false)}
+          onConfirm={() => void remove()}
+        />
       ) : (
         <View class="flex-row flex-wrap gap-2">
           {file() ? (

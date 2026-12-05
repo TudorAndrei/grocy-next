@@ -1,6 +1,7 @@
 import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { type Row } from "../api";
+import { focusInset } from "../ui";
 import { dueSoon } from "../settings";
 import { addDays, dateISO, relativeDays, shortDate } from "../format";
 import { t } from "../i18n";
@@ -293,7 +294,7 @@ function Marker(p: {
     <Button
       accessibilityLabel={t(p.label)}
       onPress={p.onPress}
-      class={`absolute h-[18px] items-center gap-1.5 rounded-[3px] hover:bg-accent focus:outline-2 focus:outline-ring ${p.flip ? "flex-row-reverse" : "flex-row"}`}
+      class={`absolute h-[18px] items-center gap-1.5 rounded-[3px] hover:bg-accent ${focusInset} ${p.flip ? "flex-row-reverse" : "flex-row"}`}
       style={p.style}
     >
       <View class={`w-px h-2.5 ${tick}`} />

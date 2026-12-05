@@ -4,10 +4,10 @@ import { remote, operations, Feedback, LoadState } from "../data";
 import {
   Action,
   Choice,
+  Confirm,
   DateField,
   Empty,
   Heading,
-  Icon,
   Note,
   Segments,
   Subheading,
@@ -128,23 +128,17 @@ function JournalRow(p: {
         ) : null}
       </View>
       {p.confirming ? (
-        <View class="mb-3 rounded-lg bg-danger-soft px-3 py-2.5 gap-2 md:flex-row md:items-center md:justify-between">
-          <View class="flex-row items-center gap-2 flex-1 min-w-0">
-            <Icon name="alert" size={15} tint="destructive" />
-            <Text role="alert" class="text-sm text-foreground flex-1">
-              {p.confirmText}
-            </Text>
-          </View>
-          <View class="flex-row gap-2 justify-end">
-            <Action label="Keep it" quiet onPress={p.onKeep} />
-            <Action
-              label="Confirm undo"
-              danger
-              icon="undo"
-              disabled={p.busy}
-              onPress={p.onConfirm}
-            />
-          </View>
+        <View class="mb-3">
+          <Confirm
+            row
+            text={p.confirmText}
+            keep="Keep it"
+            confirm="Confirm undo"
+            icon="undo"
+            busy={p.busy}
+            onKeep={p.onKeep}
+            onConfirm={p.onConfirm}
+          />
         </View>
       ) : null}
     </View>

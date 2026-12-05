@@ -1,13 +1,13 @@
-import { Image, signal, Text, token, View } from "nsh";
+import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Api, type Row } from "../api";
 import { remote, operations, Feedback, LoadState } from "../data";
 import { Grocycode, PrintLabel, PrintResult, printing } from "./Media";
 import { flagSetting } from "../settings";
-import iconCheck from "../assets/icons/check.svg";
 import {
   Action,
   Choice,
+  Confirm,
   DateField,
   Due,
   Empty,
@@ -19,6 +19,7 @@ import {
   Panel,
   Subheading,
   Toggle,
+  focusRing,
 } from "../ui";
 import { addDays, dateISO, dueIn } from "../format";
 import { t } from "../i18n";
@@ -47,7 +48,7 @@ function Complete(p: {
       accessibilityLabel={p.done ? t("Reopen %s", p.name) : t("Complete %s", p.name)}
       disabled={p.disabled}
       onPress={p.onPress}
-      class="group w-11 h-11 md:w-9 md:h-9 -ml-[13px] -mr-[5px] md:-ml-[9px] shrink-0 rounded-lg items-center justify-center hover:bg-accent focus:outline-2 focus:outline-offset-2 focus:outline-ring disabled:opacity-60"
+      class={`group w-11 h-11 md:w-9 md:h-9 -ml-[13px] -mr-[5px] md:-ml-[9px] shrink-0 rounded-lg items-center justify-center hover:bg-accent ${focusRing} disabled:opacity-60`}
     >
       <View
         class={`w-[18px] h-[18px] rounded-full border items-center justify-center transition-colors ${p.filled ? "bg-foreground border-foreground" : "border-input group-hover:border-muted-foreground group-active:bg-foreground group-active:border-foreground"}`}
@@ -59,16 +60,7 @@ function Complete(p: {
               : "opacity-0 group-hover:opacity-100 group-active:opacity-0 transition-opacity"
           }
         >
-          <Image
-            src={iconCheck}
-            accessibilityElementsHidden
-            importantForAccessibility="no"
-            style={{
-              width: 12,
-              height: 12,
-              tintColor: token(p.filled ? "background" : "muted-foreground"),
-            }}
-          />
+          <Icon name="check" size={12} tint={p.filled ? "background" : "muted-foreground"} />
         </View>
       </View>
     </Button>
@@ -427,38 +419,30 @@ export function Household(p: { api: Api }) {
                   }}
                 />
                 {merging() && other() ? (
-                  <View class="rounded-lg bg-danger-soft px-3 py-2.5 gap-2">
-                    <View class="flex-row items-center gap-2">
-                      <Icon name="alert" size={15} tint="destructive" />
-                      <Text role="alert" class="text-sm text-foreground flex-1">
-                        {t(
-                          "Merge %s into %s? Its history moves to %s and %s is deleted.",
-                          sheet()!.name,
-                          other()!.name,
-                          other()!.name,
-                          sheet()!.name,
-                        )}
-                      </Text>
-                    </View>
-                    <View class="flex-row gap-2 justify-end">
-                      <Action label="Keep both" quiet onPress={() => merging.set(false)} />
-                      <Action
-                        label="Confirm merge"
-                        danger
-                        disabled={op.busy()}
-                        onPress={() =>
-                          void op
-                            .run(
-                              () => p.api.post(`/api/chores/${other()!.id}/merge/${sheet()!.id}`),
-                              "Chores merged.",
-                            )
-                            .then((ok) => {
-                              if (ok) sheetOpen.set(false);
-                            })
-                        }
-                      />
-                    </View>
-                  </View>
+                  <Confirm
+                    text={t(
+                      "Merge %s into %s? Its history moves to %s and %s is deleted.",
+                      sheet()!.name,
+                      other()!.name,
+                      other()!.name,
+                      sheet()!.name,
+                    )}
+                    keep="Keep both"
+                    confirm="Confirm merge"
+                    icon={null}
+                    busy={op.busy()}
+                    onKeep={() => merging.set(false)}
+                    onConfirm={() =>
+                      void op
+                        .run(
+                          () => p.api.post(`/api/chores/${other()!.id}/merge/${sheet()!.id}`),
+                          "Chores merged.",
+                        )
+                        .then((ok) => {
+                          if (ok) sheetOpen.set(false);
+                        })
+                    }
+                  />
                 ) : (
                   <Action
                     label="Merge chore"

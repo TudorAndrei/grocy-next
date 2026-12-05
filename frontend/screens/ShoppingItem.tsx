@@ -1,6 +1,6 @@
 import { Text, View } from "nsh";
-import { Button, Checkbox } from "nsh/base";
-import { Icon } from "../ui";
+import { Checkbox } from "nsh/base";
+import { Icon, IconButton, focusInset } from "../ui";
 import { t } from "../i18n";
 
 /**
@@ -28,7 +28,7 @@ export function Item(p: {
         checked={p.done}
         disabled={p.disabled}
         onChange={(e) => p.onChange(e.checked)}
-        class={`flex-1 min-w-0 flex-row items-center ${p.large ? "gap-4 min-h-24 py-3 md:px-3" : "gap-3.5 min-h-[60px] md:min-h-[52px] py-2 md:py-1.5 md:px-3"} rounded-md md:hover:bg-card focus:outline-2 focus:outline-ring disabled:opacity-40`}
+        class={`flex-1 min-w-0 flex-row items-center ${p.large ? "gap-4 min-h-24 py-3 md:px-3" : "gap-3.5 min-h-[60px] md:min-h-[52px] py-2 md:py-1.5 md:px-3"} rounded-md md:hover:bg-card ${focusInset} disabled:opacity-40`}
         indicatorClass={`${p.large ? "w-7 h-7 rounded-lg" : "w-[22px] h-[22px] md:w-[18px] md:h-[18px] rounded-md md:rounded-[5px]"} items-center justify-center border-[1.5px] border-input bg-card checked:bg-secondary checked:border-input`}
         indicator={p.done ? <Icon name="check" size={p.large ? 17 : 14} tint="foreground" /> : null}
       >
@@ -78,14 +78,14 @@ export function Item(p: {
         </Text>
       </Checkbox>
       {p.onEdit ? (
-        <Button
-          accessibilityLabel={t("Edit %s", p.title)}
+        <IconButton
+          icon="pencil"
+          size={15}
+          label={t("Edit %s", p.title)}
           disabled={p.editDisabled}
           onPress={p.onEdit}
-          class="w-11 h-11 md:w-9 md:h-9 -mr-2 md:mr-1 rounded-lg items-center justify-center hover:bg-accent focus:outline-2 focus:outline-offset-2 focus:outline-ring disabled:opacity-40"
-        >
-          <Icon name="pencil" size={15} />
-        </Button>
+          class="-mr-2 md:mr-1"
+        />
       ) : null}
     </View>
   );
