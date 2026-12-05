@@ -1,7 +1,7 @@
 import { signal, Text, View } from "nsh";
 import { Api, type Row } from "../api";
-import { remote, operations, Feedback, LoadState } from "../data";
-import { Action, Choice, Note, Panel, Subheading } from "../ui";
+import { remote, operations, LoadState } from "../data";
+import { Action, Choice, Note, Panel, Subheading, Feedback } from "../ui";
 import { figure, findUnit, fullDate, isNever, money, shortDate, unitName } from "../format";
 import { t } from "../i18n";
 
@@ -16,7 +16,7 @@ export function PriceHistory(p: { api: Api; productId: number; unit: string }) {
         title="Price history"
         detail={history.data()?.length ? String(history.data()!.length) : undefined}
       />
-      <LoadState loading={history.loading()} error={history.error()} retry={history.refresh} />
+      <LoadState of={history} />
       {!history.loading() && !history.error() && !history.data()?.length ? (
         <View class="py-3 border-b border-border">
           <Note>{t("No prices recorded yet.")}</Note>
@@ -172,7 +172,7 @@ function Contents(p: { api: Api; locationId: string; products: Row[]; units: Row
   };
   return (
     <View class="gap-1">
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       {!state.loading() && !state.error() && !state.data()?.length ? (
         <Note>{t("Nothing is stored here.")}</Note>
       ) : null}

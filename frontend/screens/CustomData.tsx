@@ -1,6 +1,6 @@
-import { cleanup, effect, Image, Picker, signal, Text, View } from "nsh";
+import { cleanup, computed, effect, Image, Picker, signal, Text, View } from "nsh";
 import { Api, message, plain, type Row } from "../api";
-import { remote, operations, Feedback, LoadState } from "../data";
+import { remote, operations, LoadState } from "../data";
 import { fileKey, openOutside, storedName } from "./Media";
 import {
   Action,
@@ -16,6 +16,7 @@ import {
   Tabs,
   Toggle,
   IconButton,
+  Feedback,
 } from "../ui";
 import { t, tn } from "../i18n";
 import { truthy } from "../format";
@@ -89,10 +90,7 @@ export function CustomData(p: { api: Api }) {
     return humanize(entity);
   };
   // Tabs stay mounted while a save reloads the catalog, so their feedback survives.
-  const ready = signal(false);
-  effect(() => {
-    if (state.data() && !ready()) ready.set(true);
-  });
+  const ready = computed(() => state.data() != null);
   const catalog = () => state.data()!;
   return (
     <View class="gap-5">
@@ -105,11 +103,7 @@ export function CustomData(p: { api: Api }) {
         </Note>
       </View>
       <Tabs items={["Records", "Fields", "Entities"]} value={tab()} onChange={(v) => tab.set(v)} />
-      <LoadState
-        loading={state.loading() && !ready()}
-        error={ready() ? "" : state.error()}
-        retry={state.refresh}
-      />
+      <LoadState of={state} keep />
       {ready() && tab() === "Records" ? (
         <RecordsTab api={p.api} catalog={catalog} openEntities={() => tab.set("Entities")} />
       ) : null}
@@ -715,7 +709,7 @@ function Records(p: { api: Api; name: string }) {
           )}
         </Each>
       </Panel>
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       {loaded() && !rows().length ? (
         <Empty
           title={t("No %s records yet", caption())}

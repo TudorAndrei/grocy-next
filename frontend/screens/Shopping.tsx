@@ -1,7 +1,7 @@
 import { network, signal, Text, View } from "nsh";
 import { Api, message, positive, type Row } from "../api";
 import { stale } from "../offline";
-import { remote, operations, Feedback, LoadState } from "../data";
+import { remote, operations, LoadState } from "../data";
 import {
   Action,
   Choice,
@@ -14,6 +14,7 @@ import {
   Search,
   Segments,
   Subheading,
+  Feedback,
 } from "../ui";
 import { Item, Progress } from "./ShoppingItem";
 import { PrintList } from "./Media";
@@ -276,11 +277,7 @@ export function Shopping(p: { api: Api }) {
           />
         )}
       </View>
-      <LoadState
-        loading={state.loading() && !state.data()}
-        error={state.error()}
-        retry={state.refresh}
-      />
+      <LoadState of={state} keep />
       <Feedback
         error={adding() || managing() || tidying() ? checkError() : op.error() || checkError()}
         success={op.success()}

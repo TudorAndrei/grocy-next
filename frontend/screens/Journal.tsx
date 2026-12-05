@@ -1,6 +1,6 @@
 import { signal, Text, View } from "nsh";
 import { Api, plain, type Row } from "../api";
-import { remote, operations, Feedback, LoadState } from "../data";
+import { remote, operations, LoadState } from "../data";
 import {
   Action,
   Choice,
@@ -12,6 +12,7 @@ import {
   Segments,
   Subheading,
   Tabs,
+  Feedback,
 } from "../ui";
 import { dateISO, money, quantity, shortDate, when } from "../format";
 import { t } from "../i18n";
@@ -232,7 +233,7 @@ function StockJournal(p: { api: Api }) {
         </View>
       </View>
       <Feedback error={op.error()} success={op.success()} />
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       {loaded() ? <Subheading title="Stock bookings" detail={String(rows().length)} /> : null}
       {loaded() && !rows().length ? (
         <Empty
@@ -370,7 +371,7 @@ function Summary(p: { api: Api }) {
           />
         </View>
       </View>
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       {loaded() && !rows().length ? (
         <Empty
           title="Nothing to total yet"
@@ -509,11 +510,7 @@ function Spending(p: { api: Api }) {
         ) : null}
       </View>
       {invalid() ? <Note error>{t("Choose a start date on or before the end date.")}</Note> : null}
-      <LoadState
-        loading={state.loading() && !invalid()}
-        error={invalid() ? "" : state.error()}
-        retry={state.refresh}
-      />
+      {invalid() ? null : <LoadState of={state} />}
       {loaded() ? (
         <View class="flex-row items-baseline justify-between gap-3">
           <Subheading title="Total spent" detail={`${shortDate(start())} – ${shortDate(end())}`} />
@@ -629,7 +626,7 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
         </View>
       </View>
       <Feedback error={op.error()} success={op.success()} />
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       {loaded() ? (
         <Subheading
           title={chore ? t("Completions") : t("Charges")}

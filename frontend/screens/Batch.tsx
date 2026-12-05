@@ -1,6 +1,6 @@
 import { signal, Text, View } from "nsh";
 import { Api, positive, type Row } from "../api";
-import { remote, operations, Feedback, LoadState } from "../data";
+import { remote, operations, LoadState } from "../data";
 import { ScanButton } from "../scanner";
 import {
   Action,
@@ -13,6 +13,7 @@ import {
   Subheading,
   Surface,
   Toggle,
+  Feedback,
 } from "../ui";
 import { t } from "../i18n";
 import { findUnit, unitName } from "../format";
@@ -51,7 +52,7 @@ export function Batch(p: { api: Api; initialMode?: string }) {
     ]);
     return { products, units, locations };
   });
-  const op = operations(async () => {});
+  const op = operations();
   const selected = () => state.data()?.products.find((r) => String(r.id) === product());
   const unit = (item: Row) =>
     unitName(findUnit(state.data()?.units, item.qu_id_stock)) || t("stock units");
@@ -63,18 +64,22 @@ export function Batch(p: { api: Api; initialMode?: string }) {
   async function findBarcode() {
     if (!barcode().trim() || op.busy()) return;
     lookup.set(true);
-    await op.run(async () => {
-      const result = await p.api.request<Row>(
-        `/api/stock/products/by-barcode/${encodeURIComponent(barcode().trim())}`,
-      );
-      const id = result.product?.id ?? result.id;
-      if (!id || !state.data()?.products.some((r) => String(r.id) === String(id)))
-        throw new Error(t("No matching product. Add its barcode in the product catalog first."));
-      if (op.alive()) {
-        choose(String(id));
-        barcode.set("");
-      }
-    }, "Product found. Review the quantity before booking.");
+    await op.run(
+      async () => {
+        const result = await p.api.request<Row>(
+          `/api/stock/products/by-barcode/${encodeURIComponent(barcode().trim())}`,
+        );
+        const id = result.product?.id ?? result.id;
+        if (!id || !state.data()?.products.some((r) => String(r.id) === String(id)))
+          throw new Error(t("No matching product. Add its barcode in the product catalog first."));
+        if (op.alive()) {
+          choose(String(id));
+          barcode.set("");
+        }
+      },
+      "Product found. Review the quantity before booking.",
+      { write: false },
+    );
     if (op.alive()) lookup.set(false);
   }
   async function book() {
@@ -135,7 +140,7 @@ export function Batch(p: { api: Api; initialMode?: string }) {
           amount.set("1");
         }}
       />
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       <View class="gap-8 md:flex-row md:items-start md:gap-10">
         <View class="md:w-[480px] md:shrink-0">
           <Surface class="p-4 md:p-5 gap-5">

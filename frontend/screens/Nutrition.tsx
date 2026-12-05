@@ -1,8 +1,8 @@
 import { Text, View } from "nsh";
 import { Api, type Row } from "../api";
 import type { components } from "../generated/server";
-import { remote, operations, Feedback, LoadState } from "../data";
-import { Action, Empty, Icon, Note, Subheading, Surface } from "../ui";
+import { remote, operations, LoadState } from "../data";
+import { Action, Empty, Icon, Note, Subheading, Surface, Feedback } from "../ui";
 import { t } from "../i18n";
 type Proposal = components["schemas"]["NutritionProposalView"];
 type Record = components["schemas"]["NutritionRecord"];
@@ -161,7 +161,7 @@ export function Nutrition(p: { api: Api; onReviewed?: () => void }) {
   return (
     <View class="gap-4 max-w-[720px]">
       <Feedback error={op.error()} success={op.success()} />
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       {!state.loading() && !state.error() && !state.data()?.proposals.length ? (
         <Empty
           plain
@@ -395,7 +395,7 @@ export function NutritionHistory(p: { api: Api; productId: number }) {
         title="Nutrition"
         detail={record() ? basis(record()!.basis_quantity, record()!.basis_unit) : undefined}
       />
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       <Feedback error={op.error()} success={op.success()} />
       {record() ? (
         <View class="border-t border-border">

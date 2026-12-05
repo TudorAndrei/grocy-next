@@ -1,8 +1,8 @@
 import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Api, type Row } from "../api";
-import { remote, operations, Feedback, LoadState } from "../data";
-import { Grocycode, PrintLabel, PrintResult, printing } from "./Media";
+import { remote, operations, LoadState } from "../data";
+import { Grocycode, PrintLabel, printing } from "./Media";
 import { flagSetting } from "../settings";
 import {
   Action,
@@ -20,6 +20,7 @@ import {
   Subheading,
   Toggle,
   focusRing,
+  Feedback,
 } from "../ui";
 import { addDays, dateISO, dueIn } from "../format";
 import { t } from "../i18n";
@@ -217,13 +218,9 @@ export function Household(p: { api: Api }) {
           />
         </View>
       </View>
-      <LoadState
-        loading={state.loading() && !state.data()}
-        error={state.error()}
-        retry={state.refresh}
-      />
+      <LoadState of={state} keep />
       <Feedback error={op.error()} success={undo() ? "" : op.success()} />
-      <PrintResult error={labels.error()} success={labels.success()} />
+      <Feedback error={labels.error()} success={labels.success()} />
       {undo() ? (
         <View class="flex-row items-center gap-2 rounded-lg bg-secondary pl-3 pr-1 py-1 min-h-11">
           <Icon name="check" size={15} tint="foreground" />

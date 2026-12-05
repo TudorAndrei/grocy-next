@@ -84,7 +84,7 @@ export function Overview(p: {
         </View>
         <Note>{t("A quick look at your groceries and what needs doing.")}</Note>
       </View>
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       {state.data() ? (
         <View class="border-t border-border">
           <Section

@@ -243,6 +243,26 @@ export function Confirm(p: {
   );
 }
 
+/** What happened to the last action: a quiet strip with a check, or a red one with the error. */
+export function Feedback(p: { error: string; success: string }) {
+  return (
+    <View
+      class={`flex-row items-center gap-2 rounded-lg px-3 py-2 ${p.error ? "bg-danger-soft" : "bg-secondary"}`}
+      style={{ display: p.error || p.success ? "flex" : "none" }}
+    >
+      <Icon
+        name={p.error ? "alert" : "check"}
+        size={15}
+        tint={p.error ? "destructive" : "foreground"}
+      />
+      <View class="flex-1 min-w-0">
+        {p.error ? <Note error>{p.error}</Note> : null}
+        {p.success && !p.error ? <Text class="text-sm text-foreground">{p.success}</Text> : null}
+      </View>
+    </View>
+  );
+}
+
 /** A small count beside a nav item, tab or filter; tabular figures. */
 export function Count(p: { value: number | string; strong?: boolean }) {
   return (

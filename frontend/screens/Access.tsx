@@ -1,6 +1,6 @@
 import { Clipboard, signal, Text, View } from "nsh";
 import { Api, type Row } from "../api";
-import { remote, operations, Feedback, LoadState } from "../data";
+import { remote, operations, LoadState } from "../data";
 import { Picture } from "./Media";
 import {
   Action,
@@ -17,6 +17,7 @@ import {
   Tabs,
   Toggle,
   IconButton,
+  Feedback,
 } from "../ui";
 import { addDays, dateISO, isNever, shortDate } from "../format";
 import { t } from "../i18n";
@@ -232,7 +233,7 @@ function Users(p: { api: Api }) {
           />
         )}
       </Each>
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       {loaded() && !users().length ? (
         <Empty title="No users yet" detail="Add the first user and they will be listed here." />
       ) : loaded() && !visible().length ? (
@@ -351,7 +352,7 @@ function Permissions(p: {
     walk(null, 0);
     return ordered;
   });
-  const saving = operations(async () => {});
+  const saving = operations();
   const list = () => state.data() ?? [];
   const find = (id: number | null) => list().find((x) => x.id === id);
   /** The chosen permission above this one, if any. */
@@ -409,7 +410,7 @@ function Permissions(p: {
             )
           : t("A permission includes every permission listed under it.")}
       </Note>
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       <View>
         <Each of={list()}>
           {(perm) => (
@@ -577,7 +578,7 @@ function Keys(p: { api: Api }) {
           </View>
         )}
       </Panel>
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       {loaded() && !keys().length ? (
         <Empty title="No API keys yet" detail="Create a key to connect an app or assistant." />
       ) : null}

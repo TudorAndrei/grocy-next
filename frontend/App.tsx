@@ -1,7 +1,7 @@
 import { cleanup, effect, lifecycle, mount, signal, Storage, Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Api, message, type Row } from "./api";
-import { changes, reloadAll, remote } from "./data";
+import { onWrite, reloadAll, remote } from "./data";
 import { loadForUser, t } from "./i18n";
 import { loadPrefs, prefs } from "./settings";
 import {
@@ -207,8 +207,12 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
   // Refetch the summaries when the destination changes or any screen saves.
   effect(() => {
     page();
+    void counts.refresh();
+    void proposals.refresh();
+  });
+  onWrite(() => {
     // This client's own writes move the change time too; take them as the baseline.
-    if (changes()) void watch(false);
+    void watch(false);
     void counts.refresh();
     void proposals.refresh();
   });

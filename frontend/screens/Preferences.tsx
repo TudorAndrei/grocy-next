@@ -1,6 +1,6 @@
 import { Clipboard, signal, Text, View } from "nsh";
 import { Api, message, positive, type Row } from "../api";
-import { remote, operations, Feedback, LoadState } from "../data";
+import { remote, operations, LoadState } from "../data";
 import { languageName, languages, loadLocalization, locale, t } from "../i18n";
 import {
   defaults,
@@ -12,7 +12,7 @@ import {
   savePref,
 } from "../settings";
 import { Download } from "./Media";
-import { Action, Choice, Field, Note, Subheading, Surface, Toggle } from "../ui";
+import { Action, Choice, Field, Note, Subheading, Surface, Toggle, Feedback } from "../ui";
 
 const days = [
   ["stock_due_soon_days", "Stock due soon (days)"],
@@ -107,11 +107,7 @@ export function Preferences(p: { api: Api }) {
   }
   return (
     <View class="gap-6">
-      <LoadState
-        loading={state.loading() && !state.data()}
-        error={state.error()}
-        retry={state.refresh}
-      />
+      <LoadState of={state} keep />
       <View class="gap-4">
         <Subheading title="Preferences" />
         <Note>{t("These settings belong to you. Other users keep their own.")}</Note>

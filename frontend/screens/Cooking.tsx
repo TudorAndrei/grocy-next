@@ -1,7 +1,7 @@
 import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Api, plain, positive, type Row } from "../api";
-import { remote, operations, Feedback, LoadState } from "../data";
+import { remote, operations, LoadState } from "../data";
 import { RichText } from "../rich";
 import { Grocycode, Picture, PrintLabel } from "./Media";
 import {
@@ -19,6 +19,7 @@ import {
   Tabs,
   IconButton,
   focusRing,
+  Feedback,
 } from "../ui";
 import { addDays, dateISO, figure, findUnit, noon, quantity, shortDate, weekday } from "../format";
 import { t, tn } from "../i18n";
@@ -407,11 +408,7 @@ export function Meals(p: { api: Api }) {
           </View>
         )}
       </View>
-      <LoadState
-        loading={state.loading() && !state.data()}
-        error={state.error()}
-        retry={state.refresh}
-      />
+      <LoadState of={state} keep />
       <Feedback error={op.error()} success={op.success()} />
       {!state.data() ? null : tab() === "Week" ? (
         <View class={`border-t border-border ${state.loading() ? "opacity-60" : ""}`}>

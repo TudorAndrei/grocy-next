@@ -1,7 +1,7 @@
 import { cleanup, Image, openUrl, Picker, signal, Text, View } from "nsh";
 import { Api, message, type Row } from "../api";
-import { changes, remote } from "../data";
-import { Action, Confirm, Icon, Note } from "../ui";
+import { operations, remote } from "../data";
+import { Action, Confirm, Feedback, Note } from "../ui";
 import { t } from "../i18n";
 import { truthy } from "../format";
 
@@ -53,40 +53,31 @@ function printerError(error: unknown, kind: "label" | "thermal"): string {
 
 /** Sends print jobs and keeps their result; one job at a time. */
 export function printing(api: Api) {
-  let active = true;
-  cleanup(() => {
-    active = false;
-  });
   const available = printers(api),
-    busy = signal(false),
-    error = signal(""),
-    success = signal("");
-  async function send(path: string, kind: "label" | "thermal") {
-    if (busy()) return;
-    busy.set(true);
-    error.set("");
-    success.set("");
-    try {
-      if (kind === "label" && !available.labelOnServer())
-        throw new Error(
-          "This server sends labels from the browser. Set LABEL_PRINTER_RUN_SERVER on the server to print from this app.",
-        );
-      await api.request(path);
-      if (active)
-        success.set(
-          kind === "label" ? t("Label sent to the printer.") : t("List sent to the printer."),
-        );
-    } catch (e) {
-      if (active) error.set(printerError(e, kind));
-    } finally {
-      if (active) busy.set(false);
-    }
-  }
+    job = operations();
+  const send = (path: string, kind: "label" | "thermal") =>
+    job.run(
+      async () => {
+        if (kind === "label" && !available.labelOnServer())
+          throw new Error(
+            t(
+              "This server sends labels from the browser. Set LABEL_PRINTER_RUN_SERVER on the server to print from this app.",
+            ),
+          );
+        try {
+          await api.request(path);
+        } catch (e) {
+          throw new Error(printerError(e, kind), { cause: e });
+        }
+      },
+      kind === "label" ? "Label sent to the printer." : "List sent to the printer.",
+      { write: false },
+    );
   return {
     ...available,
-    busy,
-    error,
-    success,
+    busy: job.busy,
+    error: job.error,
+    success: job.success,
     printLabel: (path: string) => send(path, "label"),
     printList: (listId: string) =>
       send(
@@ -94,29 +85,6 @@ export function printing(api: Api) {
         "thermal",
       ),
   };
-}
-
-/** One quiet line under a print action: what happened to the job. */
-export function PrintResult(p: { error: string; success: string }) {
-  return (
-    <View
-      class="flex-row items-start gap-2"
-      style={{ display: p.error || p.success ? "flex" : "none" }}
-    >
-      <Icon
-        name={p.error ? "alert" : "check"}
-        size={15}
-        tint={p.error ? "destructive" : "foreground"}
-      />
-      <View class="flex-1 min-w-0">
-        {p.error ? (
-          <Note error>{p.error}</Note>
-        ) : (
-          <Text class="text-sm text-foreground">{p.success}</Text>
-        )}
-      </View>
-    </View>
-  );
 }
 
 /** "Print label" for a product, stock entry, recipe, chore or battery (its `printlabel` route). */
@@ -130,7 +98,7 @@ export function PrintLabel(p: { api: Api; path: string; label?: string; quiet?: 
         disabled={job.busy()}
         onPress={() => void job.printLabel(p.path)}
       />
-      <PrintResult error={job.error()} success={job.success()} />
+      <Feedback error={job.error()} success={job.success()} />
     </View>
   );
 }
@@ -146,7 +114,7 @@ export function PrintList(p: { api: Api; listId: string }) {
         disabled={job.busy()}
         onPress={() => void job.printList(p.listId)}
       />
-      <PrintResult error={job.error()} success={job.success()} />
+      <Feedback error={job.error()} success={job.success()} />
     </View>
   );
 }
@@ -193,14 +161,12 @@ export function Picture(p: {
   onChange?: (file: string | null) => void;
 }) {
   let active = true;
+  const op = operations();
   const link = (file: string | null) =>
     p.save ? p.save(file) : p.api.save(p.entity, { picture_file_name: file }, p.id);
   const file = signal(p.file ? String(p.file) : ""),
     url = signal(""),
     loadError = signal(""),
-    busy = signal(false),
-    error = signal(""),
-    success = signal(""),
     removing = signal(false);
   let shown = "";
   function show(value: string) {
@@ -229,22 +195,8 @@ export function Picture(p: {
     }
   }
   void load();
-  async function run(action: () => Promise<string>) {
-    if (busy()) return;
-    busy.set(true);
-    error.set("");
-    success.set("");
-    try {
-      const text = await action();
-      if (!active) return;
-      success.set(text);
-      changes.set(changes() + 1);
-    } catch (e) {
-      if (active) error.set(message(e));
-    } finally {
-      if (active) busy.set(false);
-    }
-  }
+  /** The action gives the success message id; a cancelled pick gives none. */
+  const run = (action: () => Promise<string>) => op.run(action, (text) => text);
   const choose = () =>
     run(async () => {
       const picked = await Picker.pickImages({ maxDimension: 1600, quality: 0.85 });
@@ -266,7 +218,7 @@ export function Picture(p: {
       file.set(name);
       p.onChange?.(name);
       void load();
-      return t("Picture saved.");
+      return "Picture saved.";
     });
   const remove = () =>
     run(async () => {
@@ -279,7 +231,7 @@ export function Picture(p: {
       await p.api
         .raw(`/api/files/${p.group}/${fileKey(previous)}`, { method: "DELETE" })
         .catch(() => {});
-      return t("Picture removed.");
+      return "Picture removed.";
     });
   return (
     <View class="gap-3">
@@ -300,7 +252,7 @@ export function Picture(p: {
           text={t("Remove the picture of %s? This cannot be undone.", p.name)}
           keep="Keep picture"
           confirm="Confirm removal"
-          busy={busy()}
+          busy={op.busy()}
           onKeep={() => removing.set(false)}
           onConfirm={() => void remove()}
         />
@@ -309,7 +261,7 @@ export function Picture(p: {
           <Action
             label={file() ? t("Replace picture") : t("Add picture")}
             icon={file() ? "pencil" : "plus"}
-            disabled={busy()}
+            disabled={op.busy()}
             onPress={() => void choose()}
           />
           {file() ? (
@@ -317,13 +269,13 @@ export function Picture(p: {
               label="Remove picture"
               icon="trash"
               quiet
-              disabled={busy()}
+              disabled={op.busy()}
               onPress={() => removing.set(true)}
             />
           ) : null}
         </View>
       )}
-      <PrintResult error={error()} success={success()} />
+      <Feedback error={op.error()} success={op.success()} />
     </View>
   );
 }
@@ -342,31 +294,12 @@ export function Download(p: {
   done: string;
   quiet?: boolean;
 }) {
-  let active = true;
-  cleanup(() => {
-    active = false;
-  });
-  const busy = signal(false),
-    error = signal(""),
-    success = signal("");
-  async function run() {
-    if (busy()) return;
-    busy.set(true);
-    error.set("");
-    success.set("");
-    try {
-      await openOutside(await p.url());
-      if (active) success.set(p.done);
-    } catch (e) {
-      if (active) error.set(message(e));
-    } finally {
-      if (active) busy.set(false);
-    }
-  }
+  const op = operations();
+  const run = () => op.run(async () => openOutside(await p.url()), p.done, { write: false });
   return (
     <View class="gap-2">
-      <Action label={p.label} quiet={p.quiet} disabled={busy()} onPress={() => void run()} />
-      <PrintResult error={error()} success={success()} />
+      <Action label={p.label} quiet={p.quiet} disabled={op.busy()} onPress={() => void run()} />
+      <Feedback error={op.error()} success={op.success()} />
     </View>
   );
 }
@@ -394,32 +327,13 @@ export function Manual(p: {
   file?: string | null;
   onChange?: (file: string | null) => void;
 }) {
-  let active = true;
-  cleanup(() => {
-    active = false;
-  });
+  const op = operations();
   const file = signal(p.file ? String(p.file) : ""),
-    busy = signal(false),
-    error = signal(""),
-    success = signal(""),
     removing = signal(false);
   const group = "equipmentmanuals";
-  async function run(action: () => Promise<string>) {
-    if (busy()) return;
-    busy.set(true);
-    error.set("");
-    success.set("");
-    try {
-      const text = await action();
-      if (!active) return;
-      success.set(text);
-      changes.set(changes() + 1);
-    } catch (e) {
-      if (active) error.set(message(e));
-    } finally {
-      if (active) busy.set(false);
-    }
-  }
+  /** The action gives the success message id; a cancelled pick gives none. */
+  const run = (action: () => Promise<string>, write = true) =>
+    op.run(action, (text) => text, { write });
   const choose = () =>
     run(async () => {
       const picked = await Picker.pickFiles({ maxSize: 50 * 1024 * 1024 });
@@ -440,7 +354,7 @@ export function Manual(p: {
           .catch(() => {});
       file.set(name);
       p.onChange?.(name);
-      return t("Manual saved.");
+      return "Manual saved.";
     });
   const remove = () =>
     run(async () => {
@@ -452,13 +366,13 @@ export function Manual(p: {
       await p.api
         .raw(`/api/files/${group}/${fileKey(previous)}`, { method: "DELETE" })
         .catch(() => {});
-      return t("Manual removed.");
+      return "Manual removed.";
     });
   const show = () =>
     run(async () => {
       await openOutside(await p.api.downloadUrl(`/api/files/${group}/${fileKey(file())}`));
-      return t("Manual opened.");
-    });
+      return "Manual opened.";
+    }, false);
   return (
     <View class="gap-3">
       <Text class="text-[13px] font-medium text-muted-foreground">{t("Instruction manual")}</Text>
@@ -472,19 +386,19 @@ export function Manual(p: {
           text={t("Remove the manual of %s? This cannot be undone.", p.name)}
           keep="Keep manual"
           confirm="Confirm manual removal"
-          busy={busy()}
+          busy={op.busy()}
           onKeep={() => removing.set(false)}
           onConfirm={() => void remove()}
         />
       ) : (
         <View class="flex-row flex-wrap gap-2">
           {file() ? (
-            <Action label="Open manual" disabled={busy()} onPress={() => void show()} />
+            <Action label="Open manual" disabled={op.busy()} onPress={() => void show()} />
           ) : null}
           <Action
             label={file() ? t("Replace manual") : t("Add manual")}
             icon={file() ? "pencil" : "plus"}
-            disabled={busy()}
+            disabled={op.busy()}
             onPress={() => void choose()}
           />
           {file() ? (
@@ -492,13 +406,13 @@ export function Manual(p: {
               label="Remove manual"
               icon="trash"
               quiet
-              disabled={busy()}
+              disabled={op.busy()}
               onPress={() => removing.set(true)}
             />
           ) : null}
         </View>
       )}
-      <PrintResult error={error()} success={success()} />
+      <Feedback error={op.error()} success={op.success()} />
     </View>
   );
 }

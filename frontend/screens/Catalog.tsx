@@ -1,7 +1,7 @@
 import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Api, plain, type Row } from "../api";
-import { remote, operations, Feedback, LoadState } from "../data";
+import { remote, operations, LoadState } from "../data";
 import { Manual } from "./Media";
 import { RichText, hasMarkup } from "../rich";
 import {
@@ -20,6 +20,7 @@ import {
   IconButton,
   focusRing,
   wide,
+  Feedback,
 } from "../ui";
 import { t } from "../i18n";
 
@@ -720,7 +721,7 @@ function Records(p: { api: Api; entity: string }) {
           </View>
         }
       >
-        <LoadState loading={options.loading()} error={options.error()} retry={options.refresh} />
+        <LoadState of={options} />
         <Each of={definition.fields.filter((f) => !f.when || f.when(draft()))}>
           {(f) => (
             <View class="gap-3">
@@ -755,7 +756,7 @@ function Records(p: { api: Api; entity: string }) {
           </Each>
         ) : null}
       </Panel>
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       {loaded() && !state.data()?.length ? (
         <Empty
           title={t("No %s yet", definition.title.toLowerCase())}

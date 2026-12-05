@@ -2,7 +2,7 @@ import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Api, message, positive, type Row } from "../api";
 import { consumeAmount, dueSoon } from "../settings";
-import { remote, operations, Feedback, LoadState } from "../data";
+import { remote, operations, LoadState } from "../data";
 import { RichText } from "../rich";
 import {
   Action,
@@ -22,6 +22,7 @@ import {
   Toggle,
   focusRing,
   wide,
+  Feedback,
 } from "../ui";
 import {
   NEVER,
@@ -38,7 +39,7 @@ import {
 import { Nutrition, NutritionHistory } from "./Nutrition";
 import { Ruler, type RulerItem } from "./Ruler";
 import { ScanButton } from "../scanner";
-import { Grocycode, Picture, PrintLabel, PrintResult, printing } from "./Media";
+import { Grocycode, Picture, PrintLabel, printing } from "./Media";
 import { LocationContents, MergeProduct, PriceHistory } from "./StockTools";
 import { t, tn } from "../i18n";
 
@@ -807,7 +808,7 @@ export function Stock(p: { api: Api }) {
           </View>
         </View>
       ) : null}
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       <Feedback error={op.error()} success={op.success()} />
       {notice() ? (
         <View class="flex-row flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-secondary pl-3 pr-1.5 min-h-11 py-1">
@@ -1018,7 +1019,7 @@ export function Stock(p: { api: Api }) {
               />
             </View>
           ) : null}
-          <LoadState loading={groups.loading()} error={groups.error()} retry={groups.refresh} />
+          <LoadState of={groups} />
           {groups.data()?.length ? (
             <Choice
               label="Product group"
@@ -1189,11 +1190,7 @@ export function Stock(p: { api: Api }) {
                     : undefined
                 }
               />
-              <LoadState
-                loading={entries.loading()}
-                error={entries.error()}
-                retry={entries.refresh}
-              />
+              <LoadState of={entries} />
               {!entries.loading() && !entries.error() && !entries.data()?.length ? (
                 <View class="py-3 border-b border-border">
                   <Note>{t("Nothing in stock right now.")}</Note>
@@ -1236,7 +1233,7 @@ export function Stock(p: { api: Api }) {
                   )}
                 </Each>
               </View>
-              <PrintResult error={labels.error()} success={labels.success()} />
+              <Feedback error={labels.error()} success={labels.success()} />
             </View>
             <Each of={[product()]}>
               {(id) => (
