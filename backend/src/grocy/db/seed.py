@@ -1,7 +1,6 @@
 from datetime import datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.db.models.catalog import Location, Product, ProductBarcode, ProductGroup, QuantityUnit
@@ -9,41 +8,22 @@ from grocy.db.models.household import Battery, Chore, Task, TaskCategory
 from grocy.db.models.recipes import Recipe, RecipePosition
 from grocy.db.models.shopping import ShoppingList
 from grocy.db.models.units import QuantityUnitConversion
-from grocy.db.models.users import ApiKey, User, UserPermission
-
-
-async def has_ever_had_users(session: AsyncSession) -> bool:
-    user_count = await session.scalar(select(func.count()).select_from(User))
-    if user_count and user_count > 0:
-        return True
-    if session.bind is not None and session.bind.dialect.name == "sqlite":
-        has_sequence = await session.scalar(
-            text("SELECT 1 FROM sqlite_master WHERE name='sqlite_sequence'")
-        )
-        if has_sequence and await session.scalar(
-            text("SELECT seq FROM sqlite_sequence WHERE name='users' AND seq > 0")
-        ):
-            # Deletion of the last user must not create a replacement on restart.
-            return True
-    return False
+from grocy.domains.users.credentials import (
+    BOOTSTRAP_KEY_DESCRIPTION,
+    create_admin,
+    create_api_key,
+    has_ever_had_users,
+)
 
 
 async def seed_if_empty(session: AsyncSession, *, api_key: str) -> None:
     if await has_ever_had_users(session):
         return
 
-    admin = User(username="admin", first_name="Admin", last_name="User", password="")
-    session.add(admin)
-    await session.flush()
-    session.add(UserPermission(user_id=admin.id, permission_id=1))
-    session.add(
-        ApiKey(
-            api_key=api_key,
-            user_id=admin.id,
-            key_type="grocy-next",
-            description="Bootstrap development key",
-        )
+    admin = await create_admin(
+        session, username="admin", first_name="Admin", last_name="User", password=""
     )
+    create_api_key(session, admin.id, api_key=api_key, description=BOOTSTRAP_KEY_DESCRIPTION)
 
     piece = QuantityUnit(name="Piece", name_plural="Pieces", description="Count")
     gram = QuantityUnit(name="Gram", name_plural="Grams", description="Mass")

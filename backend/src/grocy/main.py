@@ -23,7 +23,7 @@ from grocy.core.errors import GrocyError, grocy_error_handler
 from grocy.core.grocy_cors import GrocyCorsHeadersMiddleware
 from grocy.core.legacy_http import LegacyHttpMiddleware, legacy_http_error
 from grocy.db.models.catalog import Location
-from grocy.db.seed import has_ever_had_users, seed_if_empty
+from grocy.db.seed import seed_if_empty
 from grocy.db.session import (
     close_engines,
     configure_sqlite,
@@ -32,6 +32,7 @@ from grocy.db.session import (
     sqlite_file,
     upgrade_schema,
 )
+from grocy.domains.users.credentials import has_ever_had_users
 from grocy.mcp.http import create_mcp_http_app, mcp_http_routes
 
 

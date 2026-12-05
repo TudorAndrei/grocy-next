@@ -1,7 +1,5 @@
 """Calendar events and subscription links from the Grocy 4.5.0 calendar services."""
 
-import secrets
-import string
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import Any
@@ -24,9 +22,9 @@ from grocy.core.urls import construct_url
 from grocy.db.models.users import ApiKey
 from grocy.domains.calendar.ical import calendar
 from grocy.domains.system.service import SystemService, localization
+from grocy.domains.users.credentials import NATIVE_KEY_EXPIRY, native_key
 from grocy.domains.users.service import UsersService
 
-_KEY_CHARACTERS = string.digits + string.ascii_lowercase + string.ascii_uppercase
 _KEY_TYPE = "special-purpose-calendar-ical"
 
 
@@ -226,13 +224,13 @@ class CalendarService:
         if keys:
             key = php_string(keys[0]["api_key"])
         else:
-            key = "".join(secrets.choice(_KEY_CHARACTERS) for _ in range(50))
+            key = native_key()
             connection = await self.session.connection()
             await connection.execute(
                 insert(ApiKey).values(
                     api_key=key,
                     user_id=user_id,
-                    expires=type_coerce("2999-12-31 23:59:59", String()),
+                    expires=type_coerce(NATIVE_KEY_EXPIRY, String()),
                     key_type=_KEY_TYPE,
                     description=None,
                 )

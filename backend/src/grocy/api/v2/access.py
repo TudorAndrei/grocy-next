@@ -1,4 +1,3 @@
-import secrets
 from datetime import datetime
 
 from fastapi import APIRouter, Response
@@ -10,6 +9,7 @@ from grocy.core.deps import DbSession
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.core.permissions import PERMISSIONS
 from grocy.db.models.users import ApiKey, User
+from grocy.domains.users.credentials import create_api_key
 
 router = APIRouter(tags=["access"])
 
@@ -65,14 +65,7 @@ async def create_key(body: CreateKey, actor: CurrentActor, session: DbSession) -
         from datetime import UTC
 
         expires = expires.astimezone(UTC).replace(tzinfo=None)
-    row = ApiKey(
-        user_id=body.user_id,
-        api_key=secrets.token_urlsafe(32),
-        key_type="grocy-next",
-        description=body.description,
-        expires=expires,
-    )
-    session.add(row)
+    row = create_api_key(session, body.user_id, description=body.description, expires=expires)
     await session.commit()
     return CreatedKey(id=row.id, api_key=row.api_key, user_id=row.user_id)
 
