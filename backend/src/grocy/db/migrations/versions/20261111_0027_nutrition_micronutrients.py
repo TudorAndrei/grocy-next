@@ -15,18 +15,27 @@ branch_labels = None
 depends_on = None
 
 
-def _columns(table: str) -> set[str]:
-    return {column["name"] for column in sa.inspect(op.get_bind()).get_columns(table)}
+def _columns(table: str) -> set[str] | None:
+    inspector = sa.inspect(op.get_bind())
+    if not inspector.has_table(table):
+        return None
+    return {column["name"] for column in inspector.get_columns(table)}
 
 
 def upgrade() -> None:
     present = _columns("product_nutrition")
-    for name in EXTENDED_NUTRIENT_FIELDS:
-        if name not in present:
-            op.add_column("product_nutrition", sa.Column(name, sa.Numeric(15, 6), nullable=True))
-    if "allergens_json" not in present:
-        op.add_column("product_nutrition", sa.Column("allergens_json", sa.Text(), nullable=True))
-    if "allergens_json" not in _columns("nutrition_revisions"):
+    if present is not None:
+        for name in EXTENDED_NUTRIENT_FIELDS:
+            if name not in present:
+                op.add_column(
+                    "product_nutrition", sa.Column(name, sa.Numeric(15, 6), nullable=True)
+                )
+        if "allergens_json" not in present:
+            op.add_column(
+                "product_nutrition", sa.Column("allergens_json", sa.Text(), nullable=True)
+            )
+    revisions = _columns("nutrition_revisions")
+    if revisions is not None and "allergens_json" not in revisions:
         op.add_column("nutrition_revisions", sa.Column("allergens_json", sa.Text(), nullable=True))
 
 

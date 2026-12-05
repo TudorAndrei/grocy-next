@@ -13,6 +13,7 @@ from grocy.core.config import clear_settings_cache
 from grocy.db.compatibility_views import install_compatibility_views
 from grocy.db.models import Base
 from grocy.db.session import reset_engine
+from grocy.domains.nutrition.schemas import EXTENDED_NUTRIENT_FIELDS
 from grocy.main import create_app
 
 
@@ -87,6 +88,12 @@ def test_user_deletion_after_upgrade_keeps_saved_records(
                 "VALUES (1,'2027-01-04',?,0,0)",
                 (user,),
             ).lastrowid
+        # The saved schema predates the micronutrient columns that the current models write.
+        with sqlite3.connect(database) as connection:
+            for name in EXTENDED_NUTRIENT_FIELDS:
+                connection.execute(f"ALTER TABLE product_nutrition ADD COLUMN {name} NUMERIC")
+            connection.execute("ALTER TABLE product_nutrition ADD COLUMN allergens_json TEXT")
+            connection.execute("ALTER TABLE nutrition_revisions ADD COLUMN allergens_json TEXT")
         proposal = old.post(
             "/api/v2/nutrition/proposals",
             json={

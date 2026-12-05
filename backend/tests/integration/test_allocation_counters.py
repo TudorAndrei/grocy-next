@@ -17,9 +17,11 @@ from grocy.db.compatibility_views import install_compatibility_views
 from grocy.db.imports.importer import import_grocy_sqlite
 from grocy.db.session import reset_engine
 from grocy.domains.catalog.objects import ENTITY_MODELS
+from grocy.domains.nutrition.schemas import EXTENDED_NUTRIENT_FIELDS
 from grocy.main import create_app
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
+NEW_NUTRITION_COLUMNS = {*EXTENDED_NUTRIENT_FIELDS, "allergens_json"}
 
 
 def test_import_keeps_all_native_allocation_history(tmp_path: Path, monkeypatch):
@@ -71,6 +73,13 @@ def _data_snapshot(database: Path):
         values = {}
         for table in tables:
             columns = "*"
+            if table in {"product_nutrition", "nutrition_revisions"}:
+                # The upgrade appends the micronutrient and allergen columns.
+                columns = ",".join(
+                    name
+                    for _, name, *_ in connection.execute(f'PRAGMA table_info("{table}")')
+                    if name not in NEW_NUTRITION_COLUMNS
+                )
             if table == "userfield_values":
                 columns = "id,entity,CAST(object_id AS TEXT),name,value,row_created_timestamp"
             values[table] = connection.execute(
