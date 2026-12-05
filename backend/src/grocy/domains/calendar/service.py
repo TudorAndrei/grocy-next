@@ -76,9 +76,6 @@ class CalendarService:
         result = await connection.exec_driver_sql(statement, parameters)
         return [dict(row) for row in result.mappings()]
 
-    async def locale(self, user_id: int, accept_language: str) -> str:
-        return await SystemService(self.session).locale(user_id, accept_language)
-
     async def _current_stock(self) -> list[dict[str, Any]]:
         entries: dict[Any, dict[str, Any]] = {}
         for row in await self._rows("SELECT * FROM stock_current"):
@@ -86,7 +83,7 @@ class CalendarService:
         return list(entries.values())
 
     async def context(self, user_id: int, accept_language: str, base: str) -> dict[str, Any]:
-        locale = await self.locale(user_id, accept_language)
+        locale = await SystemService(self.session).locale(user_id, accept_language)
         user_settings = await UsersService(self.session).settings(user_id)
         return {
             "events": await self.events(locale, base, presentation=user_settings),

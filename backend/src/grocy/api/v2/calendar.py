@@ -9,6 +9,7 @@ from grocy.api.v2.schemas import SqlValue
 from grocy.core.auth import AuthenticatedActor
 from grocy.core.deps import CalendarSvc
 from grocy.core.urls import request_base
+from grocy.domains.system.service import SystemService
 
 router = APIRouter(tags=["calendar"])
 
@@ -38,7 +39,7 @@ async def calendar_events(
     request: Request, actor: AuthenticatedActor, calendar: CalendarSvc
 ) -> list[CalendarEvent]:
     languages = ",".join(request.headers.getlist("accept-language"))
-    locale = await calendar.locale(actor.user_id, languages)
+    locale = await SystemService(calendar.session).locale(actor.user_id, languages)
     events = await calendar.events(locale, str(request.base_url).rstrip("/"))
     return [CalendarEvent.model_validate(event) for event in events]
 

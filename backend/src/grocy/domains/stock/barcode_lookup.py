@@ -51,22 +51,13 @@ def _ascii_name(value: str) -> str:
     return re.sub(r"[^\x20-\x7E]", "", value)
 
 
-async def _user_settings(session: AsyncSession, user_id: int) -> dict[str, Any]:
-    return await UsersService(session).settings(user_id)
-
-
-async def _locale(session: AsyncSession, user_id: int) -> str:
-    settings = await _user_settings(session, user_id)
-    locale = settings.get("locale") or get_settings().default_locale
-    return str(locale)
-
-
 async def lookup_open_food_facts(
     session: AsyncSession,
     actor: Actor,
     barcode: str,
 ) -> dict[str, Any] | None:
-    locale = await _locale(session, actor.user_id)
+    user_settings = await UsersService(session).settings(actor.user_id)
+    locale = str(user_settings.get("locale") or get_settings().default_locale)
     localized = f"product_name_{locale[:2]}"
     digits = re.sub(r"[^0-9]", "", barcode)
     url = (
@@ -105,7 +96,6 @@ async def lookup_open_food_facts(
     if not locations or not units:
         raise GrocyError("No locations or quantity units available for barcode lookup")
 
-    user_settings = await _user_settings(session, actor.user_id)
     location_id = _preset_id(user_settings.get("product_presets_location_id")) or locations[0].id
     qu_id = _preset_id(user_settings.get("product_presets_qu_id")) or units[0].id
 
@@ -272,7 +262,7 @@ async def _plugin_output(
                     }
                     for row in units
                 ],
-                await _user_settings(session, actor.user_id),
+                await UsersService(session).settings(actor.user_id),
             )
             result = await run_in_threadpool(plugin.execute_lookup, barcode)
             return await result if inspect.isawaitable(result) else result
@@ -287,7 +277,7 @@ async def _plugin_output(
             return None
         if barcode == "error":
             raise GrocyError("This is the error message from the plugin...", code=None)
-        settings = await _user_settings(session, actor.user_id)
+        settings = await UsersService(session).settings(actor.user_id)
         return {
             "name": "LookedUpProduct_"
             + "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(5)),
