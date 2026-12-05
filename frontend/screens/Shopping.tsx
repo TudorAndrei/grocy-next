@@ -1,5 +1,6 @@
-import { signal, Text, View } from "nsh";
+import { network, signal, Text, View } from "nsh";
 import { Api, message, positive, type Row } from "../api";
+import { stale } from "../offline";
 import { remote, operations, Feedback, LoadState } from "../data";
 import {
   Action,
@@ -26,6 +27,9 @@ function figure(value: unknown): string {
 const isDone = (r: Row) => Number(r.done) === 1;
 /** A product item's note; a free-text item already shows its note as the title. */
 const itemNote = (r: Row) => (r.note && r.product_id ? String(r.note) : "");
+
+/** True while the device has no connection or the screen shows saved data. */
+const offline = () => !network().online || stale();
 
 export function Shopping(p: { api: Api }) {
   const list = signal(""),
@@ -120,7 +124,14 @@ export function Shopping(p: { api: Api }) {
       if (op.alive()) checking.set(new Set([...checking()].filter((id) => id !== row.id)));
     }
   }
+  /** Put away books stock, which needs the server; checks and edits can wait offline. */
   async function receive() {
+    if (offline()) {
+      op.error.set(
+        "Put away needs a connection to the server. Your checks are saved and stay on the list.",
+      );
+      return;
+    }
     const basket = checked().slice();
     let count = 0;
     const failed: string[] = [],
@@ -213,7 +224,8 @@ export function Shopping(p: { api: Api }) {
         <View class="gap-3">
           <Progress done={checked().length} total={items().length} />
           <Text class="text-[13px] text-muted-foreground">
-            Checks sync with your server. Keep this connection open while shopping.
+            If the connection drops, checks and edits save on this device. They sync when it
+            returns.
           </Text>
         </View>
       ) : (
@@ -433,7 +445,7 @@ export function Shopping(p: { api: Api }) {
                       {inStore() ? null : (
                         <Text class="text-[13px] text-muted-foreground">
                           Put away uses each product's default date and location, then removes the
-                          item from this list.
+                          item from this list. It needs a connection.
                         </Text>
                       )}
                     </View>
@@ -484,11 +496,13 @@ export function Shopping(p: { api: Api }) {
                             },
                             editing()!.id,
                           )
-                        : p.api.post("/api/v2/shopping-lists/items", {
+                        : p.api.addShoppingItem({
                             product_id: Number(product()),
                             amount: positive(amount()),
                             note: note(),
                             shopping_list_id: Number(list()),
+                            qu_id: state.data()?.products.find((r) => String(r.id) === product())
+                              ?.qu_id_purchase,
                           }),
                     editing() ? "Item saved." : "Item added.",
                   )
@@ -538,11 +552,7 @@ export function Shopping(p: { api: Api }) {
                     disabled={op.busy()}
                     onPress={() =>
                       void op
-                        .run(
-                          () =>
-                            p.api.request(`/api/objects/shopping_list/${editing()!.id}`, "DELETE"),
-                          "Item removed.",
-                        )
+                        .run(() => p.api.removeShoppingItem(editing()!.id), "Item removed.")
                         .then((ok) => {
                           if (ok) adding.set(false);
                         })

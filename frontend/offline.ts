@@ -3,8 +3,11 @@ import { signal, Storage } from "nsh";
 /*
  * Offline shopping. Two parts, both reached through Api (api.ts):
  *  - the last shopping data read from the server is cached in NSH Storage;
- *  - a check or uncheck that fails because the server is unreachable is queued
- *    and replayed in order when the connection returns.
+ *  - a check, an amount or note change, a new item or a delete that fails because
+ *    the server is unreachable is queued and replayed in order when the
+ *    connection returns. Queued changes show on the cached list.
+ * An item made offline gets a temporary negative id. When its create replays, the
+ * real id replaces the temporary one in the changes still waiting.
  * The API key is never stored: entries hold a method, a path and a body only.
  * Storage is the app's key-value store on this device; it is not encrypted, so
  * the cache holds shopping and product records the server already shows.
@@ -13,7 +16,14 @@ import { signal, Storage } from "nsh";
 /** The server could not be reached (no route, timeout, blocked origin). */
 export class Unreachable extends Error {}
 
-export type Queued = { id: number; method: string; path: string; body?: unknown };
+export type Queued = {
+  id: number;
+  method: string;
+  path: string;
+  body?: unknown;
+  /** The temporary item id this create stands for. */
+  temp?: number;
+};
 export type Sender = (entry: Queued) => Promise<unknown>;
 
 const queueKey = "grocy.offline.queue";
@@ -27,6 +37,8 @@ const cacheable = [
 let entries: Queued[] = [];
 let scope = "";
 let nextId = 1;
+let nextTemp = -1;
+const real = new Map<number, number>();
 let flushing: Promise<{ sent: number; remaining: number }> | null = null;
 let failedAt = 0;
 /** Queued changes waiting for the server (reactive). */
@@ -35,6 +47,15 @@ export const pending = signal(0);
 export const stale = signal(false);
 /** What the server refused when a queued change was replayed, if anything. */
 export const rejected = signal("");
+
+const tempSegment = /\/(-\d+)(?=\/|\?|$)/g;
+/** Swaps temporary item ids in a path for the real ids the server gave them. */
+export const resolvePath = (path: string) =>
+  path.replace(tempSegment, (m, t) => (real.has(Number(t)) ? `/${real.get(Number(t))}` : m));
+/** True while a path still names an item whose create has not reached the server. */
+export const waitsForCreate = (path: string) => /\/-\d+(?=\/|\?|$)/.test(resolvePath(path));
+/** A new temporary id for an item made offline. */
+export const newTempId = () => nextTemp--;
 
 export const isCacheable = (path: string) => cacheable.some((r) => r.test(path));
 /** The queued changes, oldest first. */
@@ -60,6 +81,7 @@ export async function restore(server: string) {
     // Entries made before the load finished stay behind the saved ones.
     entries = [...saved, ...entries.filter((e) => !saved.some((s) => s.id === e.id))];
     nextId = entries.reduce((n, e) => Math.max(n, e.id + 1), nextId);
+    nextTemp = entries.reduce((n, e) => Math.min(n, (e.temp ?? 0) - 1), nextTemp);
   } catch {
     entries = [];
   }
@@ -85,9 +107,15 @@ export function flush(send: Sender) {
     try {
       while (entries.length) {
         const head = entries[0];
+        const path = resolvePath(head.path);
         try {
-          await send(head);
-          sent++;
+          // A change to an item whose create was refused has nothing to change.
+          if (!waitsForCreate(path)) {
+            const result = await send({ ...head, path });
+            sent++;
+            const id = Number((result as { id?: unknown } | null)?.id);
+            if (head.temp != null && Number.isFinite(id)) real.set(head.temp, id);
+          }
         } catch (e) {
           if (e instanceof Unreachable) {
             failedAt = Date.now();
@@ -95,7 +123,7 @@ export function flush(send: Sender) {
           }
           rejected.set(e instanceof Error ? e.message : String(e));
         }
-        entries = entries.slice(1);
+        entries = entries.slice(1).map((e) => ({ ...e, path: resolvePath(e.path) }));
         pending.set(entries.length);
         await save();
       }
@@ -127,18 +155,26 @@ export async function cacheRead(path: string): Promise<unknown | undefined> {
   }
 }
 
-/** Shows queued checks on a cached list so the screen matches what the user did. */
-export function overlayChecks(path: string, data: any) {
+const createPath = "/api/v2/shopping-lists/items";
+
+/** Shows queued changes on a cached list so the screen matches what the user did. */
+export function overlayQueue(path: string, data: any) {
   if (!Array.isArray(data?.items)) return data;
-  const done = new Map<number, unknown>();
+  const listId = /\/shopping-lists\/(\d+)$/.exec(path)?.[1];
+  let items: any[] = data.items;
   for (const e of entries) {
-    const m = /^\/api\/objects\/shopping_list\/(\d+)$/.exec(e.path);
-    if (m) done.set(Number(m[1]), (e.body as any)?.done);
+    const body = (e.body ?? {}) as any;
+    if (e.method === "POST" && e.path === createPath && e.temp != null) {
+      if (String(body.shopping_list_id ?? "") === listId)
+        items = [...items, { ...body, id: e.temp, done: 0 }];
+      continue;
+    }
+    const m = /^\/api\/objects\/shopping_list\/(-?\d+)$/.exec(e.path);
+    if (!m) continue;
+    items =
+      e.method === "DELETE"
+        ? items.filter((r) => Number(r.id) !== Number(m[1]))
+        : items.map((r) => (Number(r.id) === Number(m[1]) ? { ...r, ...body } : r));
   }
-  return {
-    ...data,
-    items: data.items.map((r: any) =>
-      done.has(Number(r.id)) ? { ...r, done: done.get(Number(r.id)) } : r,
-    ),
-  };
+  return { ...data, items };
 }

@@ -4,11 +4,14 @@ import {
   enqueue,
   flush,
   isCacheable,
-  overlayChecks,
+  newTempId,
+  overlayQueue,
+  resolvePath,
   restore,
   shouldFlush,
   stale,
   Unreachable,
+  waitsForCreate,
 } from "./offline";
 /** The client sends Grocy's public contract; all domain decisions stay on the server. */
 export type Row = Record<string, any>;
@@ -49,6 +52,7 @@ export class Api {
     body?: unknown,
     signal?: AbortSignal,
   ): Promise<T> {
+    path = resolvePath(path);
     if (shouldFlush()) await this.sync().catch(() => {});
     const cached = method === "GET" && isCacheable(path);
     try {
@@ -63,7 +67,7 @@ export class Api {
         const copy = await cacheRead(path);
         if (copy !== undefined) {
           stale.set(true);
-          return overlayChecks(path, copy) as T;
+          return overlayQueue(path, copy) as T;
         }
       }
       throw e;
@@ -161,14 +165,45 @@ export class Api {
     return this.request<Row[]>(`/api/objects/${entity}`);
   }
   async save(entity: string, body: Row, id?: number) {
-    const path = `/api/objects/${entity}${id == null ? "" : `/${id}`}`;
+    const path = resolvePath(`/api/objects/${entity}${id == null ? "" : `/${id}`}`);
+    // Only a check, an amount or a note of a shopping item waits for the connection.
+    const queueable =
+      entity === "shopping_list" &&
+      id != null &&
+      Object.keys(body).every((k) => ["done", "amount", "note"].includes(k));
+    // An item still waiting for its create cannot be sent yet: queue behind it.
+    if (queueable && waitsForCreate(path)) {
+      await enqueue({ method: "PUT", path, body });
+      return null;
+    }
     try {
       return await this.request(path, id == null ? "POST" : "PUT", body);
     } catch (e) {
-      // Only a check or uncheck waits for the connection; every other save reports the failure.
-      const check = entity === "shopping_list" && id != null && Object.keys(body).join() === "done";
-      if (!check || !(e instanceof Unreachable)) throw e;
+      if (!queueable || !(e instanceof Unreachable)) throw e;
       await enqueue({ method: "PUT", path, body });
+      return null;
+    }
+  }
+  /** Deletes a shopping item; with no connection the delete is queued and null returns. */
+  async removeShoppingItem(id: number) {
+    const path = resolvePath(`/api/objects/shopping_list/${id}`);
+    if (!waitsForCreate(path))
+      try {
+        return await this.request(path, "DELETE");
+      } catch (e) {
+        if (!(e instanceof Unreachable)) throw e;
+      }
+    await enqueue({ method: "DELETE", path });
+    return null;
+  }
+  /** Adds a shopping item; with no connection it is queued under a temporary id and null returns. */
+  async addShoppingItem(body: Row) {
+    const path = "/api/v2/shopping-lists/items";
+    try {
+      return await this.request(path, "POST", body);
+    } catch (e) {
+      if (!(e instanceof Unreachable)) throw e;
+      await enqueue({ method: "POST", path, body, temp: newTempId() });
       return null;
     }
   }
