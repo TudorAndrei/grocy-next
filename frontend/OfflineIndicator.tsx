@@ -1,6 +1,5 @@
 import { effect, network, Text, View } from "nsh";
 import type { Api } from "./api";
-import { pending, rejected, stale } from "./offline";
 import { Action } from "./ui";
 import { t, tn } from "./i18n";
 
@@ -15,14 +14,10 @@ export function offlineLabel(count: number, offline: boolean): string {
   return tn("%s change pending", "%s changes pending", count, count);
 }
 
-/**
- * A small status line for the shopping screen:
- * `<OfflineIndicator api={p.api} />`. It replays the queue when the device is back
- * online and offers a manual Sync action.
- */
-const label = () => offlineLabel(pending(), !network().online || stale());
-
+/** A status line for the shopping screen. It replays the queue when the device is back online and offers Sync now. */
 export function OfflineIndicator(p: { api: Api }) {
+  const { pending, rejected, stale } = p.api.offline;
+  const label = () => offlineLabel(pending(), !network().online || stale());
   effect(() => {
     if (network().online && pending() > 0) void p.api.sync().catch(() => {});
   });

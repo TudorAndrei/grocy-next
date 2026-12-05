@@ -1,6 +1,5 @@
 import { network, signal, Text, View } from "nsh";
 import { Api, positive, type Row } from "../api";
-import { stale } from "../offline";
 import { remote, operations, LoadState } from "../data";
 import {
   Action,
@@ -22,12 +21,10 @@ import { t, tn } from "../i18n";
 import { findUnit, quantity, unitName } from "../format";
 import { message } from "../errors";
 import { isDone, routes, getRows, shoppingList } from "../queries";
+import { addItem, removeItem, saveItem } from "../shopping";
 
 /** A product item's note; a free-text item already shows its note as the title. */
 const itemNote = (r: Row) => (r.note && r.product_id ? String(r.note) : "");
-
-/** True while the device has no connection or the screen shows saved data. */
-const offline = () => !network().online || stale();
 
 export function Shopping(p: { api: Api }) {
   const list = signal(""),
@@ -95,7 +92,7 @@ export function Shopping(p: { api: Api }) {
         : data,
     );
     try {
-      await p.api.save("shopping_list", { done: value ? 1 : 0 }, row.id);
+      await saveItem(p.api, row.id, { done: value ? 1 : 0 });
     } catch (error) {
       if (op.alive()) {
         checkError.set(message(error));
@@ -114,7 +111,7 @@ export function Shopping(p: { api: Api }) {
   }
   /** Put away books stock, which needs the server; checks and edits can wait offline. */
   async function receive() {
-    if (offline()) {
+    if (!network().online || p.api.offline.stale()) {
       op.error.set(
         "Put away needs a connection to the server. Your checks are saved and stay on the list.",
       );
@@ -482,15 +479,11 @@ export function Shopping(p: { api: Api }) {
                   .run(
                     () =>
                       editing()
-                        ? p.api.save(
-                            "shopping_list",
-                            {
-                              amount: positive(amount()),
-                              note: note(),
-                            },
-                            editing()!.id,
-                          )
-                        : p.api.addShoppingItem({
+                        ? saveItem(p.api, editing()!.id, {
+                            amount: positive(amount()),
+                            note: note(),
+                          })
+                        : addItem(p.api, {
                             product_id: Number(product()),
                             amount: positive(amount()),
                             note: note(),
@@ -546,7 +539,7 @@ export function Shopping(p: { api: Api }) {
                     disabled={op.busy()}
                     onPress={() =>
                       void op
-                        .run(() => p.api.removeShoppingItem(editing()!.id), "Item removed.")
+                        .run(() => removeItem(p.api, editing()!.id), "Item removed.")
                         .then((ok) => {
                           if (ok) adding.set(false);
                         })

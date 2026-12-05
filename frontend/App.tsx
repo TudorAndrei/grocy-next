@@ -1,4 +1,4 @@
-import { cleanup, effect, lifecycle, mount, signal, Storage, Scroll, Text, View } from "nsh";
+import { cleanup, effect, lifecycle, mount, signal, Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Api, type Row } from "./api";
 import { onWrite, reloadAll, remote } from "./data";
@@ -34,6 +34,8 @@ import { Access } from "./screens/Access";
 import { Preferences } from "./screens/Preferences";
 import { message } from "./errors";
 import { chargeDate, household, isDone, nutritionProposals, shoppingList } from "./queries";
+import { recall, remember, storageKeys } from "./storage";
+import { shoppingCache } from "./shopping";
 function App() {
   const client = signal<Api | null>(null),
     server = signal("http://127.0.0.1:8000"),
@@ -41,22 +43,24 @@ function App() {
     error = signal(""),
     connecting = signal(false);
   restoreAppearance();
-  void Storage.getItem("grocy.server")
-    .then((value) => {
-      if (value && !client()) server.set(value);
-    })
-    .catch(() => {});
+  void recall(storageKeys.server).then((value) => {
+    if (value && !client()) server.set(value);
+  });
   async function connect() {
     if (connecting()) return;
     connecting.set(true);
     error.set("");
     try {
-      const api = new Api(server(), key(), () => {
-        client.set(null);
-        error.set(t("Your session has expired. Enter your API key to reconnect."));
+      const api = new Api(server(), key(), {
+        onUnauthorized: () => {
+          client.set(null);
+          error.set(t("Your session has expired. Enter your API key to reconnect."));
+        },
+        cache: shoppingCache,
       });
+      await api.offline.restore();
       await api.request("/api/system/info");
-      void Storage.setItem("grocy.server", api.base).catch(() => {});
+      void remember(storageKeys.server, api.base);
       client.set(api);
       key.set("");
     } catch (e) {

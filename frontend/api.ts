@@ -1,17 +1,4 @@
-import {
-  cacheRead,
-  cacheWrite,
-  enqueue,
-  flush,
-  isCacheable,
-  newTempId,
-  overlayQueue,
-  resolvePath,
-  restore,
-  shouldFlush,
-  stale,
-  waitsForCreate,
-} from "./offline";
+import { OfflineQueue, type CachePolicy } from "./offline";
 import { Unreachable } from "./errors";
 import { t } from "./i18n";
 import type { paths } from "./generated/server";
@@ -53,10 +40,13 @@ async function json(response: Response): Promise<{ text: string; data: any }> {
 
 export class Api {
   readonly base: string;
+  /** This connection's offline queue and cache; call `offline.restore()` before the first request. */
+  readonly offline: OfflineQueue;
+  private readonly onUnauthorized?: () => void;
   constructor(
     base: string,
     private key: string,
-    private onUnauthorized?: () => void,
+    options: { onUnauthorized?: () => void; cache?: CachePolicy } = {},
   ) {
     const url = new URL(base.trim());
     if (
@@ -71,16 +61,17 @@ export class Api {
       );
     this.base = url.href.replace(/\/+$/, "");
     if (!key.trim()) throw new Error(t("Enter your API key."));
-    void restore(this.base);
+    this.onUnauthorized = options.onUnauthorized;
+    this.offline = new OfflineQueue(this.base, options.cache);
   }
   /** Replays queued offline changes in order; it stops while the server is unreachable. */
   sync() {
-    return flush((e) => this.exchange(e.path, e.method, e.body));
+    return this.offline.flush((e) => this.exchange(e.path, e.method, e.body));
   }
   /**
-   * Reads and writes as the server answers, with two offline aids: the last response
-   * of shopping reads is kept and served when the server is unreachable, and queued
-   * changes are replayed before the next request once the server answers again.
+   * Reads and writes as the server answers, with two offline aids: the answers of the
+   * reads the cache policy names are kept and served when the server is unreachable,
+   * and queued changes are replayed before the next request once the server answers.
    */
   async request<T = any>(
     path: string,
@@ -88,23 +79,17 @@ export class Api {
     body?: unknown,
     signal?: AbortSignal,
   ): Promise<T> {
-    path = resolvePath(path);
-    if (shouldFlush()) await this.sync().catch(() => {});
-    const cached = method === "GET" && isCacheable(path);
+    // A replay that fails keeps its changes queued and says why in `offline.rejected`.
+    if (this.offline.shouldFlush()) await this.sync().catch(() => {});
+    const cached = method === "GET" && this.offline.cacheable(path);
     try {
       const data = await this.exchange<T>(path, method, body, signal);
-      if (cached) {
-        stale.set(false);
-        void cacheWrite(path, data);
-      }
+      if (cached) void this.offline.remember(path, data);
       return data;
     } catch (e) {
       if (cached && e instanceof Unreachable) {
-        const copy = await cacheRead(path);
-        if (copy !== undefined) {
-          stale.set(true);
-          return overlayQueue(path, copy) as T;
-        }
+        const copy = await this.offline.recall(path);
+        if (copy !== undefined) return copy as T;
       }
       throw e;
     }
@@ -194,48 +179,13 @@ export class Api {
     if (typeof link?.url !== "string") throw new Error(t("The server returned no download link."));
     return `${this.base}${link.url}`;
   }
-  async save(entity: string, body: Row, id?: number) {
-    const path = resolvePath(`/api/objects/${entity}${id == null ? "" : `/${id}`}`);
-    // Only a check, an amount or a note of a shopping item waits for the connection.
-    const queueable =
-      entity === "shopping_list" &&
-      id != null &&
-      Object.keys(body).every((k) => ["done", "amount", "note"].includes(k));
-    // An item still waiting for its create cannot be sent yet: queue behind it.
-    if (queueable && waitsForCreate(path)) {
-      await enqueue({ method: "PUT", path, body });
-      return null;
-    }
-    try {
-      return await this.request(path, id == null ? "POST" : "PUT", body);
-    } catch (e) {
-      if (!queueable || !(e instanceof Unreachable)) throw e;
-      await enqueue({ method: "PUT", path, body });
-      return null;
-    }
-  }
-  /** Deletes a shopping item; with no connection the delete is queued and null returns. */
-  async removeShoppingItem(id: number) {
-    const path = resolvePath(`/api/objects/shopping_list/${id}`);
-    if (!waitsForCreate(path))
-      try {
-        return await this.request(path, "DELETE");
-      } catch (e) {
-        if (!(e instanceof Unreachable)) throw e;
-      }
-    await enqueue({ method: "DELETE", path });
-    return null;
-  }
-  /** Adds a shopping item; with no connection it is queued under a temporary id and null returns. */
-  async addShoppingItem(body: Row) {
-    const path = "/api/v2/shopping-lists/items";
-    try {
-      return await this.request(path, "POST", body);
-    } catch (e) {
-      if (!(e instanceof Unreachable)) throw e;
-      await enqueue({ method: "POST", path, body, temp: newTempId() });
-      return null;
-    }
+  /** Creates a record (no id) or changes the given fields of one in Grocy's object store. */
+  save(entity: string, body: Row, id?: number) {
+    return this.request(
+      `/api/objects/${entity}${id == null ? "" : `/${id}`}`,
+      id == null ? "POST" : "PUT",
+      body,
+    );
   }
   /**
    * A typed request to an extension route: `route` is the OpenAPI path template, `params`
