@@ -3,6 +3,7 @@ import { Button } from "nsh/base";
 import { Api, message, positive, type Row } from "../api";
 import { consumeAmount, dueSoon } from "../settings";
 import { remote, operations, Feedback, LoadState } from "../data";
+import { RichText } from "../rich";
 import {
   Action,
   Choice,
@@ -1084,6 +1085,9 @@ export function Stock(p: { api: Api }) {
                 />
               )}
             </Each>
+            {selected()?.description ? (
+              <RichText html={selected()?.description} label="Product description" />
+            ) : null}
             <View class="gap-1">
               <Text class="text-[28px] leading-9 font-semibold tracking-tight tabular-nums text-foreground">
                 {`${current()?.amount ?? 0} ${unit(selected()?.qu_id_stock)}`.trim()}
