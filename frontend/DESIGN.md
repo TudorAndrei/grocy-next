@@ -267,7 +267,7 @@ A near-monochrome warm-neutral scale with one saffron accent and two meaning-onl
 - **In-store mode:** rows are at least 96px tall and the whole row is the check target, with a 28px box, larger labels and a single textual collected count ("1 of 3 collected"). List management stays outside in-store mode.
 - **Breakpoint:** one switch at `md`; below it the rail is hidden, targets grow to 44px and the ruler shows 14 days instead of 30.
 
-Barcode entry accepts typed input or a keyboard-style scanner, and always shows the product for review before a stock booking. Shopping checks sync online and revert on failure; nothing implies offline support.
+Barcode entry accepts typed input or a keyboard-style scanner, and always shows the product for review before a stock booking. Shopping checks sync online and revert on a refusal. When the server is unreachable, shopping checks, new items, edits and deletes are saved on the device, shown at once, and sync when the connection returns; Put away stays online-only and says so.
 
 ## Elevation & Depth
 

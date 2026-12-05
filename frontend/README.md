@@ -138,18 +138,26 @@ also has a camera Scan button. NSH 0.8.1 has no barcode or camera-preview API
 (not yet verified on a device); otherwise, or if permission is denied, it explains
 the failure and you type the code. `nsh.json` now declares `capabilities` (network,
 web view, clipboard, picker, status bar), so any new capability needs an entry there.
-The reusable `ScanButton` is in `scanner.tsx`; Stock and Shopping do not use it yet.
+The reusable `ScanButton` is in `scanner.tsx`. Batch and the Stock barcode strip use it
+with the same fallback: if the camera cannot scan, a message says so and you type the
+code. The Shopping add-item form picks a product by name and has no barcode entry, so it
+has no Scan button.
 
 Light, Dark and System appearances are in Settings. Dark follows the same Quiet
 Precision palette, with the same saffron accent. The choice is saved in NSH Storage.
 There is no dynamic (Material You) theme.
 
 Shopping keeps its last loaded lists, products and units in NSH Storage and shows them
-when the server is unreachable. A check or uncheck that cannot reach the server is
-queued (in `offline.ts`, through `Api`) and replayed in order when the connection
-returns; an indicator shows "Offline — N changes pending". Other edits, including
-creating, deleting, quantity edits and Put away, still need a connection. A queued
-change the server later refuses is dropped and reported. The cache holds household
+when the server is unreachable. A check or uncheck, a new item, an amount or note
+change and a delete that cannot reach the server are queued (in `offline.ts`, through
+`Api`), shown on the cached list at once, and replayed in order when the connection
+returns; an indicator shows "Offline — N changes pending". An item made offline has a
+temporary negative id; when its create replays, the real id replaces it in the changes
+still waiting. If the server refuses a create, the later changes to that item are
+dropped. A create whose reply was lost to a timeout may be sent twice. Put away (stock
+purchase), list management and the bulk list actions still need a connection; Put away
+says so when offline. A queued change the server later refuses is dropped and reported.
+The cache holds household
 data on the device unencrypted; the API key is never stored.
 
 OpenFoodFacts: the server has a bundled `OpenFoodFactsBarcodeLookupPlugin` (set
