@@ -13,11 +13,7 @@ depends_on = None
 def upgrade() -> None:
     project_models.create_missing_tables(op.get_bind(), ["equipment"])
     project_models.create_missing_tables(op.get_bind(), ["user_permissions"])
-    op.execute(
-        "INSERT INTO user_permissions (user_id, permission_id) "
-        "SELECT id, 1 FROM users WHERE NOT EXISTS "
-        "(SELECT 1 FROM user_permissions WHERE user_id = users.id)"
-    )
+    project_models.grant_admin_to_users_without_permissions(op.get_bind())
 
 
 def downgrade() -> None:

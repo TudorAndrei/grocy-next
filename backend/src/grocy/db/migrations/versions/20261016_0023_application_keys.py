@@ -26,12 +26,9 @@ def upgrade() -> None:
                 if original.execute(
                     "SELECT 1 FROM sqlite_master WHERE type='table' AND name='api_keys'"
                 ).fetchone():
-                    for key_id, key in original.execute("SELECT id,api_key FROM api_keys"):
-                        bind.exec_driver_sql(
-                            "INSERT OR IGNORE INTO grocy_imported_api_keys(api_key_id) "
-                            "SELECT id FROM api_keys WHERE id=? AND api_key=?",
-                            (key_id, key),
-                        )
+                    project_models.record_imported_api_keys(
+                        bind, original.execute("SELECT id,api_key FROM api_keys")
+                    )
     # Earlier application keys had no expiry or used token_urlsafe(32).
     # Original Grocy-generated default keys have 50 characters and a saved expiry.
     bind.exec_driver_sql(
