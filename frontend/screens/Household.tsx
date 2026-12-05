@@ -2,7 +2,8 @@ import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Api, type Row } from "../api";
 import { remote, operations, LoadState } from "../data";
-import { Grocycode, PrintLabel, printing } from "./Media";
+import { Grocycode } from "../files";
+import { PrintLabel, printing } from "../printing";
 import { flagSetting } from "../settings";
 import {
   Action,

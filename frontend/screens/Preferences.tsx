@@ -11,7 +11,7 @@ import {
   resetPref,
   savePref,
 } from "../settings";
-import { Download } from "./Media";
+import { Download } from "../files";
 import { Action, Choice, Field, Note, Subheading, Surface, Toggle, Feedback } from "../ui";
 
 const days = [

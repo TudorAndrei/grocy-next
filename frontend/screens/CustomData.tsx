@@ -1,7 +1,7 @@
-import { cleanup, computed, effect, Image, Picker, signal, Text, View } from "nsh";
+import { cleanup, computed, effect, Image, signal, Text, View } from "nsh";
 import { Api, message, plain, type Row } from "../api";
 import { remote, operations, LoadState } from "../data";
-import { fileKey, openOutside, storedName } from "./Media";
+import { deleteUnused, fileKey, openOutside, pickOne, storedName, upload } from "../files";
 import {
   Action,
   Choice,
@@ -638,11 +638,10 @@ function Records(p: { api: Api; name: string }) {
       }
       if (Object.keys(body).length)
         await p.api.request(`/api/userfields/${namespace}/${id()}`, "PUT", body);
-      // The record no longer points at replaced or removed files; a leftover file is harmless.
+      // The record no longer points at replaced or removed files.
       const old = unused;
       unused = [];
-      for (const u of old)
-        await p.api.raw(`/api/files/${u.group}/${u.stored}`, { method: "DELETE" }).catch(() => {});
+      for (const u of old) await deleteUnused(p.api, `/api/files/${u.group}/${u.stored}`);
     }, "Record saved.");
     if (ok) editing.set(false);
   }
@@ -875,7 +874,6 @@ function ValueField(p: {
  * the file lives in `userfiles` (files) or `userpictures` (images) under the
  * stored name, and the second part is the name people see.
  */
-const b64 = (text: string) => fileKey(text);
 const unb64 = (text: string): string => {
   try {
     return new TextDecoder().decode(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)));
@@ -900,8 +898,9 @@ function FileValue(p: {
   let active = true;
   let shownUrl = "";
   const group = p.image ? "userpictures" : "userfiles";
-  const busy = signal(false),
-    error = signal(""),
+  // Uploading only stores the file; the record changes when it is saved.
+  const op = operations(),
+    loadError = signal(""),
     url = signal("");
   const show = (value: string) => {
     if (shownUrl) URL.revokeObjectURL(shownUrl);
@@ -926,53 +925,32 @@ function FileValue(p: {
         const blob = await response.blob();
         if (active && loaded === value) show(URL.createObjectURL(blob));
       } catch (e) {
-        if (active) error.set(t("The image could not be loaded. %s", message(e)));
+        if (active) loadError.set(t("The image could not be loaded. %s", message(e)));
       }
     })();
   });
-  async function choose() {
-    if (busy()) return;
-    busy.set(true);
-    error.set("");
-    try {
-      let original: string, body: Blob, type: string;
-      if (p.image) {
-        const image = (await Picker.pickImages({ maxDimension: 1600, quality: 0.85 }))[0];
-        if (!image?.file) return;
-        ({ name: original, type } = image.file);
-        body = image.file;
-      } else {
-        const chosen = (await Picker.pickFiles({ maxSize: 50 * 1024 * 1024 }))[0];
-        if (!chosen) return;
-        if (!chosen.file) throw new Error(t("%s is too large to upload.", chosen.name));
-        original = chosen.name;
-        type = chosen.type;
-        body = chosen.file;
-      }
-      const stored = storedName(original || "file", type, p.image ? "picture" : "file");
-      await p.api.raw(`/api/files/${group}/${b64(stored)}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/octet-stream" },
-        body,
-      });
-      const previous = p.value;
-      if (previous) p.discard(group, fileParts(previous).stored);
-      p.onChange(`${b64(stored)}_${b64(original || stored)}`);
-    } catch (e) {
-      if (active) error.set(message(e));
-    } finally {
-      if (active) busy.set(false);
-    }
-  }
-  async function open() {
-    try {
-      await openOutside(
-        await p.api.downloadUrl(`/api/files/${group}/${fileParts(p.value).stored}`),
-      );
-    } catch (e) {
-      error.set(message(e));
-    }
-  }
+  const choose = () =>
+    op.run(
+      async () => {
+        const picked = await pickOne(p.image);
+        if (!picked) return;
+        const fallback = p.image ? "picture" : "file";
+        const stored = storedName(picked.name || fallback, picked.type, fallback);
+        await upload(p.api, `/api/files/${group}/${fileKey(stored)}`, picked.body);
+        const previous = p.value;
+        if (previous) p.discard(group, fileParts(previous).stored);
+        p.onChange(`${fileKey(stored)}_${fileKey(picked.name || stored)}`);
+      },
+      "",
+      { write: false },
+    );
+  const open = () =>
+    op.run(
+      async () =>
+        openOutside(await p.api.downloadUrl(`/api/files/${group}/${fileParts(p.value).stored}`)),
+      "",
+      { write: false },
+    );
   const noun = p.image ? "image" : "file";
   return (
     <View class="gap-2">
@@ -990,14 +968,14 @@ function FileValue(p: {
           <Action
             label={t("Open %s", p.label)}
             quiet
-            disabled={busy()}
+            disabled={op.busy()}
             onPress={() => void open()}
           />
         ) : null}
         <Action
           label={p.value ? t("Replace %s: %s", noun, p.label) : t("Add %s: %s", noun, p.label)}
           icon={p.value ? "pencil" : "plus"}
-          disabled={busy()}
+          disabled={op.busy()}
           onPress={() => void choose()}
         />
         {p.value ? (
@@ -1005,7 +983,7 @@ function FileValue(p: {
             label={t("Remove %s: %s", noun, p.label)}
             icon="trash"
             quiet
-            disabled={busy()}
+            disabled={op.busy()}
             onPress={() => {
               p.discard(group, fileParts(p.value).stored);
               p.onChange("");
@@ -1013,7 +991,8 @@ function FileValue(p: {
           />
         ) : null}
       </View>
-      {error() ? <Note error>{error()}</Note> : null}
+      {loadError() ? <Note error>{loadError()}</Note> : null}
+      <Feedback error={op.error()} success="" />
     </View>
   );
 }

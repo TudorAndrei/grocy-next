@@ -1,0 +1,330 @@
+import { cleanup, Image, openUrl, Picker, signal, Text, View } from "nsh";
+import { Api, message } from "./api";
+import { operations } from "./data";
+import { Action, Confirm, Feedback, Note } from "./ui";
+import { t } from "./i18n";
+
+/*
+ * Grocy files: pictures, manuals and the files of custom fields. A file lives in a
+ * group (`productpictures`, `equipmentmanuals`, ...) under a stored name, and the
+ * record that uses it keeps that name in one of its fields.
+ */
+
+/** Grocy file names travel base64-encoded in the path. */
+export function fileKey(name: string): string {
+  return btoa(String.fromCharCode(...new TextEncoder().encode(name)));
+}
+export const filePath = (group: string, name: string) => `/api/files/${group}/${fileKey(name)}`;
+
+/** A stored name the server accepts, unique, whose encoded form has no path separator. */
+export function storedName(original: string, type: string, fallback: string): string {
+  const base =
+    original
+      .replace(/\.[^.]*$/, "")
+      .replace(/[^A-Za-z0-9_-]+/g, "-")
+      .slice(0, 40) || fallback;
+  const extension =
+    /\.([A-Za-z0-9]{1,5})$/.exec(original)?.[1]?.toLowerCase() ??
+    ({ "image/png": "png", "image/gif": "gif", "image/webp": "webp" } as Record<string, string>)[
+      type
+    ] ??
+    (fallback === "picture" ? "jpg" : "bin");
+  for (;;) {
+    const name = `${Math.random().toString(36).slice(2, 10)}_${base}.${extension}`;
+    if (!fileKey(name).includes("/")) return name;
+  }
+}
+
+/** Photos are scaled down on the device before upload; other files may be up to 50 MB. */
+const photoLimits = { maxDimension: 1600, quality: 0.85 };
+const fileLimit = 50 * 1024 * 1024;
+export type Picked = { name: string; type: string; body: Blob };
+/** One photo or file from the device; null when the person cancels. */
+export async function pickOne(photo: boolean): Promise<Picked | null> {
+  if (photo) {
+    const image = (await Picker.pickImages(photoLimits))[0]?.file;
+    return image ? { name: image.name, type: image.type, body: image } : null;
+  }
+  const chosen = (await Picker.pickFiles({ maxSize: fileLimit }))[0];
+  if (!chosen) return null;
+  if (!chosen.file) throw new Error(t("%s is too large to upload.", chosen.name));
+  return { name: chosen.name, type: chosen.type, body: chosen.file };
+}
+export function upload(api: Api, path: string, body: Blob) {
+  return api.raw(path, {
+    method: "PUT",
+    headers: { "Content-Type": "application/octet-stream" },
+    body,
+  });
+}
+/** Deletes a file no record names any more. A leftover file is harmless, so a failure is ignored. */
+export async function deleteUnused(api: Api, path: string) {
+  await api.raw(path, { method: "DELETE" }).catch(() => {});
+}
+
+/** Opens a URL outside the app, and says so when nothing on the device can. */
+export async function openOutside(url: string): Promise<void> {
+  const result = await openUrl(url);
+  if (!result.opened) throw new Error(t("No app on this device can open the file."));
+}
+
+/**
+ * The one file a record names (its picture, its manual): replaced from the device
+ * or removed. The record's field and the stored file change together; the old file
+ * goes once the record no longer names it.
+ */
+function fileSlot(p: {
+  api: Api;
+  group: string;
+  photo: boolean;
+  file?: string | null;
+  /** Stores the new file name on the record. */
+  link: (file: string | null) => Promise<unknown>;
+  onChange?: (file: string | null) => void;
+  saved: string;
+  removed: string;
+}) {
+  const op = operations(),
+    file = signal(p.file ? String(p.file) : ""),
+    removing = signal(false);
+  const fallback = p.photo ? "picture" : "file";
+  const set = (name: string) => {
+    file.set(name);
+    removing.set(false);
+    p.onChange?.(name || null);
+  };
+  /** A cancelled pick saves nothing and shows no message. */
+  const replace = () =>
+    op.run(
+      async () => {
+        const picked = await pickOne(p.photo);
+        if (!picked) return "";
+        const name = storedName(picked.name || fallback, picked.type, fallback);
+        await upload(p.api, filePath(p.group, name), picked.body);
+        await p.link(name);
+        const previous = file();
+        set(name);
+        if (previous) await deleteUnused(p.api, filePath(p.group, previous));
+        return p.saved;
+      },
+      (text) => text,
+    );
+  const remove = () =>
+    op.run(async () => {
+      const previous = file();
+      await p.link(null);
+      set("");
+      await deleteUnused(p.api, filePath(p.group, previous));
+    }, p.removed);
+  return { op, file, removing, replace, remove };
+}
+
+/**
+ * A record's picture: shown from the server, replaced from the photo picker,
+ * or removed after a confirmation.
+ */
+export function Picture(p: {
+  api: Api;
+  /** The file group: `productpictures`, `recipepictures`, `userpictures`. */
+  group: string;
+  /** The entity whose `picture_file_name` names the file. */
+  entity: string;
+  id: number;
+  name: string;
+  file?: string | null;
+  /** Stores the new file name; the default sets `picture_file_name` by id. */
+  save?: (file: string | null) => Promise<unknown>;
+  onChange?: (file: string | null) => void;
+}) {
+  let active = true;
+  const url = signal(""),
+    loadError = signal("");
+  let shown = "";
+  function show(value: string) {
+    if (shown) URL.revokeObjectURL(shown);
+    shown = value;
+    url.set(value);
+  }
+  cleanup(() => {
+    active = false;
+    if (shown) URL.revokeObjectURL(shown);
+  });
+  const slot = fileSlot({
+    api: p.api,
+    group: p.group,
+    photo: true,
+    file: p.file,
+    link: (file) =>
+      p.save ? p.save(file) : p.api.save(p.entity, { picture_file_name: file }, p.id),
+    onChange: (file) => {
+      p.onChange?.(file);
+      void load();
+    },
+    saved: "Picture saved.",
+    removed: "Picture removed.",
+  });
+  async function load() {
+    loadError.set("");
+    if (!slot.file()) return show("");
+    try {
+      const response = await p.api.raw(
+        `${filePath(p.group, slot.file())}?force_serve_as=picture&best_fit_width=640&best_fit_height=640`,
+      );
+      const blob = await response.blob();
+      if (active) show(URL.createObjectURL(blob));
+    } catch (e) {
+      if (active) {
+        show("");
+        loadError.set(message(e));
+      }
+    }
+  }
+  void load();
+  return (
+    <View class="gap-3">
+      {url() ? (
+        <Image
+          src={url()}
+          accessibilityLabel={t("Picture of %s", p.name)}
+          class="w-full h-48 rounded-xl border border-border bg-secondary"
+        />
+      ) : slot.file() && !loadError() ? (
+        <View class="w-full h-48 rounded-xl bg-secondary" />
+      ) : null}
+      {loadError() ? (
+        <Note error>{t("The picture could not be loaded. %s", loadError())}</Note>
+      ) : null}
+      {slot.removing() ? (
+        <Confirm
+          text={t("Remove the picture of %s? This cannot be undone.", p.name)}
+          keep="Keep picture"
+          confirm="Confirm removal"
+          busy={slot.op.busy()}
+          onKeep={() => slot.removing.set(false)}
+          onConfirm={() => void slot.remove()}
+        />
+      ) : (
+        <View class="flex-row flex-wrap gap-2">
+          <Action
+            label={slot.file() ? t("Replace picture") : t("Add picture")}
+            icon={slot.file() ? "pencil" : "plus"}
+            disabled={slot.op.busy()}
+            onPress={() => void slot.replace()}
+          />
+          {slot.file() ? (
+            <Action
+              label="Remove picture"
+              icon="trash"
+              quiet
+              disabled={slot.op.busy()}
+              onPress={() => slot.removing.set(true)}
+            />
+          ) : null}
+        </View>
+      )}
+      <Feedback error={slot.op.error()} success={slot.op.success()} />
+    </View>
+  );
+}
+
+/**
+ * An equipment record's instruction manual: any file, kept in `equipmentmanuals`
+ * and named by `instruction_manual_file_name`.
+ */
+export function Manual(p: {
+  api: Api;
+  id: number;
+  name: string;
+  file?: string | null;
+  onChange?: (file: string | null) => void;
+}) {
+  const group = "equipmentmanuals";
+  const slot = fileSlot({
+    api: p.api,
+    group,
+    photo: false,
+    file: p.file,
+    link: (file) => p.api.save("equipment", { instruction_manual_file_name: file }, p.id),
+    onChange: p.onChange,
+    saved: "Manual saved.",
+    removed: "Manual removed.",
+  });
+  const show = () =>
+    slot.op.run(
+      async () => openOutside(await p.api.downloadUrl(filePath(group, slot.file()))),
+      "Manual opened.",
+      { write: false },
+    );
+  return (
+    <View class="gap-3">
+      <Text class="text-[13px] font-medium text-muted-foreground">{t("Instruction manual")}</Text>
+      {slot.file() ? (
+        <Note>{slot.file().replace(/^[a-z0-9]+_/, "")}</Note>
+      ) : (
+        <Note>{t("No manual yet.")}</Note>
+      )}
+      {slot.removing() ? (
+        <Confirm
+          text={t("Remove the manual of %s? This cannot be undone.", p.name)}
+          keep="Keep manual"
+          confirm="Confirm manual removal"
+          busy={slot.op.busy()}
+          onKeep={() => slot.removing.set(false)}
+          onConfirm={() => void slot.remove()}
+        />
+      ) : (
+        <View class="flex-row flex-wrap gap-2">
+          {slot.file() ? (
+            <Action label="Open manual" disabled={slot.op.busy()} onPress={() => void show()} />
+          ) : null}
+          <Action
+            label={slot.file() ? t("Replace manual") : t("Add manual")}
+            icon={slot.file() ? "pencil" : "plus"}
+            disabled={slot.op.busy()}
+            onPress={() => void slot.replace()}
+          />
+          {slot.file() ? (
+            <Action
+              label="Remove manual"
+              icon="trash"
+              quiet
+              disabled={slot.op.busy()}
+              onPress={() => slot.removing.set(true)}
+            />
+          ) : null}
+        </View>
+      )}
+      <Feedback error={slot.op.error()} success={slot.op.success()} />
+    </View>
+  );
+}
+
+/** A quiet action that opens a server file in the system, with one line for its result. */
+export function Download(p: {
+  /** The address to open, already authorized (for example a calendar sharing link). */
+  url: () => string | Promise<string>;
+  label: string;
+  done: string;
+  quiet?: boolean;
+}) {
+  const op = operations();
+  const run = () => op.run(async () => openOutside(await p.url()), p.done, { write: false });
+  return (
+    <View class="gap-2">
+      <Action label={p.label} quiet={p.quiet} disabled={op.busy()} onPress={() => void run()} />
+      <Feedback error={op.error()} success={op.success()} />
+    </View>
+  );
+}
+
+/** "Download Grocycode": the barcode image for a product, chore, battery or recipe. */
+export function Grocycode(p: { api: Api; path: string }) {
+  return (
+    <Download
+      url={() => p.api.downloadUrl(`${p.path}?download=true`)}
+      label="Download Grocycode"
+      done="Grocycode opened."
+      quiet
+    />
+  );
+}

@@ -2,7 +2,7 @@ import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Api, plain, type Row } from "../api";
 import { remote, operations, LoadState } from "../data";
-import { Manual } from "./Media";
+import { Manual } from "../files";
 import { RichText, hasMarkup } from "../rich";
 import {
   Action,

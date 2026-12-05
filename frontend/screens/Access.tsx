@@ -1,7 +1,7 @@
 import { Clipboard, signal, Text, View } from "nsh";
 import { Api, type Row } from "../api";
 import { remote, operations, LoadState } from "../data";
-import { Picture } from "./Media";
+import { Picture } from "../files";
 import {
   Action,
   Choice,

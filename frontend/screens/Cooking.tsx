@@ -3,7 +3,8 @@ import { Button } from "nsh/base";
 import { Api, plain, positive, type Row } from "../api";
 import { remote, operations, LoadState } from "../data";
 import { RichText } from "../rich";
-import { Grocycode, Picture, PrintLabel } from "./Media";
+import { Grocycode, Picture } from "../files";
+import { PrintLabel } from "../printing";
 import {
   Action,
   Choice,

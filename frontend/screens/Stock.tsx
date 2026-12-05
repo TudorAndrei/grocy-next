@@ -39,7 +39,8 @@ import {
 import { Nutrition, NutritionHistory } from "./Nutrition";
 import { Ruler, type RulerItem } from "./Ruler";
 import { ScanButton } from "../scanner";
-import { Grocycode, Picture, PrintLabel, printing } from "./Media";
+import { Grocycode, Picture } from "../files";
+import { PrintLabel, printing } from "../printing";
 import { LocationContents, MergeProduct, PriceHistory } from "./StockTools";
 import { t, tn } from "../i18n";
 

@@ -17,7 +17,7 @@ import {
   Feedback,
 } from "../ui";
 import { Item, Progress } from "./ShoppingItem";
-import { PrintList } from "./Media";
+import { PrintList } from "../printing";
 import { t, tn } from "../i18n";
 import { findUnit, quantity, unitName } from "../format";
 
