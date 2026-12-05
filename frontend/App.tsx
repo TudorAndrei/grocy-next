@@ -2,7 +2,7 @@ import { cleanup, effect, lifecycle, mount, signal, Scroll, Text, View } from "n
 import { Button } from "nsh/base";
 import { Api, type Row } from "./api";
 import { onWrite, reloadAll, remote } from "./data";
-import { loadForUser, t } from "./i18n";
+import { loadForUser, t, tr, type Msg } from "./i18n";
 import { loadPrefs } from "./settings";
 import {
   Action,
@@ -114,7 +114,7 @@ function App() {
               <Note>{t("Your key stays in memory until you disconnect or reload.")}</Note>
               {error() ? <Note error>{error()}</Note> : null}
               <Action
-                label={connecting() ? t("Connecting…") : t("Connect")}
+                label={connecting() ? "Connecting…" : "Connect"}
                 primary
                 disabled={connecting()}
                 onPress={() => void connect()}
@@ -291,7 +291,7 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
               onPress={() => page.set("Batch")}
             />
             <IconButton
-              label={pending() ? t("Review, %s pending", pending()) : t("Review")}
+              label={pending() ? ["Review, %s pending", pending()] : "Review"}
               icon="inbox"
               size={20}
               tint="foreground"
@@ -412,7 +412,7 @@ function Mark() {
   );
 }
 function Nav(p: {
-  label: string;
+  label: Msg;
   icon: IconName;
   selected: boolean;
   onPress: () => void;
@@ -430,7 +430,7 @@ function Nav(p: {
       <Text
         class={`flex-1 text-sm ${p.selected ? "font-medium text-foreground" : "text-ink-soft"}`}
       >
-        {t(p.label)}
+        {tr(p.label)}
       </Text>
       {p.count ? <Count value={p.count} strong={p.strong} /> : null}
       {p.selected && !p.count ? <View class="w-1.5 h-1.5 rounded-full bg-primary" /> : null}
@@ -438,7 +438,7 @@ function Nav(p: {
   );
 }
 function Tab(p: {
-  label: string;
+  label: Msg;
   icon: IconName;
   selected: boolean;
   onPress: () => void;
@@ -457,7 +457,7 @@ function Tab(p: {
       <Text
         class={`text-[11px] ${p.selected ? "font-medium text-foreground" : "text-muted-foreground"}`}
       >
-        {t(p.label)}
+        {tr(p.label)}
       </Text>
       {/* After the label in reading order, so the tab reads "Shopping 2"; drawn on the icon's corner. */}
       {p.count ? (

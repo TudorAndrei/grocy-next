@@ -4,7 +4,7 @@ import { type Row } from "../api";
 import { focusInset } from "../ui";
 import { dueSoon } from "../settings";
 import { addDays, dateISO, relativeDays, shortDate } from "../format";
-import { t } from "../i18n";
+import { t, tr, type Msg } from "../i18n";
 
 /** A dated, in-stock product placed on the freshness ruler. */
 export type RulerItem = { id: string; name: string; days: number; row: Row };
@@ -93,7 +93,11 @@ export function Ruler(p: {
   const area = () => Math.max(lanes() * LANE + 16, later().length ? (p.compact ? 52 : 92) : 44);
   const weeks = () => Array.from({ length: Math.floor(p.span / 7) }, (_, i) => (i + 1) * 7);
   const ticks = () => Array.from({ length: p.span + 1 }, (_, i) => i);
-  const label = (item: RulerItem) => t("%s, best before %s", item.name, relativeDays(item.days));
+  const label = (item: RulerItem): Msg => [
+    "%s, best before %s",
+    item.name,
+    relativeDays(item.days),
+  ];
   return (
     <View
       accessibilityLabel={t("Best-before dates over the next %s days", p.span)}
@@ -273,7 +277,7 @@ export function Ruler(p: {
 
 /** A product name hanging from the ruler; pressing it opens the product. */
 function Marker(p: {
-  label: string;
+  label: Msg;
   name: string;
   tone: "destructive" | "due" | "foreground";
   flip?: boolean;
@@ -292,7 +296,7 @@ function Marker(p: {
   }[p.tone];
   return (
     <Button
-      accessibilityLabel={t(p.label)}
+      accessibilityLabel={tr(p.label)}
       onPress={p.onPress}
       class={`absolute h-[18px] items-center gap-1.5 rounded-[3px] hover:bg-accent ${focusInset} ${p.flip ? "flex-row-reverse" : "flex-row"}`}
       style={p.style}

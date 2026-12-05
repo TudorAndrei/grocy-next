@@ -3,12 +3,12 @@ import { Api, type Row } from "../api";
 import { remote, LoadState } from "../data";
 import { dueSoon } from "../settings";
 import { Action, Heading, Note, Subheading } from "../ui";
-import { t } from "../i18n";
+import { t, raw, tn, tr, type Msg } from "../i18n";
 import { dueSoonByDate, overdueByDate, routes, getRows, stockVolatile } from "../queries";
 import { type BatchMode, type Page } from "../navigation";
 
 /** A large tabular figure over a short muted label; tone only when the figure means trouble. */
-function Figure(p: { value: number; label: string; tone?: "destructive" | "due" }) {
+function Figure(p: { value: number; label: Msg; tone?: "destructive" | "due" }) {
   return (
     <View class="gap-0.5 min-w-[96px]">
       <Text
@@ -16,7 +16,7 @@ function Figure(p: { value: number; label: string; tone?: "destructive" | "due" 
       >
         {String(p.value)}
       </Text>
-      <Text class="text-[13px] text-muted-foreground">{p.label}</Text>
+      <Text class="text-[13px] text-muted-foreground">{tr(p.label)}</Text>
     </View>
   );
 }
@@ -64,7 +64,16 @@ export function Overview(p: {
         <View class="flex-row items-center min-h-11">
           <Heading
             title="Your household"
-            detail={state.data() ? t("%s products in stock", inStock().length) : undefined}
+            detail={
+              state.data()
+                ? tn(
+                    "%s product in stock",
+                    "%s products in stock",
+                    inStock().length,
+                    inStock().length,
+                  )
+                : undefined
+            }
           />
         </View>
         <Note>{t("A quick look at your groceries and what needs doing.")}</Note>
@@ -86,10 +95,13 @@ export function Overview(p: {
                 label={
                   dueSoon("stock") === 0
                     ? "due today"
-                    : t(
-                        "due within %s %s",
-                        dueSoon("stock"),
-                        dueSoon("stock") === 1 ? "day" : "days",
+                    : raw(
+                        tn(
+                          "due within %s day",
+                          "due within %s days",
+                          dueSoon("stock"),
+                          dueSoon("stock"),
+                        ),
                       )
                 }
                 tone="due"
@@ -112,10 +124,11 @@ export function Overview(p: {
             }
           >
             <Note>
-              {t(
-                "%s %s for your next trip. Open a list to add items or start in-store mode.",
+              {tn(
+                "%s list for your next trip. Open a list to add items or start in-store mode.",
+                "%s lists for your next trip. Open a list to add items or start in-store mode.",
                 state.data()!.lists.length,
-                state.data()!.lists.length === 1 ? "list" : "lists",
+                state.data()!.lists.length,
               )}
             </Note>
           </Section>

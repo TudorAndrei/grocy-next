@@ -107,7 +107,7 @@ export function MergeProduct(p: {
                       .run(
                         () =>
                           p.api.request(`/api/stock/products/${p.keepId}/merge/${other()}`, "POST"),
-                        t("%s merged into %s.", otherName(), p.keepName),
+                        ["%s merged into %s.", otherName(), p.keepName],
                       )
                       .then((ok) => {
                         if (ok) {
@@ -206,7 +206,7 @@ export function LocationContents(p: {
   onClose: () => void;
 }) {
   return (
-    <Panel open={p.open} title={`${p.locationName} contents`} onClose={p.onClose}>
+    <Panel open={p.open} title={["%s contents", p.locationName]} onClose={p.onClose}>
       {p.open && p.locationId ? (
         <Each of={[p.locationId]}>
           {(id) => <Contents api={p.api} locationId={id()} products={p.products} units={p.units} />}

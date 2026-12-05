@@ -15,7 +15,7 @@ import {
   Feedback,
 } from "../ui";
 import { dateISO, money, quantity, shortDate, when } from "../format";
-import { t } from "../i18n";
+import { t, raw, type Msg } from "../i18n";
 import { systemConfig } from "../queries";
 
 /** How many journal rows appear before "Show more". */
@@ -84,13 +84,13 @@ function JournalRow(p: {
   figure?: string;
   time: string;
   undone: boolean;
-  undoLabel?: string;
+  undoLabel?: Msg;
   confirming: boolean;
   busy: boolean;
   onUndo?: () => void;
   onKeep: () => void;
   onConfirm: () => void;
-  confirmText: string;
+  confirmText: Msg;
 }) {
   return (
     <View class="border-b border-border">
@@ -152,7 +152,7 @@ function ShowMore(p: { shown: number; total: number; onPress: () => void }) {
     <View class="flex-row items-center justify-between gap-3 pt-1">
       <Note>{t("Showing %s of %s", p.shown, p.total)}</Note>
       <Action
-        label={t("Show %s more", Math.min(PAGE, p.total - p.shown))}
+        label={["Show %s more", Math.min(PAGE, p.total - p.shown)]}
         quiet
         onPress={p.onPress}
       />
@@ -238,11 +238,11 @@ function StockJournal(p: { api: Api }) {
       {loaded() ? <Subheading title="Stock bookings" detail={String(rows().length)} /> : null}
       {loaded() && !rows().length ? (
         <Empty
-          title={filtered() ? t("No matching bookings") : t("No bookings in this period")}
+          title={filtered() ? "No matching bookings" : "No bookings in this period"}
           detail={
             filtered()
-              ? t("Nothing in this period matches the product and type chosen.")
-              : t("Purchases, use, moves and counts are listed here as they happen.")
+              ? "Nothing in this period matches the product and type chosen."
+              : "Purchases, use, moves and counts are listed here as they happen."
           }
         >
           {filtered() ? (
@@ -276,19 +276,21 @@ function StockJournal(p: { api: Api }) {
               figure={booked(r())}
               time={when(r().row_created_timestamp)}
               undone={Boolean(Number(r().undone))}
-              undoLabel={t(
-                "Undo %s %s",
-                typeLabel(r().transaction_type).toLowerCase(),
-                r().product_name ?? "",
-              ).trim()}
+              undoLabel={raw(
+                t(
+                  "Undo %s %s",
+                  typeLabel(r().transaction_type).toLowerCase(),
+                  r().product_name ?? "",
+                ).trim(),
+              )}
               onUndo={Number(r().undone) ? undefined : () => confirming.set(Number(r().id))}
               confirming={confirming() === Number(r().id)}
               busy={op.busy()}
               onKeep={() => confirming.set(null)}
-              confirmText={t(
+              confirmText={[
                 "Undo this booking of %s? Stock returns to how it was before it, and bookings made with it (such as both sides of a move) are undone too.",
                 r().product_name ?? t("this product"),
-              )}
+              ]}
               onConfirm={() =>
                 void op.run(async () => {
                   await p.api.request(`/api/stock/bookings/${r().id}/undo`, "POST");
@@ -611,7 +613,7 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
         />
         <View class="md:w-64">
           <Choice
-            label={chore ? t("Chore") : t("Battery")}
+            label={chore ? "Chore" : "Battery"}
             value={record()}
             items={[
               all(chore ? t("All chores") : t("All batteries")),
@@ -630,18 +632,15 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
       <Feedback error={op.error()} success={op.success()} />
       <LoadState of={state} />
       {loaded() ? (
-        <Subheading
-          title={chore ? t("Completions") : t("Charges")}
-          detail={String(rows().length)}
-        />
+        <Subheading title={chore ? "Completions" : "Charges"} detail={String(rows().length)} />
       ) : null}
       {loaded() && !rows().length ? (
         <Empty
-          title={chore ? t("No chores done in this period") : t("No charges in this period")}
+          title={chore ? "No chores done in this period" : "No charges in this period"}
           detail={
             chore
-              ? t("Each time a chore is done or skipped, it is listed here.")
-              : t("Each time a battery is charged, it is listed here.")
+              ? "Each time a chore is done or skipped, it is listed here."
+              : "Each time a battery is charged, it is listed here."
           }
         />
       ) : null}
@@ -667,8 +666,8 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
               undone={Boolean(Number(r().undone))}
               undoLabel={
                 chore
-                  ? t("Undo completion of %s", r().record_name ?? noun)
-                  : t("Undo charge of %s", r().record_name ?? noun)
+                  ? ["Undo completion of %s", r().record_name ?? noun]
+                  : ["Undo charge of %s", r().record_name ?? noun]
               }
               onUndo={Number(r().undone) ? undefined : () => confirming.set(Number(r().id))}
               confirming={confirming() === Number(r().id)}
@@ -676,14 +675,14 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
               onKeep={() => confirming.set(null)}
               confirmText={
                 chore
-                  ? t(
+                  ? [
                       "Undo this completion of %s? Its next due date is worked out again.",
                       r().record_name ?? t("this chore"),
-                    )
-                  : t(
+                    ]
+                  : [
                       "Undo this charge of %s? Its next charge date is worked out again.",
                       r().record_name ?? t("this battery"),
-                    )
+                    ]
               }
               onConfirm={() =>
                 void op.run(
@@ -696,7 +695,7 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
                     );
                     confirming.set(null);
                   },
-                  chore ? t("Completion undone.") : t("Charge undone."),
+                  chore ? "Completion undone." : "Charge undone.",
                 )
               }
             />

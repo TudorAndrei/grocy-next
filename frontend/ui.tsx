@@ -1,6 +1,6 @@
 import { Image, Scroll, Text, View, token, windowSize, type JSX } from "nsh";
 import { dueSoon, type DueKind } from "./settings";
-import { dateLocale, formatDate, t } from "./i18n";
+import { dateLocale, formatDate, t, tr, type Msg } from "./i18n";
 import { dueIn, dueLabel, isNever, shortDate } from "./format";
 import { Button, Input, Select, Sheet, DatePicker, Checkbox } from "nsh/base";
 import "./assets/fonts/Geist-400.woff2";
@@ -120,7 +120,7 @@ export const focusInset = "focus:outline-2 focus:outline-ring";
 export const wide = () => windowSize().width >= 768;
 
 export function Action(p: {
-  label: string;
+  label: Msg;
   onPress: () => void;
   disabled?: boolean;
   primary?: boolean;
@@ -129,7 +129,7 @@ export function Action(p: {
   icon?: IconName;
   shortcut?: string;
   compact?: boolean;
-  accessibilityLabel?: string;
+  accessibilityLabel?: Msg;
 }) {
   const shape = p.primary
     ? "bg-primary hover:bg-primary/90 active:bg-primary/80"
@@ -143,7 +143,7 @@ export function Action(p: {
       : "text-foreground";
   return (
     <Button
-      accessibilityLabel={t(p.accessibilityLabel ?? p.label)}
+      accessibilityLabel={tr(p.accessibilityLabel ?? p.label)}
       onPress={p.onPress}
       disabled={p.disabled}
       class={`${p.compact ? "min-h-9 px-2.5" : "min-h-11 md:min-h-9 px-3"} flex-row gap-1.5 rounded-lg justify-center items-center ${shape} ${focusRing} disabled:opacity-40`}
@@ -155,7 +155,7 @@ export function Action(p: {
           tint={p.primary ? "primary-foreground" : p.danger ? "destructive" : "foreground"}
         />
       ) : null}
-      <Text class={`text-sm font-medium ${text}`}>{t(p.label)}</Text>
+      <Text class={`text-sm font-medium ${text}`}>{tr(p.label)}</Text>
       {p.shortcut ? (
         <View
           class={`hidden md:flex ml-1 px-1.5 rounded border ${p.primary ? "border-primary-foreground/20" : "border-border"}`}
@@ -174,7 +174,7 @@ export function Action(p: {
 /** A quiet square button with one icon; the label is for assistive technology. 44pt on phones. */
 export function IconButton(p: {
   icon: IconName;
-  label: string;
+  label: Msg;
   onPress: () => void;
   disabled?: boolean;
   selected?: boolean;
@@ -188,7 +188,7 @@ export function IconButton(p: {
 }) {
   return (
     <Button
-      accessibilityLabel={t(p.label)}
+      accessibilityLabel={tr(p.label)}
       selected={p.selected}
       disabled={p.disabled}
       onPress={p.onPress}
@@ -209,9 +209,9 @@ export function IconButton(p: {
  * and the danger action. `row` lays it out in one line on desktop, for list rows.
  */
 export function Confirm(p: {
-  text: string;
-  keep: string;
-  confirm?: string;
+  text: Msg;
+  keep: Msg;
+  confirm?: Msg;
   icon?: IconName | null;
   busy?: boolean;
   row?: boolean;
@@ -226,7 +226,7 @@ export function Confirm(p: {
       <View class={`flex-row items-center gap-2 ${p.row ? "flex-1 min-w-0" : ""}`}>
         <Icon name="alert" size={15} tint="destructive" />
         <Text role="alert" class="text-sm text-foreground flex-1">
-          {p.text}
+          {tr(p.text)}
         </Text>
       </View>
       <View class="flex-row gap-2 justify-end">
@@ -286,14 +286,14 @@ export function Segments(p: {
   items: { value: string; label: string; count?: number }[];
   value: string;
   onChange: (v: string) => void;
-  label?: string;
+  label?: Msg;
   /** The labels are the client's own wording; leave them off for names from the server. */
   fixed?: boolean;
 }) {
   return (
     <Scroll horizontal scrollbar={false} class="max-w-full grow-0">
       <View
-        accessibilityLabel={p.label ? t(p.label) : undefined}
+        accessibilityLabel={p.label ? tr(p.label) : undefined}
         class="flex-row gap-0.5 p-0.5 rounded-lg bg-secondary self-start"
       >
         <Each of={p.items}>
@@ -322,21 +322,21 @@ export function Segments(p: {
 }
 
 export function Field(p: {
-  label: string;
+  label: Msg;
   value: string;
   onChange: (text: string) => void;
   secret?: boolean;
   multiline?: boolean;
-  placeholder?: string;
+  placeholder?: Msg;
   numeric?: boolean;
   onSubmit?: () => void;
   autoFocus?: boolean;
 }) {
   return (
     <View class="gap-1.5 min-w-0">
-      <Text class="text-[13px] font-medium text-muted-foreground">{t(p.label)}</Text>
+      <Text class="text-[13px] font-medium text-muted-foreground">{tr(p.label)}</Text>
       <Input
-        accessibilityLabel={t(p.label)}
+        accessibilityLabel={tr(p.label)}
         value={p.value}
         onChange={(e) => p.onChange(e.value)}
         masked={p.secret}
@@ -345,7 +345,7 @@ export function Field(p: {
         keyboardType={p.numeric ? "decimal-pad" : "default"}
         autoFocus={p.autoFocus}
         multiline={p.multiline}
-        placeholder={p.placeholder ? t(p.placeholder) : undefined}
+        placeholder={p.placeholder ? tr(p.placeholder) : undefined}
         onSubmit={p.onSubmit}
         class={`min-h-11 md:min-h-10 rounded-lg border border-input bg-card px-3 py-2 text-[15px] text-foreground placeholder:text-muted-foreground ${p.numeric ? "tabular-nums" : ""} focus:border-ring focus:outline-2 focus:outline-ring/30`}
       />
@@ -355,11 +355,11 @@ export function Field(p: {
 
 /** A search input with a leading icon and an optional keyboard hint. */
 export function Search(p: {
-  label: string;
+  label: Msg;
   value: string;
   onChange: (text: string) => void;
-  placeholder?: string;
-  hint?: string;
+  placeholder?: Msg;
+  hint?: Msg;
   onSubmit?: () => void;
 }) {
   return (
@@ -368,18 +368,18 @@ export function Search(p: {
         <Icon name="search" size={15} />
       </View>
       <Input
-        accessibilityLabel={t(p.label)}
+        accessibilityLabel={tr(p.label)}
         value={p.value}
         onChange={(e) => p.onChange(e.value)}
         autoCapitalize="none"
         autoCorrect={false}
-        placeholder={t(p.placeholder ?? p.label)}
+        placeholder={tr(p.placeholder ?? p.label)}
         onSubmit={p.onSubmit}
         class="min-h-11 md:min-h-9 rounded-lg border border-input bg-card pl-9 pr-12 py-1.5 text-[15px] md:text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-2 focus:outline-ring/30"
       />
       {p.hint ? (
         <View class="hidden md:flex absolute right-2 px-1.5 rounded border border-border bg-background">
-          <Text class="text-[11px] text-muted-foreground">{t(p.hint)}</Text>
+          <Text class="text-[11px] text-muted-foreground">{tr(p.hint)}</Text>
         </View>
       ) : null}
     </View>
@@ -387,14 +387,14 @@ export function Search(p: {
 }
 
 /** Screen title with an optional quiet count or subtitle beside it. */
-export function Heading(p: { title: string; detail?: string }) {
+export function Heading(p: { title: Msg; detail?: string }) {
   return (
     <View class="flex-row items-baseline gap-3 min-w-0">
       <Text
         role="header"
         class="text-[22px] md:text-2xl font-semibold tracking-tight text-foreground"
       >
-        {t(p.title)}
+        {tr(p.title)}
       </Text>
       {p.detail ? <Text class="text-sm text-muted-foreground tabular-nums">{p.detail}</Text> : null}
     </View>
@@ -402,11 +402,11 @@ export function Heading(p: { title: string; detail?: string }) {
 }
 
 /** A section label inside a screen: small, medium weight, never uppercase. */
-export function Subheading(p: { title: string; detail?: string }) {
+export function Subheading(p: { title: Msg; detail?: string }) {
   return (
     <View class="flex-row items-baseline gap-2">
       <Text role="header" class="text-sm font-semibold text-foreground">
-        {t(p.title)}
+        {tr(p.title)}
       </Text>
       {p.detail ? (
         <Text class="text-[13px] text-muted-foreground tabular-nums">{p.detail}</Text>
@@ -440,8 +440,8 @@ export function Note(p: { children?: JSX.Element; error?: boolean }) {
 
 /** Empty state: what will appear here and how to add the first one. */
 export function Empty(p: {
-  title: string;
-  detail?: string;
+  title: Msg;
+  detail?: Msg;
   children?: JSX.Element;
   /** Drop the closing hairline when the empty state is not ending a list. */
   plain?: boolean;
@@ -452,9 +452,9 @@ export function Empty(p: {
         p.plain ? "py-10 items-center gap-2" : "py-10 items-center gap-2 border-b border-border"
       }
     >
-      <Text class="text-[15px] font-medium text-foreground">{t(p.title)}</Text>
+      <Text class="text-[15px] font-medium text-foreground">{tr(p.title)}</Text>
       {p.detail ? (
-        <Text class="text-sm text-muted-foreground text-center max-w-sm">{t(p.detail)}</Text>
+        <Text class="text-sm text-muted-foreground text-center max-w-sm">{tr(p.detail)}</Text>
       ) : null}
       {p.children}
     </View>
@@ -462,7 +462,7 @@ export function Empty(p: {
 }
 
 export function Choice(p: {
-  label: string;
+  label: Msg;
   value: string;
   /** `fixed` marks the client's own wording; other titles come from the server and stay as they are. */
   items: { value: string; title: string; fixed?: boolean }[];
@@ -474,11 +474,11 @@ export function Choice(p: {
     p.fixed || i.fixed ? t(i.title) : i.title;
   return (
     <View class="gap-1.5">
-      <Text class="text-[13px] font-medium text-muted-foreground">{t(p.label)}</Text>
+      <Text class="text-[13px] font-medium text-muted-foreground">{tr(p.label)}</Text>
       <Select
-        accessibilityLabel={t(p.label)}
+        accessibilityLabel={tr(p.label)}
         searchable
-        searchAccessibilityLabel={t("Search %s", t(p.label))}
+        searchAccessibilityLabel={t("Search %s", tr(p.label))}
         value={p.value || null}
         items={p.items.map((i) => ({ ...i, title: shown(i) }))}
         onChange={(e) => p.onChange(e.value ?? "")}
@@ -504,7 +504,7 @@ export function Choice(p: {
 
 export function Panel(p: {
   open: boolean;
-  title: string;
+  title: Msg;
   onClose: () => void;
   children?: JSX.Element;
   footer?: JSX.Element;
@@ -526,7 +526,7 @@ export function Panel(p: {
         <View class="flex-row items-center justify-between gap-3 pl-5 pr-3 py-3 border-b border-border">
           <View class="flex-1 min-w-0">
             <Text role="header" class="text-[17px] font-semibold text-foreground">
-              {t(p.title)}
+              {tr(p.title)}
             </Text>
           </View>
           <IconButton
@@ -552,14 +552,14 @@ export function Panel(p: {
 }
 
 export function Toggle(p: {
-  label: string;
+  label: Msg;
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
 }) {
   return (
     <Checkbox
-      accessibilityLabel={t(p.label)}
+      accessibilityLabel={tr(p.label)}
       checked={p.checked}
       disabled={p.disabled}
       onChange={(e) => p.onChange(e.checked)}
@@ -568,24 +568,24 @@ export function Toggle(p: {
       indicator={p.checked ? <Icon name="check" size={13} tint="background" /> : null}
     >
       <Text style={{ numberOfLines: 2 }} class="flex-1 min-w-0 text-[15px] text-foreground">
-        {t(p.label)}
+        {tr(p.label)}
       </Text>
     </Checkbox>
   );
 }
 
 export function DateField(p: {
-  label: string;
+  label: Msg;
   value: string;
   onChange: (v: string) => void;
   optional?: boolean;
-  emptyLabel?: string;
+  emptyLabel?: Msg;
 }) {
   return (
     <View class="gap-1.5">
-      <Text class="text-[13px] font-medium text-muted-foreground">{t(p.label)}</Text>
+      <Text class="text-[13px] font-medium text-muted-foreground">{tr(p.label)}</Text>
       <DatePicker
-        accessibilityLabel={t(p.label)}
+        accessibilityLabel={tr(p.label)}
         value={p.value || null}
         onChange={(e) => p.onChange(typeof e.value === "string" ? e.value : "")}
         trigger={
@@ -597,7 +597,7 @@ export function DateField(p: {
                   ? t("Never")
                   : shortDate(p.value)
                 : p.optional
-                  ? t(p.emptyLabel ?? t("No date"))
+                  ? tr(p.emptyLabel ?? "No date")
                   : t("Choose date")}
             </Text>
           </View>

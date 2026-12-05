@@ -18,7 +18,7 @@ import {
   IconButton,
   Feedback,
 } from "../ui";
-import { t, tn } from "../i18n";
+import { t, tn, raw, type Msg } from "../i18n";
 import { truthy } from "../format";
 import { message } from "../errors";
 import { getRows } from "../queries";
@@ -127,7 +127,7 @@ function ItemRow(p: {
   onEdit: () => void;
   onDelete: () => void;
   confirming: boolean;
-  confirmText: string;
+  confirmText: Msg;
   keepLabel: string;
   onKeep: () => void;
   onConfirm: () => void;
@@ -155,14 +155,14 @@ function ItemRow(p: {
           <IconButton
             small
             icon="pencil"
-            label={t("Edit %s", p.title)}
+            label={["Edit %s", p.title]}
             disabled={p.busy}
             onPress={p.onEdit}
           />
           <IconButton
             small
             icon="trash"
-            label={t("Delete %s", p.title)}
+            label={["Delete %s", p.title]}
             disabled={p.busy}
             onPress={p.onDelete}
           />
@@ -236,7 +236,7 @@ function EntitiesTab(p: { api: Api; catalog: () => Catalog; refresh: () => Promi
       <Feedback error={editing() ? "" : op.error()} success={op.success()} />
       <Panel
         open={editing()}
-        title={id() == null ? t("New entity") : t("Edit entity")}
+        title={id() == null ? "New entity" : "Edit entity"}
         onClose={() => editing.set(false)}
         busy={op.busy()}
         footer={
@@ -293,7 +293,7 @@ function EntitiesTab(p: { api: Api; catalog: () => Catalog; refresh: () => Promi
               onEdit={() => edit(e())}
               onDelete={() => deleting.set(Number(e().id))}
               confirming={deleting() === Number(e().id)}
-              confirmText={t("Delete %s? This cannot be undone.", e().caption || e().name)}
+              confirmText={["Delete %s? This cannot be undone.", e().caption || e().name]}
               keepLabel="Keep entity"
               onKeep={() => deleting.set(null)}
               onConfirm={() =>
@@ -418,7 +418,7 @@ function FieldsTab(p: {
       <Feedback error={editing() ? "" : op.error()} success={op.success()} />
       <Panel
         open={editing()}
-        title={id() == null ? t("New field") : t("Edit field")}
+        title={id() == null ? "New field" : "Edit field"}
         onClose={() => editing.set(false)}
         busy={op.busy()}
         footer={
@@ -524,10 +524,10 @@ function FieldsTab(p: {
                     onEdit={() => edit(f())}
                     onDelete={() => deleting.set(Number(f().id))}
                     confirming={deleting() === Number(f().id)}
-                    confirmText={t(
+                    confirmText={[
                       "Delete %s? Its saved values are removed too. This cannot be undone.",
                       f().caption || f().name,
-                    )}
+                    ]}
                     keepLabel="Keep field"
                     onKeep={() => deleting.set(null)}
                     onConfirm={() =>
@@ -668,7 +668,7 @@ function Records(p: { api: Api; name: string }) {
   return (
     <View class="gap-4">
       <View class="gap-3 md:flex-row md:items-center md:justify-between">
-        <Subheading title={caption()} detail={loaded() ? String(rows().length) : undefined} />
+        <Subheading title={raw(caption())} detail={loaded() ? String(rows().length) : undefined} />
         <View class="flex-row items-center gap-2">
           <Search label="Search records" value={query()} onChange={(v) => query.set(v)} />
           <Action
@@ -683,7 +683,7 @@ function Records(p: { api: Api; name: string }) {
       <Feedback error={editing() ? "" : op.error()} success={op.success()} />
       <Panel
         open={editing()}
-        title={id() == null ? t("New %s record", caption()) : t("Edit %s record", caption())}
+        title={id() == null ? ["New %s record", caption()] : ["Edit %s record", caption()]}
         onClose={() => editing.set(false)}
         busy={op.busy()}
         footer={
@@ -713,11 +713,11 @@ function Records(p: { api: Api; name: string }) {
       <LoadState of={state} />
       {loaded() && !rows().length ? (
         <Empty
-          title={t("No %s records yet", caption())}
+          title={["No %s records yet", caption()]}
           detail="Add the first record and it will be listed here."
         />
       ) : loaded() && !visible().length ? (
-        <Empty title="No matches" detail={t("No record matches “%s”.", query().trim())}>
+        <Empty title="No matches" detail={["No record matches “%s”.", query().trim()]}>
           <Action label="Clear search" quiet onPress={() => query.set("")} />
         </Empty>
       ) : null}
@@ -731,7 +731,7 @@ function Records(p: { api: Api; name: string }) {
               onEdit={() => edit(r())}
               onDelete={() => deleting.set(Number(r().id))}
               confirming={deleting() === Number(r().id)}
-              confirmText={t("Delete %s? This cannot be undone.", title(r()))}
+              confirmText={["Delete %s? This cannot be undone.", title(r())]}
               keepLabel="Keep record"
               onKeep={() => deleting.set(null)}
               onConfirm={() =>
@@ -773,18 +773,19 @@ function ValueField(p: {
   onChange: (v: string) => void;
   discard: (group: string, stored: string) => void;
 }) {
-  const label = `${p.field.caption || p.field.name}${truthy(p.field.input_required) ? "" : t(" (optional)")}`;
+  const caption = String(p.field.caption || p.field.name);
+  const label = truthy(p.field.input_required) ? caption : t("%s (optional)", caption);
   const type = String(p.field.type);
   if (type === "checkbox")
     return (
       <Toggle
-        label={String(p.field.caption || p.field.name)}
+        label={raw(caption)}
         checked={p.value === "1"}
         onChange={(v) => p.onChange(v ? "1" : "0")}
       />
     );
   if (type === "date")
-    return <DateField label={label} value={p.value} optional onChange={p.onChange} />;
+    return <DateField label={raw(label)} value={p.value} optional onChange={p.onChange} />;
   if (type === "file" || type === "image")
     return (
       <FileValue
@@ -799,7 +800,7 @@ function ValueField(p: {
   if (type === "preset-list")
     return (
       <Choice
-        label={label}
+        label={raw(label)}
         value={p.value}
         items={[
           { value: "", title: "None", fixed: true },
@@ -817,7 +818,7 @@ function ValueField(p: {
         <Each of={all}>
           {(o) => (
             <Toggle
-              label={o()}
+              label={raw(o())}
               checked={chosen().includes(o())}
               onChange={(v) =>
                 p.onChange(all.filter((x) => (x === o() ? v : chosen().includes(x))).join(","))
@@ -844,12 +845,12 @@ function ValueField(p: {
     return (
       <View class="gap-3">
         <Field
-          label={t("%s: title", label)}
+          label={["%s: title", label]}
           value={String(data().title ?? "")}
           onChange={(v) => update({ title: v })}
         />
         <Field
-          label={t("%s: address", label)}
+          label={["%s: address", label]}
           value={String(data().link ?? "")}
           placeholder="https://"
           onChange={(v) => update({ link: v })}
@@ -859,12 +860,12 @@ function ValueField(p: {
   }
   return (
     <Field
-      label={label}
+      label={raw(label)}
       value={p.value}
       numeric={type.startsWith("number-")}
       multiline={type === "text-multi-line"}
       placeholder={
-        type === "datetime" ? t("YYYY-MM-DD HH:MM:SS") : type === "link" ? "https://" : undefined
+        type === "datetime" ? "YYYY-MM-DD HH:MM:SS" : type === "link" ? "https://" : undefined
       }
       onChange={p.onChange}
     />
@@ -968,21 +969,21 @@ function FileValue(p: {
       <View class="flex-row flex-wrap gap-2">
         {p.value && !p.image ? (
           <Action
-            label={t("Open %s", p.label)}
+            label={["Open %s", p.label]}
             quiet
             disabled={op.busy()}
             onPress={() => void open()}
           />
         ) : null}
         <Action
-          label={p.value ? t("Replace %s: %s", noun, p.label) : t("Add %s: %s", noun, p.label)}
+          label={p.value ? ["Replace %s: %s", noun, p.label] : ["Add %s: %s", noun, p.label]}
           icon={p.value ? "pencil" : "plus"}
           disabled={op.busy()}
           onPress={() => void choose()}
         />
         {p.value ? (
           <Action
-            label={t("Remove %s: %s", noun, p.label)}
+            label={["Remove %s: %s", noun, p.label]}
             icon="trash"
             quiet
             disabled={op.busy()}

@@ -36,7 +36,9 @@ export function OfflineIndicator(p: { api: Api }) {
         ) : null}
       </View>
       {rejected() ? (
-        <Text class="text-[13px] text-destructive">{`The server refused a saved change: ${rejected()}`}</Text>
+        <Text class="text-[13px] text-destructive">
+          {t("The server refused a saved change: %s", rejected())}
+        </Text>
       ) : null}
     </View>
   );

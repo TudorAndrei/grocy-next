@@ -23,7 +23,7 @@ import {
   Feedback,
 } from "../ui";
 import { addDays, dateISO, figure, findUnit, noon, quantity, shortDate, weekday } from "../format";
-import { t, tn } from "../i18n";
+import { t, tn, raw } from "../i18n";
 import { getRows } from "../queries";
 
 function monday(day: string) {
@@ -193,7 +193,7 @@ export function Meals(p: { api: Api }) {
         )}
         <IconButton
           icon="trash"
-          label={t("Remove %s", title(e.entry))}
+          label={["Remove %s", title(e.entry)]}
           disabled={op.busy()}
           onPress={() =>
             void op.run(
@@ -214,7 +214,7 @@ export function Meals(p: { api: Api }) {
         icon="plus"
         compact
         quiet
-        accessibilityLabel={t("Plan %s", d.value)}
+        accessibilityLabel={["Plan %s", d.value]}
         onPress={() => add(d.value)}
       />
     );
@@ -267,7 +267,7 @@ export function Meals(p: { api: Api }) {
               detail="Recipes you add in Settings appear here, sorted by what you can cook now."
             />
           ) : (
-            <Empty title={t("No recipes match “%s”", query())} detail="Try a shorter name.">
+            <Empty title={["No recipes match “%s”", query()]} detail="Try a shorter name.">
               <Action label="Clear search" quiet onPress={() => query.set("")} />
             </Empty>
           )
@@ -482,7 +482,7 @@ export function Meals(p: { api: Api }) {
       </Panel>
       <Panel
         open={detailOpen()}
-        title={detail()?.cards?.[0]?.name ?? t("Recipe")}
+        title={detail()?.cards?.[0]?.name ? raw(detail()!.cards[0].name) : "Recipe"}
         onClose={() => detailOpen.set(false)}
         busy={op.busy()}
         footer={
@@ -495,7 +495,7 @@ export function Meals(p: { api: Api }) {
               </View>
             ) : (
               <Action
-                label={confirm() ? t("Confirm cooking") : t("Cook")}
+                label={confirm() ? "Confirm cooking" : "Cook"}
                 icon={confirm() ? "check" : "utensils"}
                 primary
                 disabled={op.busy()}

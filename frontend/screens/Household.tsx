@@ -24,7 +24,7 @@ import {
   Feedback,
 } from "../ui";
 import { addDays, dateISO, dueIn } from "../format";
-import { t } from "../i18n";
+import { t, raw } from "../i18n";
 import { chargeDate, household } from "../queries";
 
 const groups = ["Overdue", "Today", "This week", "Later", "No date"];
@@ -302,7 +302,7 @@ export function Household(p: { api: Api }) {
                         {labels.label() && r().kind !== "tasks" ? (
                           <Action
                             label="Label"
-                            accessibilityLabel={t("Print label for %s", r().name)}
+                            accessibilityLabel={["Print label for %s", r().name]}
                             quiet
                             compact
                             disabled={labels.busy()}
@@ -314,7 +314,7 @@ export function Household(p: { api: Api }) {
                         {r().kind !== "tasks" ? (
                           <Action
                             label="Options"
-                            accessibilityLabel={t("Options for %s", r().name)}
+                            accessibilityLabel={["Options for %s", r().name]}
                             quiet
                             compact
                             onPress={() => choose(r())}
@@ -345,7 +345,7 @@ export function Household(p: { api: Api }) {
       />
       <Panel
         open={sheetOpen()}
-        title={sheet()?.name ?? t("Options")}
+        title={sheet() ? raw(sheet()!.name) : "Options"}
         onClose={() => sheetOpen.set(false)}
         busy={op.busy()}
         footer={<Feedback error={op.error()} success={op.success()} />}
@@ -364,7 +364,7 @@ export function Household(p: { api: Api }) {
             {sheet()!.kind === "chores" ? (
               <View class="gap-2">
                 <Action
-                  label={atSchedule(sheet()!) ? t("Track now") : t("Track at scheduled time")}
+                  label={atSchedule(sheet()!) ? "Track now" : "Track at scheduled time"}
                   disabled={
                     op.busy() || (!atSchedule(sheet()!) && !sheet()!.next_estimated_execution_time)
                   }
@@ -412,13 +412,13 @@ export function Household(p: { api: Api }) {
                 />
                 {merging() && other() ? (
                   <Confirm
-                    text={t(
+                    text={[
                       "Merge %s into %s? Its history moves to %s and %s is deleted.",
                       sheet()!.name,
                       other()!.name,
                       other()!.name,
                       sheet()!.name,
-                    )}
+                    ]}
                     keep="Keep both"
                     confirm="Confirm merge"
                     icon={null}

@@ -20,7 +20,7 @@ import {
   Feedback,
 } from "../ui";
 import { addDays, dateISO, isNever, shortDate } from "../format";
-import { t } from "../i18n";
+import { t, raw, type Msg } from "../i18n";
 import { routes, getRows } from "../queries";
 
 /** Plain names for Grocy's permission hierarchy, by permission name. */
@@ -60,7 +60,7 @@ const permissionLabels: Record<string, string> = {
 const has = (r?: Row) => Boolean(r && Number(r.has_permission));
 const keyName = (k: Row) => String(k.description || t("Key %s", k.id));
 type Permission = { id: number; name: string; parent: number | null; depth: number };
-const label = (perm: Permission) => t(permissionLabels[perm.name] ?? perm.name);
+const label = (perm: Permission): Msg => permissionLabels[perm.name] ?? raw(perm.name);
 const userName = (u?: Row | null) =>
   u ? String(u.display_name || u.username || t("User %s", u.id)) : "";
 
@@ -130,7 +130,7 @@ function Users(p: { api: Api }) {
           await p.api.request(`/api/users/${id()}`, "PUT", body);
         }
       },
-      id() == null ? t("User added.") : t("User saved."),
+      id() == null ? "User added." : "User saved.",
     );
     if (ok) editing.set(false);
   }
@@ -151,14 +151,14 @@ function Users(p: { api: Api }) {
       <Feedback error={op.error()} success={op.success()} />
       <Panel
         open={editing()}
-        title={id() == null ? t("New user") : t("Edit user")}
+        title={id() == null ? "New user" : "Edit user"}
         onClose={() => editing.set(false)}
         busy={op.busy()}
         footer={
           <View class="gap-2">
             <Feedback error={op.error()} success="" />
             <Action
-              label={id() == null ? t("Create user") : t("Save user")}
+              label={id() == null ? "Create user" : "Save user"}
               primary
               disabled={op.busy()}
               onPress={() => void save()}
@@ -183,7 +183,7 @@ function Users(p: { api: Api }) {
         />
         <View class="gap-1.5">
           <Field
-            label={id() == null ? t("Password") : t("New password")}
+            label={id() == null ? "Password" : "New password"}
             value={draft().password}
             secret
             onChange={(v) => draft.set({ ...draft(), password: v })}
@@ -238,7 +238,7 @@ function Users(p: { api: Api }) {
       {loaded() && !users().length ? (
         <Empty title="No users yet" detail="Add the first user and they will be listed here." />
       ) : loaded() && !visible().length ? (
-        <Empty title="No matches" detail={t("No user matches “%s”.", query().trim())}>
+        <Empty title="No matches" detail={["No user matches “%s”.", query().trim()]}>
           <Action label="Clear search" quiet onPress={() => query.set("")} />
         </Empty>
       ) : null}
@@ -265,7 +265,7 @@ function Users(p: { api: Api }) {
                   <IconButton
                     small
                     icon="settings"
-                    label={t("Permissions for %s", userName(u()))}
+                    label={["Permissions for %s", userName(u())]}
                     disabled={op.busy()}
                     onPress={() => {
                       deleting.set(null);
@@ -275,7 +275,7 @@ function Users(p: { api: Api }) {
                   <IconButton
                     small
                     icon="pencil"
-                    label={t("Edit %s", userName(u()))}
+                    label={["Edit %s", userName(u())]}
                     disabled={op.busy()}
                     onPress={() => edit(u())}
                   />
@@ -283,7 +283,7 @@ function Users(p: { api: Api }) {
                     <IconButton
                       small
                       icon="trash"
-                      label={t("Delete %s", userName(u()))}
+                      label={["Delete %s", userName(u())]}
                       disabled={op.busy()}
                       onPress={() => deleting.set(Number(u().id))}
                     />
@@ -294,10 +294,10 @@ function Users(p: { api: Api }) {
                 <View class="mb-3 md:mx-3">
                   <Confirm
                     row
-                    text={t(
+                    text={[
                       "Delete %s? Their API keys stop working. This cannot be undone.",
                       userName(u()),
-                    )}
+                    ]}
                     keep="Keep user"
                     busy={op.busy()}
                     onKeep={() => deleting.set(null)}
@@ -389,7 +389,7 @@ function Permissions(p: {
   return (
     <Panel
       open
-      title={t("Permissions for %s", userName(p.user))}
+      title={["Permissions for %s", userName(p.user)]}
       onClose={p.onClose}
       busy={saving.busy()}
       footer={
@@ -505,7 +505,7 @@ function Keys(p: { api: Api }) {
       <Feedback error={creating() ? "" : op.error()} success={creating() ? "" : op.success()} />
       <Panel
         open={creating()}
-        title={created() ? t("Key created") : t("New API key")}
+        title={created() ? "Key created" : "New API key"}
         onClose={() => {
           creating.set(false);
           created.set(null);
@@ -605,7 +605,7 @@ function Keys(p: { api: Api }) {
                 <IconButton
                   small
                   icon="trash"
-                  label={t("Delete %s", keyName(k()))}
+                  label={["Delete %s", keyName(k())]}
                   disabled={op.busy()}
                   onPress={() => deleting.set(Number(k().id))}
                 />
@@ -614,7 +614,7 @@ function Keys(p: { api: Api }) {
                 <View class="mb-3 md:mx-3">
                   <Confirm
                     row
-                    text={t("Delete %s? Apps that use it lose access at once.", keyName(k()))}
+                    text={["Delete %s? Apps that use it lose access at once.", keyName(k())]}
                     keep="Keep key"
                     busy={op.busy()}
                     onKeep={() => deleting.set(null)}

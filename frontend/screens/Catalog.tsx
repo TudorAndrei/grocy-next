@@ -22,7 +22,7 @@ import {
   wide,
   Feedback,
 } from "../ui";
-import { t } from "../i18n";
+import { t, raw } from "../i18n";
 import { routes, getRows } from "../queries";
 
 type Option = { value: string; title: string };
@@ -520,7 +520,7 @@ function FieldControl(p: {
         <Each of={p.options}>
           {(u) => (
             <Toggle
-              label={String(u().display_name || u().username || u().id)}
+              label={raw(String(u().display_name || u().username || u().id))}
               checked={chosen().includes(String(u().id))}
               onChange={(v) => {
                 const id = String(u().id);
@@ -555,7 +555,7 @@ function FieldControl(p: {
       {f.kind === "multiline" && hasMarkup(p.value) ? (
         <View class="gap-1">
           <Text class="text-[13px] text-muted-foreground">{t("Formatted preview")}</Text>
-          <RichText html={p.value} label={t("%s preview", f.label)} />
+          <RichText html={p.value} label={["%s preview", f.label]} />
         </View>
       ) : null}
     </View>
@@ -692,17 +692,17 @@ function Records(p: { api: Api; entity: string }) {
         <View class="flex-row items-center gap-2">
           <Search
             label="Search records"
-            placeholder={t("Search %s", definition.title.toLowerCase())}
+            placeholder={["Search %s", definition.title.toLowerCase()]}
             value={query()}
             onChange={(v) => query.set(v)}
           />
-          <Action label={t("Add %s", definition.one)} icon="plus" primary onPress={() => edit()} />
+          <Action label={["Add %s", definition.one]} icon="plus" primary onPress={() => edit()} />
         </View>
       </View>
       <Feedback error={op.error()} success={op.success()} />
       <Panel
         open={editing()}
-        title={id() == null ? t("New %s", definition.one) : t("Edit %s", definition.one)}
+        title={id() == null ? ["New %s", definition.one] : ["Edit %s", definition.one]}
         onClose={() => editing.set(false)}
         busy={op.busy()}
         footer={
@@ -755,13 +755,13 @@ function Records(p: { api: Api; entity: string }) {
       <LoadState of={state} />
       {loaded() && !state.data()?.length ? (
         <Empty
-          title={t("No %s yet", definition.title.toLowerCase())}
-          detail={t("Add the first %s and it will be listed here.", definition.one)}
+          title={["No %s yet", definition.title.toLowerCase()]}
+          detail={["Add the first %s and it will be listed here.", definition.one]}
         />
       ) : loaded() && !visible().length ? (
         <Empty
           title="No matches"
-          detail={t("Nothing in %s matches “%s”.", definition.title.toLowerCase(), query().trim())}
+          detail={["Nothing in %s matches “%s”.", definition.title.toLowerCase(), query().trim()]}
         >
           <Action label="Clear search" quiet onPress={() => query.set("")} />
         </Empty>
@@ -791,14 +791,14 @@ function Records(p: { api: Api; entity: string }) {
                   <IconButton
                     small
                     icon="pencil"
-                    label={t("Edit %s", title(r()))}
+                    label={["Edit %s", title(r())]}
                     disabled={op.busy()}
                     onPress={() => edit(r())}
                   />
                   <IconButton
                     small
                     icon="trash"
-                    label={t("Delete %s", title(r()))}
+                    label={["Delete %s", title(r())]}
                     disabled={op.busy()}
                     onPress={() => deleting.set(Number(r().id))}
                   />
@@ -808,7 +808,7 @@ function Records(p: { api: Api; entity: string }) {
                 <View class="mb-3 md:mx-3">
                   <Confirm
                     row
-                    text={t("Delete %s? This cannot be undone.", title(r()))}
+                    text={["Delete %s? This cannot be undone.", title(r())]}
                     keep="Keep record"
                     busy={op.busy()}
                     onKeep={() => deleting.set(null)}

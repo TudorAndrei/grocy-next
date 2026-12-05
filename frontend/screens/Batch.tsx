@@ -160,7 +160,7 @@ export function Batch(p: { api: Api; initialMode?: BatchMode }) {
                 }}
               />
               <Action
-                label={lookup() ? t("Looking up…") : t("Look up barcode")}
+                label={lookup() ? "Looking up…" : "Look up barcode"}
                 icon="scan"
                 disabled={op.busy() || !barcode().trim() || state.loading()}
                 onPress={() => void findBarcode()}
@@ -184,7 +184,7 @@ export function Batch(p: { api: Api; initialMode?: BatchMode }) {
               ) : null}
             </View>
             <Field
-              label={mode() === "Inventory" ? t("Counted quantity") : t("Booking quantity")}
+              label={mode() === "Inventory" ? "Counted quantity" : "Booking quantity"}
               numeric
               value={amount()}
               onChange={(v) => amount.set(v)}
@@ -232,10 +232,10 @@ export function Batch(p: { api: Api; initialMode?: BatchMode }) {
               <Action
                 label={
                   op.busy() && !lookup()
-                    ? t("Booking…")
+                    ? "Booking…"
                     : mode() === "Inventory"
-                      ? t("Save count and continue")
-                      : t("%s and continue", mode())
+                      ? "Save count and continue"
+                      : ["%s and continue", mode()]
                 }
                 primary
                 disabled={op.busy() || !product()}
@@ -274,7 +274,7 @@ export function Batch(p: { api: Api; initialMode?: BatchMode }) {
                   {entry().transaction ? (
                     <Action
                       label="Undo"
-                      accessibilityLabel={t("Undo %s", entry().name)}
+                      accessibilityLabel={["Undo %s", entry().name]}
                       icon="undo"
                       quiet
                       disabled={op.busy()}

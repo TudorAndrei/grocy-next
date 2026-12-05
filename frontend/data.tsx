@@ -1,6 +1,6 @@
 import { cleanup, signal, View } from "nsh";
 import { Action, Note } from "./ui";
-import { t } from "./i18n";
+import { t, tr, type Msg } from "./i18n";
 import { message } from "./errors";
 
 /** The reloads of every mounted screen's data, so a change made elsewhere can refresh them all. */
@@ -88,7 +88,7 @@ export function LoadState(p: { of: Resource; keep?: boolean }) {
  * One user action at a time, with its busy, error and success state. After a write,
  * `refresh` reloads the screen and every `onWrite` listener is told. An action that
  * only reads or opens something passes `{ write: false }`. `text` is the success
- * message id, or a function of the action's result that gives one ("" shows none).
+ * message (see Msg), or a function of the action's result that gives one ("" shows none).
  */
 export function operations(refresh?: () => Promise<unknown>) {
   let active = true;
@@ -100,7 +100,7 @@ export function operations(refresh?: () => Promise<unknown>) {
     success = signal("");
   async function run<T>(
     action: () => Promise<T>,
-    text: string | ((result: T) => string) = "Saved.",
+    text: Msg | ((result: T) => Msg) = "Saved.",
     options: { write?: boolean } = {},
   ) {
     if (!active || busy()) return false;
@@ -116,7 +116,7 @@ export function operations(refresh?: () => Promise<unknown>) {
       }
       if (!active) return false;
       const shown = typeof text === "function" ? text(result) : text;
-      success.set(shown ? t(shown) : "");
+      success.set(tr(shown));
       return true;
     } catch (e) {
       if (active) error.set(message(e));

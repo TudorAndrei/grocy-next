@@ -81,7 +81,7 @@ export function Item(p: {
         <IconButton
           icon="pencil"
           size={15}
-          label={t("Edit %s", p.title)}
+          label={["Edit %s", p.title]}
           disabled={p.editDisabled}
           onPress={p.onEdit}
           class="-mr-2 md:mr-1"

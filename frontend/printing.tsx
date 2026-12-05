@@ -2,7 +2,7 @@ import { View } from "nsh";
 import type { Api } from "./api";
 import { operations, remote } from "./data";
 import { Action, Feedback } from "./ui";
-import { t } from "./i18n";
+import { t, type Msg } from "./i18n";
 import { truthy } from "./format";
 import { message } from "./errors";
 import { systemConfig } from "./queries";
@@ -73,12 +73,12 @@ export function printing(api: Api) {
 }
 
 /** "Print label" for a product, stock entry, recipe, chore or battery (its `printlabel` route). */
-export function PrintLabel(p: { api: Api; path: string; label?: string; quiet?: boolean }) {
+export function PrintLabel(p: { api: Api; path: string; label?: Msg; quiet?: boolean }) {
   const job = printing(p.api);
   return (
     <View class="gap-2" style={{ display: job.label() ? "flex" : "none" }}>
       <Action
-        label={p.label ?? t("Print label")}
+        label={p.label ?? "Print label"}
         quiet={p.quiet}
         disabled={job.busy()}
         onPress={() => void job.printLabel(p.path)}

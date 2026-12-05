@@ -2,7 +2,7 @@ import { cleanup, Image, openUrl, Picker, signal, Text, View } from "nsh";
 import { Api } from "./api";
 import { operations } from "./data";
 import { Action, Confirm, Feedback, Note } from "./ui";
-import { t } from "./i18n";
+import { t, type Msg } from "./i18n";
 import { message } from "./errors";
 
 /*
@@ -197,7 +197,7 @@ export function Picture(p: {
       ) : null}
       {slot.removing() ? (
         <Confirm
-          text={t("Remove the picture of %s? This cannot be undone.", p.name)}
+          text={["Remove the picture of %s? This cannot be undone.", p.name]}
           keep="Keep picture"
           confirm="Confirm removal"
           busy={slot.op.busy()}
@@ -207,7 +207,7 @@ export function Picture(p: {
       ) : (
         <View class="flex-row flex-wrap gap-2">
           <Action
-            label={slot.file() ? t("Replace picture") : t("Add picture")}
+            label={slot.file() ? "Replace picture" : "Add picture"}
             icon={slot.file() ? "pencil" : "plus"}
             disabled={slot.op.busy()}
             onPress={() => void slot.replace()}
@@ -266,7 +266,7 @@ export function Manual(p: {
       )}
       {slot.removing() ? (
         <Confirm
-          text={t("Remove the manual of %s? This cannot be undone.", p.name)}
+          text={["Remove the manual of %s? This cannot be undone.", p.name]}
           keep="Keep manual"
           confirm="Confirm manual removal"
           busy={slot.op.busy()}
@@ -279,7 +279,7 @@ export function Manual(p: {
             <Action label="Open manual" disabled={slot.op.busy()} onPress={() => void show()} />
           ) : null}
           <Action
-            label={slot.file() ? t("Replace manual") : t("Add manual")}
+            label={slot.file() ? "Replace manual" : "Add manual"}
             icon={slot.file() ? "pencil" : "plus"}
             disabled={slot.op.busy()}
             onPress={() => void slot.replace()}
@@ -304,8 +304,8 @@ export function Manual(p: {
 export function Download(p: {
   /** The address to open, already authorized (for example a calendar sharing link). */
   url: () => string | Promise<string>;
-  label: string;
-  done: string;
+  label: Msg;
+  done: Msg;
   quiet?: boolean;
 }) {
   const op = operations();

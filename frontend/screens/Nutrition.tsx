@@ -436,7 +436,7 @@ export function NutritionHistory(p: { api: Api; productId: number }) {
                   ) : (
                     <Action
                       label="Restore"
-                      accessibilityLabel={t("Restore %s", r().revision)}
+                      accessibilityLabel={["Restore %s", r().revision]}
                       icon="undo"
                       quiet
                       disabled={op.busy()}
