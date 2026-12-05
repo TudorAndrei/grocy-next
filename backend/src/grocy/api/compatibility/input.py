@@ -72,9 +72,7 @@ class CompatibilityRoute(APIRoute):
         async def handle(request: Request) -> Response:
             async with aclosing(get_db_session(request)) as sessions:
                 session = await anext(sessions)
-                actor = await authenticate_request(
-                    request, session, request.headers.get("GROCY-API-KEY")
-                )
+                actor = await authenticate_request(request, session)
                 if rule.permission_before_filter:
                     require_request_permission(request, actor)
                 request.state.grocy_session = session

@@ -113,8 +113,8 @@ async def dispatch(session, actor: Actor, name: str, arguments: dict[str, Any]) 
 
 
 def _request_key(request: Request) -> str | None:
-    """The key from the GROCY-API-KEY header, or else from an Authorization bearer token."""
-    if key := request.headers.get("GROCY-API-KEY"):
+    """The key from the API key header, or else from an Authorization bearer token."""
+    if key := request.headers.get(get_settings().api_key_header):
         return key
     scheme, _, token = request.headers.get("Authorization", "").partition(" ")
     return token.strip() or None if scheme.lower() == "bearer" else None

@@ -15,7 +15,7 @@ from grocy.compatibility.lessql import cookie_parameters, query_parameters
 from grocy.compatibility.php import loose_equals, php_error, truthy
 from grocy.core import download_links
 from grocy.core.actor import Actor
-from grocy.core.config import OPEN_MODES, get_settings
+from grocy.core.config import OPEN_MODES, Settings, get_settings
 from grocy.core.errors import GrocyError, UnauthorizedError
 from grocy.core.permissions import resolve_permissions
 from grocy.core.routing import is_next_api
@@ -23,6 +23,11 @@ from grocy.core.time import server_timezone
 from grocy.db.change_signal import AUTHENTICATION_WRITE
 from grocy.db.models.users import ApiKey, ImportedApiKey, User, UserPermission
 from grocy.db.session import get_session_factory
+
+# OpenAPI names the default key header. Requests are read with the configured name.
+DocumentedKeyHeader = Annotated[
+    str | None, Header(alias=Settings.model_fields["api_key_header"].default)
+]
 
 
 class _MissingKeyUser(UnauthorizedError):
@@ -48,9 +53,9 @@ async def get_db_session(request: Request) -> AsyncGenerator[AsyncSession]:
 async def require_api_key(
     request: Request,
     session: Annotated[AsyncSession, Depends(get_db_session)],
-    grocy_api_key: Annotated[str | None, Header(alias="GROCY-API-KEY")] = None,
+    _documented_key: DocumentedKeyHeader = None,
 ) -> Actor:
-    actor = await authenticate_request(request, session, grocy_api_key)
+    actor = await authenticate_request(request, session)
     require_request_permission(request, actor)
     return actor
 
@@ -58,10 +63,10 @@ async def require_api_key(
 async def authenticated_api_key(
     request: Request,
     session: Annotated[AsyncSession, Depends(get_db_session)],
-    grocy_api_key: Annotated[str | None, Header(alias="GROCY-API-KEY")] = None,
+    _documented_key: DocumentedKeyHeader = None,
 ) -> Actor:
     # Native controllers check permissions at their original exception boundary.
-    return await authenticate_request(request, session, grocy_api_key)
+    return await authenticate_request(request, session)
 
 
 async def authenticate_request(

@@ -57,9 +57,7 @@ class NativeProtocol:
                     )
                 else:
                     try:
-                        actor = await authenticate_request(
-                            request, session, request.headers.get("GROCY-API-KEY")
-                        )
+                        actor = await authenticate_request(request, session)
                     except GrocyError as error:
                         response = await grocy_error_handler(request, error)
                         headers = (
