@@ -23,6 +23,7 @@ from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, grocy_error_handler
 from grocy.core.grocy_cors import GrocyCorsHeadersMiddleware
 from grocy.core.legacy_http import LegacyHttpMiddleware, legacy_http_error
+from grocy.core.routing import is_legacy_api
 from grocy.db.models.catalog import Location
 from grocy.db.seed import has_ever_had_users, seed_if_empty
 from grocy.db.session import (
@@ -105,7 +106,7 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(DBAPIError)
     async def database_failure(request, error):
-        if request.url.path.startswith("/api/") and not request.url.path.startswith("/api/v2/"):
+        if is_legacy_api(request.url.path):
             return await grocy_error_handler(request, php_error(database_error(error).message))
         raise error
 

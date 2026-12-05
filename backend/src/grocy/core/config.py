@@ -8,6 +8,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from grocy.compatibility import client_defaults
 
+# Modes with a demo database per locale.
+DEMO_MODES = frozenset({"demo", "prerelease"})
+# Modes in which Grocy skips authentication.
+OPEN_MODES = DEMO_MODES | {"dev"}
+
 
 def _valid_weekday(value: Any, minimum: int) -> bool:
     if value is None or value is False or value == "":
@@ -186,7 +191,7 @@ class Settings(BaseSettings):
         return self
 
     def active_database_url(self) -> str:
-        if self.mode in {"demo", "prerelease"}:
+        if self.mode in DEMO_MODES:
             suffix = self.default_locale if self.demo_db_suffix is None else self.demo_db_suffix
             path = (self.datapath / f"grocy_{suffix}.db").resolve()
             return "sqlite+aiosqlite:///" + str(path)
@@ -194,7 +199,7 @@ class Settings(BaseSettings):
 
     def active_files_root(self) -> Path:
         root = self.files_root
-        if self.mode in {"demo", "prerelease"}:
+        if self.mode in DEMO_MODES:
             suffix = self.default_locale if self.demo_db_suffix is None else self.demo_db_suffix
             root = Path(str(root) + "/" + suffix)
         return root.resolve()

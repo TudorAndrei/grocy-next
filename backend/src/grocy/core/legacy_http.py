@@ -12,6 +12,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from grocy.compatibility.php import php_error
 from grocy.core.config import get_settings
 from grocy.core.errors import grocy_error_handler
+from grocy.core.routing import HEALTH_PATH, is_legacy_api
 
 
 async def decode_route_arguments(request: Request) -> None:
@@ -24,12 +25,7 @@ async def decode_route_arguments(request: Request) -> None:
 async def legacy_http_error(request: Request, error: Exception) -> Response:
     assert isinstance(error, HTTPException)
     path = request.url.path
-    if (
-        not path.startswith("/api/")
-        or path.startswith("/api/v2/")
-        or path == "/api/health"
-        or error.status_code not in {404, 405}
-    ):
+    if not is_legacy_api(path) or error.status_code not in {404, 405}:
         return await http_exception_handler(request, error)
     methods: set[str] = set()
     for template, operations in request.app.openapi()["paths"].items():
@@ -104,9 +100,7 @@ def application_scope(scope: Scope) -> Scope:
         "root_path": scope.get("root_path", "") + mount,
         "raw_path": raw[_raw_prefix_length(raw, mount) :] if raw else raw,
         "grocy_api_path": path,
-        "grocy_legacy_base_path": path.startswith("/api/")
-        and not path.startswith("/api/v2/")
-        and path != "/api/health",
+        "grocy_legacy_base_path": is_legacy_api(path),
     }
 
 
@@ -120,7 +114,7 @@ def _would_redirect_slashes(scope: Scope) -> bool:
         return False
     path = scope["path"]
     alternate = {**scope, "path": path.rstrip("/") if path.endswith("/") else path + "/"}
-    if alternate["path"] == "/api/health":
+    if alternate["path"] == HEALTH_PATH:
         return False
     return any(route.matches(alternate)[0] != Match.NONE for route in router.routes)
 
@@ -132,12 +126,7 @@ class LegacyHttpMiddleware:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         scope = application_scope(scope)
         path = scope.get("path", "")
-        if (
-            scope["type"] != "http"
-            or not path.startswith("/api/")
-            or path.startswith("/api/v2/")
-            or path == "/api/health"
-        ):
+        if scope["type"] != "http" or not is_legacy_api(path):
             await self.app(scope, receive, send)
             return
         if raw := scope.get("raw_path"):

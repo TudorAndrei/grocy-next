@@ -13,7 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from grocy.compatibility.input import database_error
 from grocy.compatibility.php import argument_error, int_argument, php_error, php_string
 from grocy.compatibility.query import query_rows
-from grocy.core.config import get_settings
+from grocy.core.config import DEMO_MODES, get_settings
 from grocy.core.errors import GrocyError
 from grocy.core.permissions import PERMISSIONS
 from grocy.core.time import server_timezone
@@ -212,7 +212,7 @@ class UsersService:
             await self.session.execute(
                 text("DELETE FROM user_permissions WHERE user_id=:user_id"), {"user_id": user_id}
             )
-        if get_settings().mode in {"demo", "prerelease"}:
+        if get_settings().mode in DEMO_MODES:
             permissions = [1]
         elif isinstance(values, dict):
             permissions = [_permission(value) for value in values.values()]

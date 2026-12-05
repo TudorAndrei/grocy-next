@@ -12,7 +12,7 @@ from grocy.compatibility.input import database_error
 from grocy.compatibility.lessql import query_parameters
 from grocy.compatibility.php import argument_error, filter_int, loose_equals, truthy
 from grocy.core.actor import Actor
-from grocy.core.config import get_settings
+from grocy.core.config import OPEN_MODES, get_settings
 from grocy.core.errors import NotFoundError
 from grocy.domains.catalog.custom_data import custom_data_fields
 from grocy.domains.catalog.objects import GenericObjectsService
@@ -47,7 +47,7 @@ class UsersPresentation:
         hidden = truthy(settings.disable_auth)
         external = (
             settings.auth_mode in {"ldap", "reverse-proxy"}
-            and settings.mode not in {"dev", "demo", "prerelease"}
+            and settings.mode not in OPEN_MODES
             and not hidden
         )
         return {

@@ -2,6 +2,7 @@ from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from grocy.core.legacy_http import application_scope
+from grocy.core.routing import is_next_api
 
 _GROCY_CORS = (
     (b"access-control-allow-origin", b"*"),
@@ -26,7 +27,7 @@ class GrocyCorsHeadersMiddleware:
         async def send_with_cors(message: Message) -> None:
             if message["type"] == "http.response.start":
                 headers = list(message.get("headers", []))
-                if not path.startswith("/api/v2/") and path != "/api/health":
+                if not is_next_api(path):
                     headers = [
                         (name, value)
                         for name, value in headers
@@ -34,7 +35,7 @@ class GrocyCorsHeadersMiddleware:
                     ]
                 present = {name.lower() for name, _ in headers}
                 defaults = _GROCY_CORS
-                if path.startswith("/api/v2/") or path == "/api/health":
+                if is_next_api(path):
                     defaults += ((b"cache-control", b"no-store"),)
                 for name, value in defaults:
                     if name not in present:

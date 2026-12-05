@@ -15,9 +15,10 @@ from grocy.compatibility.lessql import cookie_parameters, query_parameters
 from grocy.compatibility.php import loose_equals, php_error, truthy
 from grocy.core import download_links
 from grocy.core.actor import Actor
-from grocy.core.config import get_settings
+from grocy.core.config import OPEN_MODES, get_settings
 from grocy.core.errors import GrocyError, UnauthorizedError
 from grocy.core.permissions import resolve_permissions
+from grocy.core.routing import is_next_api
 from grocy.core.time import server_timezone
 from grocy.db.change_signal import AUTHENTICATION_WRITE
 from grocy.db.models.users import ApiKey, ImportedApiKey, User, UserPermission
@@ -71,13 +72,9 @@ async def authenticate_request(
     if actor := await authenticate_download_token(request, session):
         return actor
     settings = get_settings()
-    if (
-        settings.use_native_php
-        and not request.url.path.startswith("/api/v2/")
-        and request.url.path != "/api/health"
-    ):
+    if settings.use_native_php and not is_next_api(request.url.path):
         return await authenticate_native_request(request, session)
-    if not request.url.path.startswith("/api/v2/") and request.url.path != "/api/health":
+    if not is_next_api(request.url.path):
         return await authenticate_release_request(request, session)
     key = grocy_api_key or request.headers.get(settings.api_key_header)
     calendar_secret = (
@@ -131,7 +128,7 @@ async def authenticate_download_token(request: Request, session: AsyncSession) -
 
 async def authenticate_release_request(request: Request, session: AsyncSession) -> Actor:
     settings = get_settings()
-    if settings.mode in {"dev", "demo", "prerelease"} or truthy(settings.disable_auth):
+    if settings.mode in OPEN_MODES or truthy(settings.disable_auth):
         user_id = await session.scalar(select(User.id).order_by(User.id).limit(1))
         if user_id is None:
             raise UnauthorizedError("No default user exists")
@@ -254,9 +251,7 @@ async def authenticate_native_request(request: Request, session: AsyncSession) -
     except UnicodeDecodeError:
         header = ""
     context = getattr(request.state, "native_context", {})
-    bypass = context.get("mode", "production") in {"dev", "demo", "prerelease"} or context.get(
-        "disable_auth", False
-    )
+    bypass = context.get("mode", "production") in OPEN_MODES or context.get("disable_auth", False)
     if not bypass and header not in {"", "0"}:
         try:
             return await authenticate_key(session, header, key_type="grocy-next")
