@@ -18,6 +18,7 @@ from grocy.core.actor import Actor
 from grocy.core.config import OPEN_MODES, Settings, get_settings
 from grocy.core.errors import GrocyError, UnauthorizedError
 from grocy.core.permissions import resolve_permissions
+from grocy.core.request_context import api_path, current_actor
 from grocy.core.routing import is_next_api
 from grocy.core.time import server_timezone
 from grocy.db.change_signal import AUTHENTICATION_WRITE
@@ -72,7 +73,7 @@ async def authenticated_api_key(
 async def authenticate_request(
     request: Request, session: AsyncSession, grocy_api_key: str | None = None
 ) -> Actor:
-    if actor := getattr(request.state, "grocy_actor", None):
+    if actor := current_actor(request):
         return actor
     if actor := await authenticate_download_token(request, session):
         return actor
@@ -121,7 +122,7 @@ async def authenticate_download_token(request: Request, session: AsyncSession) -
     )
     if token is None:
         return None
-    path = request.scope.get("grocy_api_path", request.url.path)
+    path = api_path(request)
     user_id = download_links.verify(token, f"{path}?{rest}" if rest else path)
     if user_id is None:
         return None
@@ -408,7 +409,7 @@ async def actor_for_user(
 
 
 def request_permission(request: Request, user_id: int | None = None) -> str:
-    path = request.scope.get("grocy_api_path", request.url.path).removeprefix("/api/")
+    path = api_path(request).removeprefix("/api/")
     action = path.rsplit("/", 1)[-1]
     write = request.method not in {"GET", "HEAD", "OPTIONS"}
     if (

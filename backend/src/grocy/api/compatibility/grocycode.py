@@ -13,6 +13,7 @@ from grocy.compatibility.php import php_error, php_string, truthy
 from grocy.core.auth import AuthenticatedActor
 from grocy.core.config import get_settings
 from grocy.core.deps import DbSession
+from grocy.core.request_context import legacy_page
 from grocy.domains.codes.image import grocycode_png
 from grocy.domains.codes.paper import stock_entry_label
 from grocy.domains.printing import stock_entry
@@ -41,10 +42,6 @@ async def code_response(request: Request, code: str) -> Response:
     )
 
 
-async def _legacy_page(request: Request) -> None:
-    request.scope["grocy_legacy_base_path"] = True
-
-
 async def stock_entry_code(session: AsyncSession, entry_id: str) -> str:
     entry = await stock_entry(session, entry_id) or {}
     # The GUI reference reads empty properties when the entry does not exist.
@@ -64,7 +61,7 @@ async def paper_response(
 @router.api_route(
     "/recipe/{recipe_id}/grocycode",
     methods=["GET", "HEAD"],
-    dependencies=[Depends(_legacy_page)],
+    dependencies=[Depends(legacy_page)],
     include_in_schema=False,
 )
 async def recipe_code(recipe_id: str, request: Request, _actor: AuthenticatedActor) -> Response:
@@ -74,7 +71,7 @@ async def recipe_code(recipe_id: str, request: Request, _actor: AuthenticatedAct
 @router.api_route(
     "/product/{product_id}/grocycode",
     methods=["GET", "HEAD"],
-    dependencies=[Depends(_legacy_page)],
+    dependencies=[Depends(legacy_page)],
     include_in_schema=False,
 )
 async def product_code(product_id: str, request: Request, _actor: AuthenticatedActor) -> Response:
@@ -84,7 +81,7 @@ async def product_code(product_id: str, request: Request, _actor: AuthenticatedA
 @router.api_route(
     "/chore/{chore_id}/grocycode",
     methods=["GET", "HEAD"],
-    dependencies=[Depends(_legacy_page)],
+    dependencies=[Depends(legacy_page)],
     include_in_schema=False,
 )
 async def chore_code(chore_id: str, request: Request, _actor: AuthenticatedActor) -> Response:
@@ -94,7 +91,7 @@ async def chore_code(chore_id: str, request: Request, _actor: AuthenticatedActor
 @router.api_route(
     "/battery/{battery_id}/grocycode",
     methods=["GET", "HEAD"],
-    dependencies=[Depends(_legacy_page)],
+    dependencies=[Depends(legacy_page)],
     include_in_schema=False,
 )
 async def battery_code(battery_id: str, request: Request, _actor: AuthenticatedActor) -> Response:
@@ -104,7 +101,7 @@ async def battery_code(battery_id: str, request: Request, _actor: AuthenticatedA
 @router.api_route(
     "/stockentry/{entry_id}/grocycode",
     methods=["GET", "HEAD"],
-    dependencies=[Depends(_legacy_page)],
+    dependencies=[Depends(legacy_page)],
     include_in_schema=False,
 )
 async def entry_code(
@@ -116,7 +113,7 @@ async def entry_code(
 @router.api_route(
     "/stockentry/{entry_id}/label",
     methods=["GET", "HEAD"],
-    dependencies=[Depends(_legacy_page)],
+    dependencies=[Depends(legacy_page)],
     include_in_schema=False,
 )
 async def entry_paper_label(

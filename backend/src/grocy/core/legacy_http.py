@@ -12,6 +12,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from grocy.compatibility.php import php_error
 from grocy.core.config import get_settings
 from grocy.core.errors import grocy_error_handler
+from grocy.core.request_context import mark_legacy_page, set_api_path
 from grocy.core.routing import HEALTH_PATH, is_legacy_api
 
 
@@ -94,14 +95,15 @@ def application_scope(scope: Scope) -> Scope:
         scope["path"][len(mount) :] if scope["path"].startswith(mount) else original[len(mount) :]
     )
     path = path or "/"
-    return {
+    mounted = {
         **scope,
         "path": path,
         "root_path": scope.get("root_path", "") + mount,
         "raw_path": raw[_raw_prefix_length(raw, mount) :] if raw else raw,
-        "grocy_api_path": path,
-        "grocy_legacy_base_path": is_legacy_api(path),
     }
+    set_api_path(mounted, path)
+    mark_legacy_page(mounted, is_legacy_api(path))
+    return mounted
 
 
 def _would_redirect_slashes(scope: Scope) -> bool:
@@ -132,7 +134,8 @@ class LegacyHttpMiddleware:
         if raw := scope.get("raw_path"):
             # Use the original URI so the ASGI server and TestClient take the same path.
             path = unquote_to_bytes(raw).decode("utf-8", "surrogateescape")
-            scope = {**scope, "path": path, "grocy_api_path": path}
+            scope = {**scope, "path": path}
+            set_api_path(scope, path)
         if scope["method"] == "OPTIONS":
             response = Response(headers={"Content-Type": "text/html; charset=UTF-8"})
             await response(scope, receive, send)

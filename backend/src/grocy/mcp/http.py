@@ -8,6 +8,7 @@ from starlette.routing import Mount, Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from grocy.core.errors import GrocyError
+from grocy.core.request_context import set_actor
 from grocy.db.session import get_session_factory
 from grocy.mcp.server import authenticate_http, create_mcp_server
 
@@ -30,7 +31,7 @@ class McpAuthGate:
             request = Request(scope)
             try:
                 async with get_session_factory()() as session:
-                    request.state.grocy_actor = await authenticate_http(request, session)
+                    set_actor(request, await authenticate_http(request, session))
             except GrocyError as error:
                 response = JSONResponse(
                     {"error_message": error.message, "error_code": error.code},

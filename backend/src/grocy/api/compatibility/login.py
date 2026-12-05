@@ -12,15 +12,11 @@ from grocy.compatibility.php import php_error
 from grocy.core.auth import AuthenticatedActor
 from grocy.core.deps import DbSession
 from grocy.core.errors import GrocyError, grocy_error_handler
+from grocy.core.request_context import legacy_page
 from grocy.core.urls import construct_url, request_base
 from grocy.domains.users import native_login
 
-
-async def native_page(request: Request) -> None:
-    request.scope["grocy_legacy_base_path"] = True
-
-
-router = APIRouter(tags=["authentication"], dependencies=[Depends(native_page)])
+router = APIRouter(tags=["authentication"], dependencies=[Depends(legacy_page)])
 
 
 @router.post("/login", include_in_schema=False)

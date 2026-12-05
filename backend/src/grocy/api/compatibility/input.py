@@ -14,6 +14,7 @@ from pydantic import BaseModel, model_validator
 
 from grocy.core.auth import authenticate_request, get_db_session, require_request_permission
 from grocy.core.errors import GrocyError
+from grocy.core.request_context import bound
 
 _FILTER_MARKER = "grocy_filtered_body"
 
@@ -75,9 +76,7 @@ class CompatibilityRoute(APIRoute):
                 actor = await authenticate_request(request, session)
                 if rule.permission_before_filter:
                     require_request_permission(request, actor)
-                request.state.grocy_session = session
-                request.state.grocy_actor = actor
-                try:
+                with bound(request, session, actor):
                     if request.headers.get("content-type") != "application/json":
                         raise GrocyError("Bad Content-Type")
                     purifier = getattr(
@@ -100,8 +99,5 @@ class CompatibilityRoute(APIRoute):
                         body = {str(index): value for index, value in enumerate(body)}
                     raw = json.dumps(body, ensure_ascii=False).encode()
                     return await original(FilteredRequest(request, raw))
-                finally:
-                    del request.state.grocy_actor
-                    del request.state.grocy_session
 
         return handle

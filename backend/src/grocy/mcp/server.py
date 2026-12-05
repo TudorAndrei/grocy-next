@@ -12,6 +12,7 @@ from grocy.core.actor import Actor
 from grocy.core.auth import authenticate_key, authenticate_request
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, NotFoundError
+from grocy.core.request_context import current_actor
 from grocy.db.session import get_session_factory
 from grocy.mcp import tools
 
@@ -154,7 +155,7 @@ def create_mcp_server(*, http: bool = False):
             return await authenticate_key(
                 session, settings.mcp_api_key or settings.dev_open_api_key
             )
-        if actor := getattr(request.state, "grocy_actor", None):
+        if actor := current_actor(request):
             session.info["actor_user_id"] = actor.user_id
             return actor
         return await authenticate_http(request, session)

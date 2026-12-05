@@ -11,20 +11,17 @@ from grocy.compatibility.php import PhpJSONResponse, php_error, php_json
 from grocy.core.auth import AuthenticatedActor, CurrentActor
 from grocy.core.config import get_settings
 from grocy.core.deps import DbSession
+from grocy.core.request_context import legacy_page
 from grocy.core.urls import request_base
 from grocy.domains.system.service import SystemService, localization
 
 router = APIRouter(tags=["system"])
 
 
-async def _legacy_page(request: Request) -> None:
-    request.scope["grocy_legacy_base_path"] = True
-
-
 @router.api_route(
     "/manifest",
     methods=["GET", "HEAD"],
-    dependencies=[Depends(_legacy_page)],
+    dependencies=[Depends(legacy_page)],
     include_in_schema=False,
 )
 async def manifest(request: Request, _actor: AuthenticatedActor) -> Response:

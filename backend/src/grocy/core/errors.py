@@ -4,6 +4,7 @@ from typing import Any
 from fastapi import Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from grocy.core.request_context import is_legacy_page
 from grocy.core.routing import is_legacy_api
 from grocy.core.urls import construct_url, request_base
 
@@ -41,7 +42,7 @@ class ConflictError(GrocyError):
 
 async def grocy_error_handler(_request: Request, exc: Exception) -> Response:
     assert isinstance(exc, GrocyError)
-    if _request.scope.get("grocy_legacy_base_path"):
+    if is_legacy_page(_request):
         if isinstance(exc, UnauthorizedError):
             return Response(
                 status_code=302,

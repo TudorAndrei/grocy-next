@@ -8,6 +8,7 @@ from grocy.core.auth import AuthenticatedActor, CurrentActor
 from grocy.core.config import get_settings
 from grocy.core.deps import DbSession
 from grocy.core.errors import GrocyError
+from grocy.core.request_context import legacy_page
 from grocy.core.urls import construct_url, request_base
 from grocy.domains.files.service import FilesService
 from grocy.domains.system.service import SystemService, localization
@@ -50,14 +51,10 @@ async def file_request(
     )
 
 
-async def _legacy_page(request: Request) -> None:
-    request.scope["grocy_legacy_base_path"] = True
-
-
 @router.api_route(
     "/files/{group}/{file_name}",
     methods=["GET", "HEAD"],
-    dependencies=[Depends(_legacy_page)],
+    dependencies=[Depends(legacy_page)],
     include_in_schema=False,
 )
 async def show_file(
