@@ -24,7 +24,7 @@ import {
 } from "../ui";
 import { Nutrition, NutritionHistory } from "./Nutrition";
 import { Ruler, relativeDays, type RulerItem } from "./Ruler";
-import { Picture, PrintLabel, PrintResult, printing } from "./Media";
+import { Grocycode, Picture, PrintLabel, PrintResult, printing } from "./Media";
 
 const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
 
@@ -1053,6 +1053,7 @@ export function Stock(p: { api: Api }) {
               />
               <Feedback error={op.error()} success={op.success()} />
               <PrintLabel api={p.api} path={`/api/stock/products/${product()}/printlabel`} />
+              <Grocycode api={p.api} path={`/api/v2/products/${product()}/grocycode`} />
               <Action
                 label="Edit product details"
                 icon="pencil"

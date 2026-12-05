@@ -1,4 +1,4 @@
-import { cleanup, Image, Picker, signal, Text, View } from "nsh";
+import { cleanup, Image, openUrl, Picker, signal, Text, View } from "nsh";
 import { Api, message, type Row } from "../api";
 import { changes, remote } from "../data";
 import { Action, Icon, Note } from "../ui";
@@ -151,18 +151,18 @@ export function fileKey(name: string): string {
   return btoa(String.fromCharCode(...new TextEncoder().encode(name)));
 }
 /** A stored name the server accepts, unique, whose encoded form has no path separator. */
-function storedName(original: string, type: string): string {
+function storedName(original: string, type: string, fallback = "picture"): string {
   const base =
     original
       .replace(/\.[^.]*$/, "")
       .replace(/[^A-Za-z0-9_-]+/g, "-")
-      .slice(0, 40) || "picture";
+      .slice(0, 40) || fallback;
   const extension =
     /\.([A-Za-z0-9]{1,5})$/.exec(original)?.[1]?.toLowerCase() ??
     ({ "image/png": "png", "image/gif": "gif", "image/webp": "webp" } as Record<string, string>)[
       type
     ] ??
-    "jpg";
+    (fallback === "picture" ? "jpg" : "bin");
   for (;;) {
     const name = `${Math.random().toString(36).slice(2, 10)}_${base}.${extension}`;
     if (!fileKey(name).includes("/")) return name;
@@ -314,6 +314,187 @@ export function Picture(p: {
           {file() ? (
             <Action
               label="Remove picture"
+              icon="trash"
+              quiet
+              disabled={busy()}
+              onPress={() => removing.set(true)}
+            />
+          ) : null}
+        </View>
+      )}
+      <PrintResult error={error()} success={success()} />
+    </View>
+  );
+}
+
+/** Opens a URL outside the app, and says so when nothing on the device can. */
+export async function openOutside(url: string): Promise<void> {
+  const result = await openUrl(url);
+  if (!result.opened) throw new Error("No app on this device can open the file.");
+}
+
+/** A quiet action that opens a server file in the system, with one line for its result. */
+export function Download(p: {
+  /** The address to open, already authorized (for example a calendar sharing link). */
+  url: () => string;
+  label: string;
+  done: string;
+  quiet?: boolean;
+}) {
+  let active = true;
+  cleanup(() => {
+    active = false;
+  });
+  const busy = signal(false),
+    error = signal(""),
+    success = signal("");
+  async function run() {
+    if (busy()) return;
+    busy.set(true);
+    error.set("");
+    success.set("");
+    try {
+      await openOutside(p.url());
+      if (active) success.set(p.done);
+    } catch (e) {
+      if (active) error.set(message(e));
+    } finally {
+      if (active) busy.set(false);
+    }
+  }
+  return (
+    <View class="gap-2">
+      <Action label={p.label} quiet={p.quiet} disabled={busy()} onPress={() => void run()} />
+      <PrintResult error={error()} success={success()} />
+    </View>
+  );
+}
+
+/** "Download Grocycode": the barcode image for a product, chore, battery or recipe. */
+export function Grocycode(p: { api: Api; path: string }) {
+  return (
+    <Download
+      url={() => p.api.authorizedUrl(`${p.path}?download=true`)}
+      label="Download Grocycode"
+      done="Grocycode opened."
+      quiet
+    />
+  );
+}
+
+/**
+ * An equipment record's instruction manual: any file, kept as a Grocy file in
+ * `equipmentmanuals` and named by `instruction_manual_file_name`.
+ */
+export function Manual(p: {
+  api: Api;
+  id: number;
+  name: string;
+  file?: string | null;
+  onChange?: (file: string | null) => void;
+}) {
+  let active = true;
+  cleanup(() => {
+    active = false;
+  });
+  const file = signal(p.file ? String(p.file) : ""),
+    busy = signal(false),
+    error = signal(""),
+    success = signal(""),
+    removing = signal(false);
+  const group = "equipmentmanuals";
+  async function run(action: () => Promise<string>) {
+    if (busy()) return;
+    busy.set(true);
+    error.set("");
+    success.set("");
+    try {
+      const text = await action();
+      if (!active) return;
+      success.set(text);
+      changes.set(changes() + 1);
+    } catch (e) {
+      if (active) error.set(message(e));
+    } finally {
+      if (active) busy.set(false);
+    }
+  }
+  const choose = () =>
+    run(async () => {
+      const picked = await Picker.pickFiles({ maxSize: 50 * 1024 * 1024 });
+      const chosen = picked[0];
+      if (!chosen) return "";
+      if (!chosen.file) throw new Error(`${chosen.name} is too large to upload.`);
+      const name = storedName(chosen.name || "manual", chosen.type, "manual");
+      await p.api.raw(`/api/files/${group}/${fileKey(name)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: chosen.file,
+      });
+      await p.api.save("equipment", { instruction_manual_file_name: name }, p.id);
+      const previous = file();
+      if (previous)
+        await p.api
+          .raw(`/api/files/${group}/${fileKey(previous)}`, { method: "DELETE" })
+          .catch(() => {});
+      file.set(name);
+      p.onChange?.(name);
+      return "Manual saved.";
+    });
+  const remove = () =>
+    run(async () => {
+      const previous = file();
+      await p.api.save("equipment", { instruction_manual_file_name: null }, p.id);
+      file.set("");
+      removing.set(false);
+      p.onChange?.(null);
+      await p.api
+        .raw(`/api/files/${group}/${fileKey(previous)}`, { method: "DELETE" })
+        .catch(() => {});
+      return "Manual removed.";
+    });
+  const show = () =>
+    run(async () => {
+      await openOutside(p.api.authorizedUrl(`/api/files/${group}/${fileKey(file())}`));
+      return "Manual opened.";
+    });
+  return (
+    <View class="gap-3">
+      <Text class="text-[13px] font-medium text-muted-foreground">Instruction manual</Text>
+      {file() ? <Note>{file().replace(/^[a-z0-9]+_/, "")}</Note> : <Note>No manual yet.</Note>}
+      {removing() ? (
+        <View class="rounded-lg bg-danger-soft px-3 py-2.5 gap-2">
+          <View class="flex-row items-center gap-2">
+            <Icon name="alert" size={15} tint="destructive" />
+            <Text role="alert" class="text-sm text-foreground flex-1">
+              {`Remove the manual of ${p.name}? This cannot be undone.`}
+            </Text>
+          </View>
+          <View class="flex-row gap-2 justify-end">
+            <Action label="Keep manual" quiet onPress={() => removing.set(false)} />
+            <Action
+              label="Confirm manual removal"
+              danger
+              icon="trash"
+              disabled={busy()}
+              onPress={() => void remove()}
+            />
+          </View>
+        </View>
+      ) : (
+        <View class="flex-row flex-wrap gap-2">
+          {file() ? (
+            <Action label="Open manual" disabled={busy()} onPress={() => void show()} />
+          ) : null}
+          <Action
+            label={file() ? "Replace manual" : "Add manual"}
+            icon={file() ? "pencil" : "plus"}
+            disabled={busy()}
+            onPress={() => void choose()}
+          />
+          {file() ? (
+            <Action
+              label="Remove manual"
               icon="trash"
               quiet
               disabled={busy()}
