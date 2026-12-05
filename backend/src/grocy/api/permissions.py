@@ -1,156 +1,226 @@
-"""The permission that each API request needs."""
+"""The permission that each API request needs, as one ordered rule table."""
 
-from fastapi import Request
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+
+from starlette.requests import HTTPConnection
 
 from grocy.compatibility.php import loose_equals, php_error
 from grocy.core.actor import Actor
 from grocy.core.errors import GrocyError
 from grocy.core.request_context import api_path
 
-
-def require_request_permission(request: Request, actor: Actor) -> None:
-    permission = request_permission(request, actor.user_id)
-    try:
-        actor.require(permission)
-    except GrocyError:
-        path = request.url.path.removeprefix("/api/")
-        action = path.rsplit("/", 1)[-1]
-        # These upstream controllers catch PermissionMissingException and return JSON.
-        if path.startswith("chores/") and action in {"execute", "undo"}:
-            raise GrocyError(f"Permission missing: {permission}", code=None) from None
-        if path.startswith("users/") and action == "permissions":
-            raise GrocyError(
-                f"Permission missing: {permission}", status_code=403, code=None
-            ) from None
-        if not path.startswith("v2/"):
-            raise php_error(f"Permission missing: {permission}", status_code=403) from None
-        raise
+_READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
-def request_permission(request: Request, user_id: int | None = None) -> str:
-    path = api_path(request).removeprefix("/api/")
-    action = path.rsplit("/", 1)[-1]
-    write = request.method not in {"GET", "HEAD", "OPTIONS"}
-    if (
-        path.startswith(
-            ("v2/mcp", "v2/files/", "v2/user/settings", "user/settings", "files/", "system")
-        )
-        or path == "user"
-    ):
-        return ""
-    if path.startswith("v2/api-keys"):
-        return "ADMIN"
-    if path.startswith("users"):
-        if action == "permissions":
-            return "ADMIN"
-        if not write:
-            return "USERS_READ"
-        if request.method == "POST":
-            return "USERS_CREATE"
-        if request.method == "PUT" and loose_equals(action, user_id):
-            return "USERS_EDIT_SELF"
-        return "USERS_EDIT"
-    if not path.startswith("v2/"):
-        if "/external-lookup/" in path:
-            return "MASTER_DATA_EDIT"
-        if not write:
-            return ""
-        if (path.startswith("recipes/") and action == "copy") or (
-            path.startswith("chores/") and action == "calculate-next-assignments"
-        ):
-            return ""
-        if path.startswith("chores/") and "/merge/" in path:
-            return "MASTER_DATA_EDIT"
-    if write:
-        actions = {
-            ("chores", "execute"): "CHORE_TRACK_EXECUTION",
-            ("chores", "undo"): "CHORE_UNDO_EXECUTION",
-            ("batteries", "charge"): "BATTERIES_TRACK_CHARGE_CYCLE",
-            ("batteries", "undo"): "BATTERIES_UNDO_CHARGE_CYCLE",
-            ("tasks", "complete"): "TASKS_MARK_COMPLETED",
-            ("tasks", "undo"): "TASKS_UNDO_EXECUTION",
-        }
-        if permission := actions.get((path.split("/")[0], action)):
-            return permission
-    if path.startswith(("recipes/", "v2/recipes/")) and write:
-        if action == "consume":
-            return "STOCK_CONSUME"
-        if action == "add-not-fulfilled-products-to-shoppinglist":
-            return "SHOPPINGLIST_ITEMS_ADD"
-    if path.startswith("stock/shoppinglist"):
+@dataclass(frozen=True, slots=True)
+class _Target:
+    path: str
+    action: str
+    method: str
+    user_id: int | None
+
+    @property
+    def write(self) -> bool:
+        return self.method not in _READ_METHODS
+
+    @property
+    def legacy(self) -> bool:
+        return not self.path.startswith("v2/")
+
+    @property
+    def entity(self) -> str:
+        return self.path.split("/")[1]
+
+
+def _json_400(message: str) -> GrocyError:
+    return GrocyError(message, code=None)
+
+
+def _json_403(message: str) -> GrocyError:
+    return GrocyError(message, status_code=403, code=None)
+
+
+@dataclass(frozen=True, slots=True)
+class _Rule:
+    """A rule matches when every condition that it sets is true. The first match wins."""
+
+    permission: str
+    prefixes: tuple[str, ...] = ()
+    path: str | None = None
+    contains: str | None = None
+    actions: frozenset[str] | None = None
+    entities: frozenset[str] | None = None
+    methods: frozenset[str] | None = None
+    write: bool | None = None
+    legacy: bool | None = None
+    when: Callable[[_Target], bool] | None = None
+    # The upstream controller catches PermissionMissingException and answers with JSON.
+    denied: Callable[[str], GrocyError] | None = None
+
+    def matches(self, target: _Target) -> bool:
         return (
-            "SHOPPINGLIST_ITEMS_DELETE"
-            if action in {"clear", "remove-product"}
-            else "SHOPPINGLIST_ITEMS_ADD"
-        )
-    if path.startswith("v2/shopping"):
-        return "SHOPPINGLIST"
-    if path.startswith("stock"):
-        if "/external-lookup/" in path:
-            return "MASTER_DATA_EDIT"
-        if write and (action == "undo" or path.startswith("stock/entry/") or "/merge/" in path):
-            return "STOCK_EDIT"
-        actions = {
-            "add": "PURCHASE",
-            "consume": "CONSUME",
-            "open": "OPEN",
-            "inventory": "INVENTORY",
-            "transfer": "TRANSFER",
-        }
-        return f"STOCK_{actions[action]}" if write and action in actions else "STOCK"
-    if path.startswith("chores/") and action == "reschedule":
-        return "MASTER_DATA_EDIT"
-    if "nutrition" in path:
-        return "STOCK" if not write or action == "proposals" else "MASTER_DATA_EDIT"
-    if "meal-plan" in path:
-        return "RECIPES_MEALPLAN"
-    if path.startswith("objects/"):
-        entity = path.split("/")[1]
-        if entity == "api_keys":
-            # Native DeleteObject explicitly allows API-key deletion; Add/Edit still
-            # check master-data access before rejecting this NoEdit entity.
-            return "" if request.method == "DELETE" else "MASTER_DATA_EDIT"
-        if entity == "permission_hierarchy":
-            return ""
-        if write and entity in {"shopping_list", "shopping_lists"}:
-            return (
-                "SHOPPINGLIST_ITEMS_DELETE"
-                if request.method == "DELETE"
-                else "SHOPPINGLIST_ITEMS_ADD"
+            (not self.prefixes or target.path.startswith(self.prefixes))
+            and (self.path is None or target.path == self.path)
+            and (self.contains is None or self.contains in target.path)
+            and (self.actions is None or target.action in self.actions)
+            and (
+                self.entities is None
+                or (target.path.startswith("objects/") and target.entity in self.entities)
             )
-        if write and entity in {
-            "chores",
-            "batteries",
-            "tasks",
-            "task_categories",
-            "meal_plan_sections",
-        }:
-            return "MASTER_DATA_EDIT"
-        groups = {
-            "meal_plan": "RECIPES_MEALPLAN",
-            "meal_plan_sections": "RECIPES_MEALPLAN",
-            "recipes": "RECIPES",
-            "recipes_pos": "RECIPES",
-            "recipes_nestings": "RECIPES",
-            "chores": "CHORES",
-            "chores_log": "CHORES",
-            "tasks": "TASKS",
-            "task_categories": "TASKS",
-            "batteries": "BATTERIES",
-            "battery_charge_cycles": "BATTERIES",
-            "equipment": "EQUIPMENT",
-            "shopping_list": "SHOPPINGLIST",
-            "shopping_lists": "SHOPPINGLIST",
-        }
-        return groups.get(entity, "MASTER_DATA_EDIT" if write else "STOCK")
-    for prefix, permission in (
-        ("recipes", "RECIPES"),
-        ("v2/recipes", "RECIPES"),
-        ("chores", "CHORES"),
-        ("tasks", "TASKS"),
-        ("batteries", "BATTERIES"),
-        ("calendar", "CALENDAR"),
-    ):
-        if path.startswith(prefix):
-            return permission
-    return "MASTER_DATA_EDIT" if write else "STOCK"
+            and (self.methods is None or target.method in self.methods)
+            and (self.write is None or target.write == self.write)
+            and (self.legacy is None or target.legacy == self.legacy)
+            and (self.when is None or self.when(target))
+        )
+
+
+def _rule(
+    permission: str,
+    *prefixes: str,
+    path: str | None = None,
+    contains: str | None = None,
+    actions: Iterable[str] | None = None,
+    entities: Iterable[str] | None = None,
+    methods: Iterable[str] | None = None,
+    write: bool | None = None,
+    legacy: bool | None = None,
+    when: Callable[[_Target], bool] | None = None,
+    denied: Callable[[str], GrocyError] | None = None,
+) -> _Rule:
+    def values(items: Iterable[str] | None) -> frozenset[str] | None:
+        return None if items is None else frozenset(items)
+
+    return _Rule(
+        permission,
+        prefixes,
+        path,
+        contains,
+        values(actions),
+        values(entities),
+        values(methods),
+        write,
+        legacy,
+        when,
+        denied,
+    )
+
+
+_SHOPPING_LISTS = ("shopping_list", "shopping_lists")
+_OBJECT_GROUPS = {
+    "RECIPES_MEALPLAN": ("meal_plan", "meal_plan_sections"),
+    "RECIPES": ("recipes", "recipes_pos", "recipes_nestings"),
+    "CHORES": ("chores", "chores_log"),
+    "TASKS": ("tasks", "task_categories"),
+    "BATTERIES": ("batteries", "battery_charge_cycles"),
+    "EQUIPMENT": ("equipment",),
+    "SHOPPINGLIST": _SHOPPING_LISTS,
+}
+
+_RULES: tuple[_Rule, ...] = (
+    _rule("", "v2/mcp", "v2/files/", "v2/user/settings", "user/settings", "files/", "system"),
+    _rule("", path="user"),
+    _rule("ADMIN", "v2/api-keys"),
+    _rule("ADMIN", "users", actions={"permissions"}, denied=_json_403),
+    _rule("USERS_READ", "users", write=False),
+    _rule("USERS_CREATE", "users", methods={"POST"}),
+    _rule(
+        "USERS_EDIT_SELF",
+        "users",
+        methods={"PUT"},
+        when=lambda target: loose_equals(target.action, target.user_id),
+    ),
+    _rule("USERS_EDIT", "users"),
+    # Grocy reads need no permission, except product lookups that can create products.
+    _rule("MASTER_DATA_EDIT", contains="/external-lookup/", legacy=True),
+    _rule("", legacy=True, write=False),
+    _rule("", "recipes/", actions={"copy"}, legacy=True),
+    _rule("", "chores/", actions={"calculate-next-assignments"}, legacy=True),
+    _rule("MASTER_DATA_EDIT", "chores/", contains="/merge/", legacy=True),
+    _rule(
+        "CHORE_TRACK_EXECUTION",
+        "chores/",
+        actions={"execute"},
+        write=True,
+        denied=_json_400,
+    ),
+    _rule("CHORE_UNDO_EXECUTION", "chores/", actions={"undo"}, write=True, denied=_json_400),
+    _rule("BATTERIES_TRACK_CHARGE_CYCLE", "batteries/", actions={"charge"}, write=True),
+    _rule("BATTERIES_UNDO_CHARGE_CYCLE", "batteries/", actions={"undo"}, write=True),
+    _rule("TASKS_MARK_COMPLETED", "tasks/", actions={"complete"}, write=True),
+    _rule("TASKS_UNDO_EXECUTION", "tasks/", actions={"undo"}, write=True),
+    _rule("STOCK_CONSUME", "recipes/", "v2/recipes/", actions={"consume"}, write=True),
+    _rule(
+        "SHOPPINGLIST_ITEMS_ADD",
+        "recipes/",
+        "v2/recipes/",
+        actions={"add-not-fulfilled-products-to-shoppinglist"},
+        write=True,
+    ),
+    _rule("SHOPPINGLIST_ITEMS_DELETE", "stock/shoppinglist", actions={"clear", "remove-product"}),
+    _rule("SHOPPINGLIST_ITEMS_ADD", "stock/shoppinglist"),
+    _rule("SHOPPINGLIST", "v2/shopping"),
+    _rule("STOCK_EDIT", "stock", actions={"undo"}, write=True),
+    _rule("STOCK_EDIT", "stock/entry/", write=True),
+    _rule("STOCK_EDIT", "stock", contains="/merge/", write=True),
+    _rule("STOCK_PURCHASE", "stock", actions={"add"}, write=True),
+    _rule("STOCK_CONSUME", "stock", actions={"consume"}, write=True),
+    _rule("STOCK_OPEN", "stock", actions={"open"}, write=True),
+    _rule("STOCK_INVENTORY", "stock", actions={"inventory"}, write=True),
+    _rule("STOCK_TRANSFER", "stock", actions={"transfer"}, write=True),
+    _rule("STOCK", "stock"),
+    _rule("MASTER_DATA_EDIT", "chores/", actions={"reschedule"}),
+    _rule("STOCK", contains="nutrition", write=False),
+    _rule("STOCK", contains="nutrition", actions={"proposals"}),
+    _rule("MASTER_DATA_EDIT", contains="nutrition"),
+    _rule("RECIPES_MEALPLAN", contains="meal-plan"),
+    # Native DeleteObject allows API-key deletion. Add and Edit check master-data access
+    # before they reject this NoEdit entity.
+    _rule("", entities={"api_keys"}, methods={"DELETE"}),
+    _rule("MASTER_DATA_EDIT", entities={"api_keys"}),
+    _rule("", entities={"permission_hierarchy"}),
+    _rule("SHOPPINGLIST_ITEMS_DELETE", entities=_SHOPPING_LISTS, methods={"DELETE"}),
+    _rule("SHOPPINGLIST_ITEMS_ADD", entities=_SHOPPING_LISTS, write=True),
+    _rule(
+        "MASTER_DATA_EDIT",
+        entities={"chores", "batteries", "tasks", "task_categories", "meal_plan_sections"},
+        write=True,
+    ),
+    *(_rule(permission, entities=entities) for permission, entities in _OBJECT_GROUPS.items()),
+    _rule("MASTER_DATA_EDIT", "objects/", write=True),
+    _rule("STOCK", "objects/"),
+    _rule("RECIPES", "recipes", "v2/recipes"),
+    _rule("CHORES", "chores"),
+    _rule("TASKS", "tasks"),
+    _rule("BATTERIES", "batteries"),
+    _rule("CALENDAR", "calendar"),
+    _rule("MASTER_DATA_EDIT", write=True),
+    _rule("STOCK"),
+)
+
+
+def _target(request: HTTPConnection, user_id: int | None) -> _Target:
+    path = api_path(request).removeprefix("/api/")
+    return _Target(path, path.rsplit("/", 1)[-1], request.scope["method"], user_id)
+
+
+def _match(target: _Target) -> _Rule:
+    return next(rule for rule in _RULES if rule.matches(target))
+
+
+def request_permission(request: HTTPConnection, user_id: int | None = None) -> str:
+    return _match(_target(request, user_id)).permission
+
+
+def require_request_permission(request: HTTPConnection, actor: Actor) -> None:
+    target = _target(request, actor.user_id)
+    rule = _match(target)
+    try:
+        actor.require(rule.permission)
+    except GrocyError:
+        message = f"Permission missing: {rule.permission}"
+        if rule.denied is not None:
+            raise rule.denied(message) from None
+        if target.legacy:
+            raise php_error(message, status_code=403) from None
+        raise
