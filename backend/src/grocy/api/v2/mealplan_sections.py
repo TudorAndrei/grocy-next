@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 from grocy.api.auth import AuthenticatedActor
 from grocy.api.v2.schemas import MealPlanSectionRow
-from grocy.core.deps import DbSession
+from grocy.core.auth import DbSession
 from grocy.domains.recipes.sections import mealplan_section_editor, mealplan_sections
 
 router = APIRouter(tags=["mealplan"])

@@ -15,7 +15,7 @@ from grocy.api.v2.schemas import (
     Row,
     UserField,
 )
-from grocy.core.deps import DbSession
+from grocy.core.auth import DbSession
 from grocy.domains.recipes.forms import recipe_form_context, recipe_ingredient_context
 
 router = APIRouter(tags=["recipes"])

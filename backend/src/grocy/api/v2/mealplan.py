@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 from grocy.api.auth import CurrentActor
 from grocy.api.v2.schemas import StockBooking
-from grocy.core.deps import DbSession
+from grocy.core.auth import DbSession
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.db.models.mealplan import MealPlanEntry
 from grocy.domains.products.service import ProductsService

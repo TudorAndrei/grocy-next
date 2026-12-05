@@ -16,12 +16,13 @@ from grocy.compatibility.php import (
     int_argument,
     intval,
 )
-from grocy.core.deps import DbSession, ShoppingSvc, StockSvc
+from grocy.core.auth import DbSession
 from grocy.core.errors import GrocyError
 from grocy.core.php_values import empty, is_numeric
 from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.db.native_schema import SCHEMA
 from grocy.domains.printing import product_label, stock_entry, stock_label
+from grocy.domains.shopping.service import ShoppingService
 from grocy.domains.stock.legacy_consume import LegacyStockConsumption
 from grocy.domains.stock.service import StockService
 
@@ -29,7 +30,8 @@ router = APIRouter(tags=["stock"])
 
 
 @router.get("/api/stock")
-async def stock_overview(_actor: CurrentActor, stock: StockSvc) -> list[dict[str, Any]]:
+async def stock_overview(_actor: CurrentActor, session: DbSession) -> list[dict[str, Any]]:
+    stock = StockService(session)
     return await stock.current_stock()
 
 
@@ -37,8 +39,9 @@ async def stock_overview(_actor: CurrentActor, stock: StockSvc) -> list[dict[str
 async def stock_volatile(
     request: Request,
     _actor: CurrentActor,
-    stock: StockSvc,
+    session: DbSession,
 ) -> dict[str, Any]:
+    stock = StockService(session)
     value = query_parameters(request.scope["query_string"]).get("due_soon_days")
     days = intval(value) if not empty(value) and is_numeric(value) else 5
     return await stock.volatile(due_soon_days=days)
@@ -62,8 +65,9 @@ async def stock_edit_entry(
     entry_id: str,
     body: StockInput,
     actor: AuthenticatedActor,
-    stock: StockSvc,
+    session: DbSession,
 ) -> list[dict[str, Any]]:
+    stock = StockService(session)
     fields: dict[str, Any] = {
         "amount": body.amount,
         "best_before_date": body.best_before_date,
@@ -88,8 +92,9 @@ async def _label_details(stock: StockService, product_id: int) -> dict[str, Any]
 
 @router.get("/api/stock/entry/{entry_id}/printlabel")
 async def stock_entry_printlabel(
-    entry_id: str, _actor: CurrentActor, session: DbSession, stock: StockSvc
+    entry_id: str, _actor: CurrentActor, session: DbSession
 ) -> Response:
+    stock = StockService(session)
     entry = await stock_entry(session, entry_id)
     if entry is None:
         raise argument_error(
@@ -101,7 +106,10 @@ async def stock_entry_printlabel(
 
 
 @router.get("/api/stock/products/{product_id}")
-async def stock_product(product_id: str, _actor: CurrentActor, stock: StockSvc) -> dict[str, Any]:
+async def stock_product(
+    product_id: str, _actor: CurrentActor, session: DbSession
+) -> dict[str, Any]:
+    stock = StockService(session)
     identity = int_argument(
         product_id, "Grocy\\Services\\StockService::GetProductDetails", "productId"
     )
@@ -148,7 +156,10 @@ async def _product_stock_rows(
 
 
 @router.get("/api/stock/products/{product_id}/price-history")
-async def stock_price_history(product_id: str, _actor: CurrentActor, stock: StockSvc) -> list[dict]:
+async def stock_price_history(
+    product_id: str, _actor: CurrentActor, session: DbSession
+) -> list[dict]:
+    stock = StockService(session)
     identity = int_argument(
         product_id, "Grocy\\Services\\StockService::GetProductPriceHistory", "productId"
     )
@@ -157,8 +168,9 @@ async def stock_price_history(product_id: str, _actor: CurrentActor, stock: Stoc
 
 @router.post("/api/stock/products/{product_id}/add")
 async def stock_add(
-    product_id: str, body: StockInput, actor: AuthenticatedActor, stock: StockSvc
+    product_id: str, body: StockInput, actor: AuthenticatedActor, session: DbSession
 ) -> list[dict[str, Any]]:
+    stock = StockService(session)
     return await stock.purchase(
         actor,
         body.record_id,
@@ -177,8 +189,9 @@ async def stock_add(
 
 @router.post("/api/stock/products/{product_id}/consume")
 async def stock_consume(
-    product_id: str, body: StockInput, actor: AuthenticatedActor, stock: StockSvc
+    product_id: str, body: StockInput, actor: AuthenticatedActor, session: DbSession
 ) -> Response:
+    stock = StockService(session)
     legacy = LegacyStockConsumption(stock.session)
     transaction = await legacy.consume(
         actor,
@@ -197,8 +210,9 @@ async def stock_consume(
 
 @router.post("/api/stock/products/{product_id}/open")
 async def stock_open(
-    product_id: str, body: StockInput, actor: AuthenticatedActor, stock: StockSvc
+    product_id: str, body: StockInput, actor: AuthenticatedActor, session: DbSession
 ) -> list[dict[str, Any]]:
+    stock = StockService(session)
     return await stock.open(
         actor,
         body.record_id,
@@ -210,8 +224,9 @@ async def stock_open(
 
 @router.post("/api/stock/products/{product_id}/transfer")
 async def stock_transfer(
-    product_id: str, body: StockInput, actor: AuthenticatedActor, stock: StockSvc
+    product_id: str, body: StockInput, actor: AuthenticatedActor, session: DbSession
 ) -> list[dict[str, Any]]:
+    stock = StockService(session)
     return await stock.transfer(
         actor,
         body.record_id,
@@ -224,8 +239,9 @@ async def stock_transfer(
 
 @router.post("/api/stock/products/{product_id}/inventory")
 async def stock_inventory(
-    product_id: str, body: StockInput, actor: AuthenticatedActor, stock: StockSvc
+    product_id: str, body: StockInput, actor: AuthenticatedActor, session: DbSession
 ) -> list[dict[str, Any]]:
+    stock = StockService(session)
     details = await stock.product_details(body.record_id)
     product = details["product"]
     tare = product["enable_tare_weight_handling"] == 1
@@ -257,8 +273,9 @@ async def stock_inventory(
 
 @router.get("/api/stock/products/{product_id}/printlabel")
 async def stock_product_printlabel(
-    product_id: str, _actor: CurrentActor, stock: StockSvc
+    product_id: str, _actor: CurrentActor, session: DbSession
 ) -> Response:
+    stock = StockService(session)
     product = int_argument(
         product_id, "Grocy\\Services\\StockService::GetProductDetails", "productId"
     )
@@ -272,8 +289,9 @@ async def stock_merge_products(
     product_id_to_keep: str,
     product_id_to_remove: str,
     _actor: CurrentActor,
-    stock: StockSvc,
+    session: DbSession,
 ) -> Response:
+    stock = StockService(session)
     keep, remove = filter_int(product_id_to_keep), filter_int(product_id_to_remove)
     if keep is None or remove is None:
         raise GrocyError(
@@ -286,44 +304,45 @@ async def stock_merge_products(
 
 
 @router.get("/api/stock/products/by-barcode/{barcode}")
-async def stock_product_by_barcode(barcode: str, _actor: CurrentActor, stock: StockSvc) -> dict:
+async def stock_product_by_barcode(barcode: str, _actor: CurrentActor, session: DbSession) -> dict:
+    stock = StockService(session)
     identity = await stock.products.id_from_barcode(barcode)
     return await stock.product_details(identity)
 
 
 @router.post("/api/stock/products/by-barcode/{barcode}/add")
 async def stock_add_by_barcode(
-    barcode: str, body: StockInput, actor: AuthenticatedActor, stock: StockSvc
+    barcode: str, body: StockInput, actor: AuthenticatedActor, session: DbSession
 ) -> list[dict[str, Any]]:
-    return await stock_add(str(body.record_id), body, actor, stock)
+    return await stock_add(str(body.record_id), body, actor, session)
 
 
 @router.post("/api/stock/products/by-barcode/{barcode}/consume")
 async def stock_consume_by_barcode(
-    barcode: str, body: StockInput, actor: AuthenticatedActor, stock: StockSvc
+    barcode: str, body: StockInput, actor: AuthenticatedActor, session: DbSession
 ) -> Response:
-    return await stock_consume(str(body.record_id), body, actor, stock)
+    return await stock_consume(str(body.record_id), body, actor, session)
 
 
 @router.post("/api/stock/products/by-barcode/{barcode}/open")
 async def stock_open_by_barcode(
-    barcode: str, body: StockInput, actor: AuthenticatedActor, stock: StockSvc
+    barcode: str, body: StockInput, actor: AuthenticatedActor, session: DbSession
 ) -> list[dict[str, Any]]:
-    return await stock_open(str(body.record_id), body, actor, stock)
+    return await stock_open(str(body.record_id), body, actor, session)
 
 
 @router.post("/api/stock/products/by-barcode/{barcode}/transfer")
 async def stock_transfer_by_barcode(
-    barcode: str, body: StockInput, actor: AuthenticatedActor, stock: StockSvc
+    barcode: str, body: StockInput, actor: AuthenticatedActor, session: DbSession
 ) -> list[dict[str, Any]]:
-    return await stock_transfer(str(body.record_id), body, actor, stock)
+    return await stock_transfer(str(body.record_id), body, actor, session)
 
 
 @router.post("/api/stock/products/by-barcode/{barcode}/inventory")
 async def stock_inventory_by_barcode(
-    barcode: str, body: StockInput, actor: AuthenticatedActor, stock: StockSvc
+    barcode: str, body: StockInput, actor: AuthenticatedActor, session: DbSession
 ) -> list[dict[str, Any]]:
-    return await stock_inventory(str(body.record_id), body, actor, stock)
+    return await stock_inventory(str(body.record_id), body, actor, session)
 
 
 @router.get("/api/stock/locations/{location_id}/entries")
@@ -348,31 +367,36 @@ async def stock_location_entries(
 
 
 @router.post("/api/stock/shoppinglist/add-missing-products", status_code=204)
-async def stock_shopping_add_missing(body: ShoppingInput, shopping: ShoppingSvc) -> Response:
+async def stock_shopping_add_missing(body: ShoppingInput, session: DbSession) -> Response:
+    shopping = ShoppingService(session)
     await shopping.add_missing_products(shopping_list_id=body.list_id)
     return Response(status_code=204)
 
 
 @router.post("/api/stock/shoppinglist/add-overdue-products", status_code=204)
-async def stock_shopping_add_overdue(body: ShoppingInput, shopping: ShoppingSvc) -> Response:
+async def stock_shopping_add_overdue(body: ShoppingInput, session: DbSession) -> Response:
+    shopping = ShoppingService(session)
     await shopping.add_overdue_products(shopping_list_id=body.list_id)
     return Response(status_code=204)
 
 
 @router.post("/api/stock/shoppinglist/add-expired-products", status_code=204)
-async def stock_shopping_add_expired(body: ShoppingInput, shopping: ShoppingSvc) -> Response:
+async def stock_shopping_add_expired(body: ShoppingInput, session: DbSession) -> Response:
+    shopping = ShoppingService(session)
     await shopping.add_expired_products(shopping_list_id=body.list_id)
     return Response(status_code=204)
 
 
 @router.post("/api/stock/shoppinglist/clear", status_code=204)
-async def stock_shopping_clear(body: ShoppingInput, shopping: ShoppingSvc) -> Response:
+async def stock_shopping_clear(body: ShoppingInput, session: DbSession) -> Response:
+    shopping = ShoppingService(session)
     await shopping.clear_list(shopping_list_id=body.list_id, done_only=body.done_only)
     return Response(status_code=204)
 
 
 @router.post("/api/stock/shoppinglist/add-product", status_code=204)
-async def stock_shopping_add_product(body: ShoppingInput, shopping: ShoppingSvc) -> Response:
+async def stock_shopping_add_product(body: ShoppingInput, session: DbSession) -> Response:
+    shopping = ShoppingService(session)
     await shopping.add_product(
         body.product_id,
         body.product_amount,
@@ -384,7 +408,8 @@ async def stock_shopping_add_product(body: ShoppingInput, shopping: ShoppingSvc)
 
 
 @router.post("/api/stock/shoppinglist/remove-product", status_code=204)
-async def stock_shopping_remove_product(body: ShoppingInput, shopping: ShoppingSvc) -> Response:
+async def stock_shopping_remove_product(body: ShoppingInput, session: DbSession) -> Response:
+    shopping = ShoppingService(session)
     await shopping.remove_product(
         body.product_id, body.product_amount, shopping_list_id=body.list_id
     )
@@ -410,7 +435,8 @@ async def stock_get_booking(booking_id: str, _actor: CurrentActor, session: DbSe
 
 
 @router.post("/api/stock/bookings/{booking_id}/undo", status_code=204)
-async def stock_undo(booking_id: str, _actor: CurrentActor, stock: StockSvc) -> Response:
+async def stock_undo(booking_id: str, _actor: CurrentActor, session: DbSession) -> Response:
+    stock = StockService(session)
     identity = int_argument(booking_id, "Grocy\\Services\\StockService::UndoBooking", "bookingId")
     await stock.undo_booking(identity)
     return Response(status_code=204)
@@ -425,8 +451,9 @@ async def stock_get_transaction(
 
 @router.post("/api/stock/transactions/{transaction_id}/undo", status_code=204)
 async def stock_undo_transaction(
-    transaction_id: str, _actor: CurrentActor, stock: StockSvc
+    transaction_id: str, _actor: CurrentActor, session: DbSession
 ) -> Response:
+    stock = StockService(session)
     await stock.undo_transaction(transaction_id)
     return Response(status_code=204)
 
@@ -435,7 +462,8 @@ async def stock_undo_transaction(
 async def stock_external_barcode_lookup(
     barcode: str,
     actor: CurrentActor,
-    stock: StockSvc,
+    session: DbSession,
     add: Annotated[str | None, Query()] = None,
 ) -> dict[str, Any] | None:
+    stock = StockService(session)
     return await stock.external_barcode_lookup(actor, barcode, add=add == "true")

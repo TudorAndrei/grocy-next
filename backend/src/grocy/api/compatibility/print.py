@@ -5,8 +5,9 @@ from grocy.api.auth import AuthenticatedActor
 from grocy.compatibility.input import database_error
 from grocy.compatibility.lessql import query_parameters
 from grocy.compatibility.php import PhpJSONResponse, int_argument, require_permission
-from grocy.core.deps import DbSession, HouseholdSvc
+from grocy.core.auth import DbSession
 from grocy.core.errors import GrocyError
+from grocy.domains.household.service import HouseholdService
 from grocy.domains.printing import battery_label, chore_label, print_shopping_list, recipe_label
 
 router = APIRouter(tags=["print"])
@@ -28,16 +29,18 @@ async def print_shoppinglist_thermal(
 
 @router.get("/api/chores/{chore_id}/printlabel")
 async def print_chore_label(
-    chore_id: str, _actor: AuthenticatedActor, household: HouseholdSvc
+    chore_id: str, _actor: AuthenticatedActor, session: DbSession
 ) -> Response:
+    household = HouseholdService(session)
     chore = int_argument(chore_id, "Grocy\\Services\\ChoresService::GetChoreDetails", "choreId")
     return PhpJSONResponse(await chore_label(chore_id, await household.chore_details(chore)))
 
 
 @router.get("/api/batteries/{battery_id}/printlabel")
 async def print_battery_label(
-    battery_id: str, _actor: AuthenticatedActor, household: HouseholdSvc
+    battery_id: str, _actor: AuthenticatedActor, session: DbSession
 ) -> Response:
+    household = HouseholdService(session)
     battery = int_argument(
         battery_id, "Grocy\\Services\\BatteriesService::GetBatteryDetails", "batteryId"
     )

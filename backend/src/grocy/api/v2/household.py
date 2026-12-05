@@ -6,7 +6,8 @@ from pydantic import BaseModel
 from grocy.api.auth import AuthenticatedActor
 from grocy.api.v2.schemas import Row, SqlValue, UserChoice
 from grocy.compatibility.lessql import query_parameters
-from grocy.core.deps import HouseholdSvc
+from grocy.core.auth import DbSession
+from grocy.domains.household.service import HouseholdService
 
 router = APIRouter(tags=["household"])
 
@@ -37,16 +38,16 @@ class HouseholdJournal(BaseModel):
 
 
 @router.get("/chores/tracking/users")
-async def chore_tracking_users(
-    _actor: AuthenticatedActor, household: HouseholdSvc
-) -> list[UserChoice]:
+async def chore_tracking_users(_actor: AuthenticatedActor, session: DbSession) -> list[UserChoice]:
+    household = HouseholdService(session)
     return [UserChoice.model_validate(row) for row in await household.tracking_users()]
 
 
 @router.get("/chores/journal")
 async def chore_journal(
-    request: Request, _actor: AuthenticatedActor, household: HouseholdSvc
+    request: Request, _actor: AuthenticatedActor, session: DbSession
 ) -> HouseholdJournal:
+    household = HouseholdService(session)
     return HouseholdJournal.model_validate(
         await household.journal("chore", query_parameters(request.scope["query_string"]))
     )
@@ -54,8 +55,9 @@ async def chore_journal(
 
 @router.get("/batteries/journal")
 async def battery_journal(
-    request: Request, _actor: AuthenticatedActor, household: HouseholdSvc
+    request: Request, _actor: AuthenticatedActor, session: DbSession
 ) -> HouseholdJournal:
+    household = HouseholdService(session)
     return HouseholdJournal.model_validate(
         await household.journal("battery", query_parameters(request.scope["query_string"]))
     )

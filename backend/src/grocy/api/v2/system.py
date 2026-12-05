@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from grocy.api.auth import AuthenticatedActor
 from grocy.api.v2.schemas import SqlValue
 from grocy.compatibility.lessql import cookie_parameters
-from grocy.core.deps import DbSession
+from grocy.core.auth import DbSession
 from grocy.core.request_context import cookie_header
 from grocy.core.urls import construct_url, request_base
 from grocy.domains.system.service import SystemService

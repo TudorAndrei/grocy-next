@@ -14,32 +14,34 @@ from grocy.compatibility.php import (
     request_body,
     require_permission,
 )
-from grocy.core.deps import HouseholdSvc
+from grocy.core.auth import DbSession
 from grocy.core.errors import GrocyError
 from grocy.core.php_values import empty, is_numeric
 from grocy.core.time import server_timestamp
+from grocy.domains.household.service import HouseholdService
 
 router = APIRouter(tags=["household"])
 
 
 @router.get("/api/chores")
-async def list_chores(
-    request: Request, _actor: AuthenticatedActor, household: HouseholdSvc
-) -> Response:
+async def list_chores(request: Request, _actor: AuthenticatedActor, session: DbSession) -> Response:
+    household = HouseholdService(session)
     parameters = query_parameters(request.scope["query_string"])
     return PhpJSONResponse(await household.current_chores(parameters))
 
 
 @router.get("/api/chores/{chore_id}")
-async def get_chore(chore_id: str, _actor: AuthenticatedActor, household: HouseholdSvc) -> Response:
+async def get_chore(chore_id: str, _actor: AuthenticatedActor, session: DbSession) -> Response:
+    household = HouseholdService(session)
     chore = int_argument(chore_id, "Grocy\\Services\\ChoresService::GetChoreDetails", "choreId")
     return PhpJSONResponse(await household.chore_details(chore))
 
 
 @router.post("/api/chores/{chore_id}/execute")
 async def execute_chore(
-    chore_id: str, request: Request, actor: AuthenticatedActor, household: HouseholdSvc
+    chore_id: str, request: Request, actor: AuthenticatedActor, session: DbSession
 ) -> Response:
+    household = HouseholdService(session)
     body = await request_body(request)
     require_permission(actor, "CHORE_TRACK_EXECUTION", caught=True)
     values = body_array(body)
@@ -63,9 +65,8 @@ async def execute_chore(
 
 
 @router.post("/api/chores/executions/{execution_id}/undo", status_code=204)
-async def undo_chore(
-    execution_id: str, actor: AuthenticatedActor, household: HouseholdSvc
-) -> Response:
+async def undo_chore(execution_id: str, actor: AuthenticatedActor, session: DbSession) -> Response:
+    household = HouseholdService(session)
     require_permission(actor, "CHORE_UNDO_EXECUTION", caught=True)
     await household.undo_chore_execution(execution_id)
     return Response(status_code=204)
@@ -73,8 +74,9 @@ async def undo_chore(
 
 @router.post("/api/chores/executions/calculate-next-assignments", status_code=204)
 async def calculate_next_assignments(
-    request: Request, _actor: AuthenticatedActor, household: HouseholdSvc
+    request: Request, _actor: AuthenticatedActor, session: DbSession
 ) -> Response:
+    household = HouseholdService(session)
     values = body_array(await request_body(request, caught=True))
     chore_id = values.get("chore_id")
     selected = "chore_id" in values and not empty(chore_id) and is_numeric(chore_id)
@@ -87,8 +89,9 @@ async def merge_chores(
     chore_id_to_keep: str,
     chore_id_to_remove: str,
     actor: AuthenticatedActor,
-    household: HouseholdSvc,
+    session: DbSession,
 ) -> Response:
+    household = HouseholdService(session)
     require_permission(actor, "MASTER_DATA_EDIT")
     keep, remove = filter_int(chore_id_to_keep), filter_int(chore_id_to_remove)
     if keep is None or remove is None:
@@ -100,17 +103,17 @@ async def merge_chores(
 
 
 @router.get("/api/tasks")
-async def list_tasks(
-    request: Request, _actor: AuthenticatedActor, household: HouseholdSvc
-) -> Response:
+async def list_tasks(request: Request, _actor: AuthenticatedActor, session: DbSession) -> Response:
+    household = HouseholdService(session)
     parameters = query_parameters(request.scope["query_string"])
     return PhpJSONResponse(await household.current_tasks(parameters))
 
 
 @router.post("/api/tasks/{task_id}/complete", status_code=204)
 async def complete_task(
-    task_id: str, request: Request, actor: AuthenticatedActor, household: HouseholdSvc
+    task_id: str, request: Request, actor: AuthenticatedActor, session: DbSession
 ) -> Response:
+    household = HouseholdService(session)
     require_permission(actor, "TASKS_MARK_COMPLETED")
     values = body_array(await request_body(request))
     done_time = server_timestamp()
@@ -121,7 +124,8 @@ async def complete_task(
 
 
 @router.post("/api/tasks/{task_id}/undo", status_code=204)
-async def undo_task(task_id: str, actor: AuthenticatedActor, household: HouseholdSvc) -> Response:
+async def undo_task(task_id: str, actor: AuthenticatedActor, session: DbSession) -> Response:
+    household = HouseholdService(session)
     require_permission(actor, "TASKS_UNDO_EXECUTION")
     await household.undo_task(task_id)
     return Response(status_code=204)
@@ -129,16 +133,16 @@ async def undo_task(task_id: str, actor: AuthenticatedActor, household: Househol
 
 @router.get("/api/batteries")
 async def list_batteries(
-    request: Request, _actor: AuthenticatedActor, household: HouseholdSvc
+    request: Request, _actor: AuthenticatedActor, session: DbSession
 ) -> Response:
+    household = HouseholdService(session)
     parameters = query_parameters(request.scope["query_string"])
     return PhpJSONResponse(await household.current_batteries(parameters))
 
 
 @router.get("/api/batteries/{battery_id}")
-async def get_battery(
-    battery_id: str, _actor: AuthenticatedActor, household: HouseholdSvc
-) -> Response:
+async def get_battery(battery_id: str, _actor: AuthenticatedActor, session: DbSession) -> Response:
+    household = HouseholdService(session)
     battery = int_argument(
         battery_id, "Grocy\\Services\\BatteriesService::GetBatteryDetails", "batteryId"
     )
@@ -147,8 +151,9 @@ async def get_battery(
 
 @router.post("/api/batteries/{battery_id}/charge")
 async def charge_battery(
-    battery_id: str, request: Request, actor: AuthenticatedActor, household: HouseholdSvc
+    battery_id: str, request: Request, actor: AuthenticatedActor, session: DbSession
 ) -> Response:
+    household = HouseholdService(session)
     require_permission(actor, "BATTERIES_TRACK_CHARGE_CYCLE")
     values = body_array(await request_body(request))
     tracked_time = server_timestamp()
@@ -165,8 +170,9 @@ async def charge_battery(
 
 @router.post("/api/batteries/charge-cycles/{charge_cycle_id}/undo", status_code=204)
 async def undo_battery_charge(
-    charge_cycle_id: str, actor: AuthenticatedActor, household: HouseholdSvc
+    charge_cycle_id: str, actor: AuthenticatedActor, session: DbSession
 ) -> Response:
+    household = HouseholdService(session)
     require_permission(actor, "BATTERIES_UNDO_CHARGE_CYCLE")
     await household.undo_charge_cycle(charge_cycle_id)
     return Response(status_code=204)

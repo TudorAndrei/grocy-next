@@ -4,7 +4,7 @@ from fastapi import APIRouter, Request, Response
 
 from grocy.api.auth import AuthenticatedActor
 from grocy.api.compatibility.grocycode import code_response, paper_response, stock_entry_code
-from grocy.core.deps import DbSession
+from grocy.core.auth import DbSession
 
 router = APIRouter(tags=["codes"])
 

@@ -9,9 +9,10 @@ from sqlalchemy import text
 
 from grocy.api.auth import AuthenticatedActor
 from grocy.api.v2.schemas import IdName, Row, UserChoice
-from grocy.core.deps import DbSession, HouseholdSvc
+from grocy.core.auth import DbSession
 from grocy.core.time import server_timestamp, server_timezone
 from grocy.domains.catalog.objects import GenericObjectsService
+from grocy.domains.household.service import HouseholdService
 
 router = APIRouter(tags=["household"])
 
@@ -48,8 +49,8 @@ async def chore_editor(
     chore_id: int | Literal["new"],
     _actor: AuthenticatedActor,
     session: DbSession,
-    household: HouseholdSvc,
 ) -> ChoreEditor:
+    household = HouseholdService(session)
     objects = GenericObjectsService(session)
     chore = None if chore_id == "new" else await objects.read_objects("chores", str(chore_id))
     history = False
@@ -92,9 +93,8 @@ async def chore_editor(
 
 
 @router.get("/tasks/form-context")
-async def task_form_context(
-    actor: AuthenticatedActor, session: DbSession, household: HouseholdSvc
-) -> TaskFormContext:
+async def task_form_context(actor: AuthenticatedActor, session: DbSession) -> TaskFormContext:
+    household = HouseholdService(session)
     categories = await session.execute(
         text("SELECT id,name FROM task_categories WHERE active=1 ORDER BY name COLLATE NOCASE")
     )

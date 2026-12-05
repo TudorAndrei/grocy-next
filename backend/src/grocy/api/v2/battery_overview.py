@@ -9,8 +9,9 @@ from sqlalchemy import text
 from grocy.api.auth import AuthenticatedActor
 from grocy.api.v2.schemas import SqlValue
 from grocy.compatibility.php import coerced_int, loose_equals, php_string
-from grocy.core.deps import DbSession, HouseholdSvc
+from grocy.core.auth import DbSession
 from grocy.core.time import server_timezone
+from grocy.domains.household.service import HouseholdService
 from grocy.domains.users.service import UsersService
 
 router = APIRouter(tags=["household"])
@@ -33,10 +34,9 @@ class BatteryOverview(BaseModel):
 
 
 @router.get("/batteries/overview")
-async def overview(
-    actor: AuthenticatedActor, session: DbSession, household: HouseholdSvc
-) -> BatteryOverview:
+async def overview(actor: AuthenticatedActor, session: DbSession) -> BatteryOverview:
     """Project the same initial metadata and due state as BatteriesController."""
+    household = HouseholdService(session)
     current = await household.current_batteries({})
     raw_days = await UsersService(session).setting(actor.user_id, "batteries_due_soon_days")
     days = coerced_int(php_string(raw_days)) or 0

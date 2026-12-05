@@ -10,7 +10,7 @@ from starlette.concurrency import run_in_threadpool
 
 from grocy.api.auth import AuthenticatedActor
 from grocy.compatibility.sanitizer import render_html
-from grocy.core.deps import DbSession
+from grocy.core.auth import DbSession
 from grocy.core.errors import NotFoundError
 from grocy.db.models.catalog import Product
 from grocy.db.models.equipment import Equipment

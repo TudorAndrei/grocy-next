@@ -20,11 +20,12 @@ from grocy.compatibility.php import (
     request_body,
     require_permission,
 )
-from grocy.core.deps import StockSvc
+from grocy.core.auth import DbSession
 from grocy.core.errors import GrocyError
 from grocy.core.php_values import empty, is_numeric, truthy
 from grocy.db.dates import parse_date
 from grocy.domains.products.barcodes import parse_product_code
+from grocy.domains.stock.service import StockService
 
 
 @dataclass
@@ -68,7 +69,8 @@ def _date(values: dict[str, Any], name: str) -> date | None:
     return parse_date(php_string(value)) if name in values and is_iso_date(value) else None
 
 
-async def stock_body(request: Request, actor: AuthenticatedActor, stock: StockSvc) -> StockBody:
+async def stock_body(request: Request, actor: AuthenticatedActor, session: DbSession) -> StockBody:
+    stock = StockService(session)
     action = "edit" if request.method == "PUT" else request.url.path.rsplit("/", 1)[-1]
     barcode = request.path_params.get("barcode")
     identity = (

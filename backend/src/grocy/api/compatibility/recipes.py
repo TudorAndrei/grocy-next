@@ -8,11 +8,12 @@ from grocy.api.auth import CurrentActor
 from grocy.api.compatibility.input import CompatibilityBody, CompatibilityRoute, filtered_body
 from grocy.compatibility.lessql import query_parameters, query_rows
 from grocy.compatibility.php import PhpJSONResponse, request_body
+from grocy.core.auth import DbSession
 from grocy.core.config import get_settings
-from grocy.core.deps import DbSession, RecipesSvc
 from grocy.core.errors import GrocyError
 from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.domains.recipes.legacy import LegacyRecipesService
+from grocy.domains.recipes.service import RecipesService
 from grocy.domains.system.service import SystemService, localization
 
 router = APIRouter(tags=["recipes"], route_class=CompatibilityRoute)
@@ -102,9 +103,10 @@ async def recipe_copy(
 async def scaled_recipe_fulfillment(
     recipe_id: int,
     _actor: CurrentActor,
-    recipes: RecipesSvc,
+    session: DbSession,
     servings: Annotated[Decimal | None, Query()] = None,
 ) -> dict[str, Any]:
+    recipes = RecipesService(session)
     return await recipes.fulfillment(recipe_id, servings=servings)
 
 
@@ -112,9 +114,10 @@ async def scaled_recipe_fulfillment(
 async def scaled_recipe_consume(
     recipe_id: int,
     actor: CurrentActor,
-    recipes: RecipesSvc,
+    session: DbSession,
     servings: Annotated[Decimal | None, Query()] = None,
 ) -> Response:
+    recipes = RecipesService(session)
     await recipes.consume(actor, recipe_id, servings=servings)
     return Response(status_code=204)
 
@@ -126,10 +129,11 @@ async def scaled_recipe_consume(
 async def scaled_recipe_add_missing(
     recipe_id: int,
     _actor: CurrentActor,
-    recipes: RecipesSvc,
+    session: DbSession,
     body: RecipeShoppingBody | None = None,
     servings: Annotated[Decimal | None, Query()] = None,
 ) -> Response:
+    recipes = RecipesService(session)
     await recipes.add_missing_to_shopping_list(
         recipe_id,
         servings=servings,
@@ -142,8 +146,9 @@ async def scaled_recipe_add_missing(
 async def create_recipe(
     body: RecipeCreateBody,
     _actor: CurrentActor,
-    recipes: RecipesSvc,
+    session: DbSession,
 ) -> dict[str, Any]:
+    recipes = RecipesService(session)
     recipe = await recipes.create(
         body.name,
         description=body.description,

@@ -5,7 +5,7 @@ from sqlalchemy.exc import DBAPIError
 
 from grocy.api.auth import CurrentActor
 from grocy.compatibility.input import database_error, json_body
-from grocy.core.deps import DbSession
+from grocy.core.auth import DbSession
 from grocy.domains.catalog.objects import GenericObjectsService, field_response
 
 router = APIRouter(tags=["userfields"])

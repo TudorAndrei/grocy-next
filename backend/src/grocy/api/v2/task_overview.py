@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from grocy.api.auth import AuthenticatedActor
 from grocy.api.v2.schemas import IdName, SqlValue
 from grocy.compatibility.lessql import query_parameters
-from grocy.core.deps import DbSession
+from grocy.core.auth import DbSession
 from grocy.domains.household.task_overview import task_overview
 
 router = APIRouter(tags=["household"])

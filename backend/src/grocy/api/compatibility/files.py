@@ -5,8 +5,8 @@ from fastapi.responses import HTMLResponse
 
 from grocy.api.auth import AuthenticatedActor, CurrentActor
 from grocy.compatibility.lessql import query_parameters
+from grocy.core.auth import DbSession
 from grocy.core.config import get_settings
-from grocy.core.deps import DbSession
 from grocy.core.errors import GrocyError
 from grocy.core.request_context import legacy_page
 from grocy.core.urls import construct_url, request_base

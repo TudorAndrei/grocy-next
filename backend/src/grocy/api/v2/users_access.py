@@ -7,7 +7,7 @@ from pydantic import BaseModel
 
 from grocy.api.auth import AuthenticatedActor
 from grocy.api.v2.schemas import Row, SqlValue, UserField, UserFieldValue, UserRow
-from grocy.core.deps import DbSession
+from grocy.core.auth import DbSession
 from grocy.domains.users.presentation import UsersPresentation
 
 router = APIRouter(tags=["users", "access"])

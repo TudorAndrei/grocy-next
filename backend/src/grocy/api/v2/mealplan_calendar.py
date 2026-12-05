@@ -16,7 +16,7 @@ from grocy.api.v2.schemas import (
     SqlValue,
 )
 from grocy.compatibility.lessql import query_parameters
-from grocy.core.deps import DbSession
+from grocy.core.auth import DbSession
 from grocy.domains.recipes.calendar import mealplan_calendar
 
 router = APIRouter(tags=["mealplan"])

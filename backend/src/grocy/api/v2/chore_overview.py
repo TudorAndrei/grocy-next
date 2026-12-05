@@ -6,8 +6,9 @@ from pydantic import BaseModel
 from grocy.api.auth import AuthenticatedActor
 from grocy.api.v2.schemas import Row, SqlValue, UserChoice, UserRow
 from grocy.compatibility.sanitizer import render_html
-from grocy.core.deps import DbSession, HouseholdSvc
+from grocy.core.auth import DbSession
 from grocy.domains.household.overview import chores_overview
+from grocy.domains.household.service import HouseholdService
 
 router = APIRouter(tags=["household"])
 
@@ -54,7 +55,8 @@ async def overview(actor: AuthenticatedActor, session: DbSession) -> ChoreOvervi
 
 
 @router.get("/chores/{chore_id}/card")
-async def card(chore_id: int, _actor: AuthenticatedActor, household: HouseholdSvc) -> ChoreCard:
+async def card(chore_id: int, _actor: AuthenticatedActor, session: DbSession) -> ChoreCard:
+    household = HouseholdService(session)
     details = await household.chore_details(chore_id)
     description = details["chore"]["description"] or ""
     details["description_html"] = render_html(

@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 from grocy.api.auth import AuthenticatedActor
 from grocy.api.v2.schemas import SqlValue, UserField
-from grocy.core.deps import DbSession
+from grocy.core.auth import DbSession
 from grocy.domains.catalog.custom_data import (
     custom_data_catalog,
     custom_data_fields,

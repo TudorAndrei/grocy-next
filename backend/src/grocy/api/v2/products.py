@@ -17,7 +17,7 @@ from grocy.api.v2.schemas import (
     UserField,
     UserFieldValue,
 )
-from grocy.core.deps import DbSession
+from grocy.core.auth import DbSession
 from grocy.core.errors import NotFoundError
 from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.domains.catalog.product_form import native_product_editor

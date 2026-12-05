@@ -7,8 +7,8 @@ from fastapi import APIRouter, File, Form, Query, Response, UploadFile
 from fastapi.responses import FileResponse
 
 from grocy.api.auth import CurrentActor
+from grocy.core.auth import DbSession
 from grocy.core.config import get_settings
-from grocy.core.deps import DbSession, NutritionSvc
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.domains.nutrition.evidence import EvidenceService
 from grocy.domains.nutrition.schemas import (
@@ -23,6 +23,7 @@ from grocy.domains.nutrition.schemas import (
     ProposalStatus,
     SourceType,
 )
+from grocy.domains.nutrition.service import NutritionService
 from grocy.domains.nutrition.totals import (
     MealPlanNutrition,
     NutritionTotalsService,
@@ -36,9 +37,10 @@ router = APIRouter(tags=["nutrition"])
 async def get_nutrition(
     product_id: int,
     _actor: CurrentActor,
-    nutrition: NutritionSvc,
+    session: DbSession,
     barcode: Annotated[str | None, Query()] = None,
 ) -> NutritionRecord:
+    nutrition = NutritionService(session)
     record = await nutrition.get(product_id, barcode=barcode)
     if record is None:
         raise NotFoundError(f"No nutrition record for product {product_id}")
@@ -50,8 +52,9 @@ async def upsert_nutrition(
     product_id: int,
     body: NutritionUpsertRequest,
     actor: CurrentActor,
-    nutrition: NutritionSvc,
+    session: DbSession,
 ) -> NutritionRecord:
+    nutrition = NutritionService(session)
     return await nutrition.upsert(actor, product_id, body)
 
 
@@ -62,8 +65,9 @@ async def upsert_nutrition(
 async def list_revisions(
     product_id: int,
     _actor: CurrentActor,
-    nutrition: NutritionSvc,
+    session: DbSession,
 ) -> list[NutritionRevisionView]:
+    nutrition = NutritionService(session)
     return await nutrition.revisions(product_id)
 
 
@@ -75,8 +79,9 @@ async def restore_revision(
     product_id: int,
     revision: int,
     actor: CurrentActor,
-    nutrition: NutritionSvc,
+    session: DbSession,
 ) -> NutritionRecord:
+    nutrition = NutritionService(session)
     return await nutrition.restore(actor, product_id, revision)
 
 
@@ -84,18 +89,20 @@ async def restore_revision(
 async def create_proposal(
     body: NutritionProposeRequest,
     actor: CurrentActor,
-    nutrition: NutritionSvc,
+    session: DbSession,
 ) -> NutritionProposalView:
+    nutrition = NutritionService(session)
     return await nutrition.propose(actor, body)
 
 
 @router.get("/nutrition/proposals", response_model=list[NutritionProposalView])
 async def list_proposals(
     _actor: CurrentActor,
-    nutrition: NutritionSvc,
+    session: DbSession,
     status: Annotated[ProposalStatus | None, Query()] = ProposalStatus.PENDING,
     product_id: Annotated[int | None, Query()] = None,
 ) -> list[NutritionProposalView]:
+    nutrition = NutritionService(session)
     return await nutrition.list_proposals(status=status, product_id=product_id)
 
 
@@ -103,8 +110,9 @@ async def list_proposals(
 async def approve_proposal(
     proposal_id: int,
     actor: CurrentActor,
-    nutrition: NutritionSvc,
+    session: DbSession,
 ) -> NutritionRecord:
+    nutrition = NutritionService(session)
     return await nutrition.commit(actor, proposal_id)
 
 
@@ -112,9 +120,10 @@ async def approve_proposal(
 async def reject_proposal(
     proposal_id: int,
     actor: CurrentActor,
-    nutrition: NutritionSvc,
+    session: DbSession,
     reason: str | None = None,
 ) -> NutritionProposalView:
+    nutrition = NutritionService(session)
     return await nutrition.reject(actor, proposal_id, reason=reason)
 
 

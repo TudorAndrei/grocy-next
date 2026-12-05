@@ -3,8 +3,8 @@
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from grocy.core.auth import DbSession
 from grocy.core.config import get_settings
-from grocy.core.deps import DbSession
 from grocy.core.errors import NotFoundError
 from grocy.domains.system.service import SystemService, available_locales, localization
 

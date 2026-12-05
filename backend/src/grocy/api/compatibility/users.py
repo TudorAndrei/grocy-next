@@ -6,7 +6,7 @@ from grocy.api.auth import CurrentActor
 from grocy.compatibility.input import json_body
 from grocy.compatibility.lessql import query_parameters
 from grocy.compatibility.php import parse_request_body, request_body
-from grocy.core.deps import DbSession
+from grocy.core.auth import DbSession
 from grocy.domains.users.service import UsersService
 
 router = APIRouter(tags=["users"])

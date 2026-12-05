@@ -11,8 +11,8 @@ from sqlalchemy import delete, select, text
 from starlette.concurrency import run_in_threadpool
 
 from grocy.api.auth import AuthenticatedActor
+from grocy.core.auth import DbSession
 from grocy.core.config import get_settings, setup_token
-from grocy.core.deps import DbSession
 from grocy.core.errors import ConflictError, GrocyError, UnauthorizedError
 from grocy.core.time import server_timezone
 from grocy.db.models.users import ApiKey, User, UserPermission

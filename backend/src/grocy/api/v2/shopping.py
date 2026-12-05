@@ -16,11 +16,11 @@ from grocy.api.v2.schemas import (
     StockBooking,
     UnitConversion,
 )
-from grocy.core.deps import DbSession, ShoppingSvc
+from grocy.core.auth import DbSession
 from grocy.core.errors import NotFoundError
 from grocy.db.models.shopping import ShoppingList
 from grocy.domains.shopping.paper import ShoppingPaper
-from grocy.domains.shopping.service import notes_editor
+from grocy.domains.shopping.service import ShoppingService, notes_editor
 from grocy.domains.system.service import SystemService
 
 router = APIRouter(tags=["shopping"])
@@ -115,15 +115,17 @@ class ShoppingPurchase(BaseModel):
 
 @router.get("/shopping-lists")
 async def shopping_lists(
-    _actor: AuthenticatedActor, shopping: ShoppingSvc
+    _actor: AuthenticatedActor, session: DbSession
 ) -> list[ShoppingListSummary]:
+    shopping = ShoppingService(session)
     return [ShoppingListSummary.model_validate(row) for row in await shopping.lists()]
 
 
 @router.get("/shopping-lists/native-context")
 async def native_shopping_context(
-    request: Request, actor: AuthenticatedActor, shopping: ShoppingSvc, session: DbSession
+    request: Request, actor: AuthenticatedActor, session: DbSession
 ) -> NativeShoppingContext:
+    shopping = ShoppingService(session)
     locale = await SystemService(session).locale(
         actor.user_id, ",".join(request.headers.getlist("accept-language"))
     )
@@ -197,15 +199,17 @@ async def native_shopping_paper_draft(
 
 @router.get("/shopping-lists/editor")
 async def shopping_list_editor(
-    _actor: AuthenticatedActor, shopping: ShoppingSvc, list_id: int | None = None
+    _actor: AuthenticatedActor, session: DbSession, list_id: int | None = None
 ) -> ShoppingListEditor:
+    shopping = ShoppingService(session)
     return ShoppingListEditor.model_validate(await shopping.editor(list_id))
 
 
 @router.get("/shopping-lists/items/editor")
 async def shopping_item_editor(
-    _actor: AuthenticatedActor, shopping: ShoppingSvc, item_id: int | None = None
+    _actor: AuthenticatedActor, session: DbSession, item_id: int | None = None
 ) -> ShoppingItemEditor:
+    shopping = ShoppingService(session)
     return ShoppingItemEditor.model_validate(await shopping.item_editor(item_id))
 
 
@@ -292,8 +296,9 @@ class ShoppingAddBody(BaseModel):
 async def get_shopping_list(
     shopping_list_id: int,
     _actor: AuthenticatedActor,
-    shopping: ShoppingSvc,
+    session: DbSession,
 ) -> ShoppingListView:
+    shopping = ShoppingService(session)
     return ShoppingListView.model_validate(await shopping.get_list(shopping_list_id))
 
 
@@ -301,8 +306,9 @@ async def get_shopping_list(
 async def add_shopping_item(
     body: ShoppingAddBody,
     actor: CurrentActor,
-    shopping: ShoppingSvc,
+    session: DbSession,
 ) -> AddedShoppingItem:
+    shopping = ShoppingService(session)
     actor.require("SHOPPINGLIST_ITEMS_ADD")
     return AddedShoppingItem.model_validate(
         await shopping.add_item(
@@ -320,8 +326,9 @@ async def purchase_shopping_item(
     shopping_list_id: int,
     item_id: int,
     actor: AuthenticatedActor,
-    shopping: ShoppingSvc,
+    session: DbSession,
 ) -> ShoppingPurchase:
+    shopping = ShoppingService(session)
     actor.require("STOCK_PURCHASE")
     actor.require("SHOPPINGLIST_ITEMS_DELETE")
     return ShoppingPurchase.model_validate(

@@ -10,7 +10,7 @@ from grocy.api.auth import AuthenticatedActor
 from grocy.compatibility.input import database_error
 from grocy.compatibility.lessql import cookie_parameters
 from grocy.compatibility.php import php_error
-from grocy.core.deps import DbSession
+from grocy.core.auth import DbSession
 from grocy.core.errors import GrocyError, grocy_error_handler
 from grocy.core.request_context import cookie_header, legacy_page
 from grocy.core.urls import construct_url, request_base
