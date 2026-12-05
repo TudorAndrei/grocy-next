@@ -1,11 +1,12 @@
 """Native-page presentation reads for the battery overview."""
 
 from datetime import datetime, timedelta
-from typing import Any
 
 from fastapi import APIRouter
+from pydantic import BaseModel
 from sqlalchemy import text
 
+from grocy.api.v2.schemas import SqlValue
 from grocy.compatibility.php import coerced_int, loose_equals, php_string
 from grocy.core.auth import AuthenticatedActor
 from grocy.core.deps import DbSession, HouseholdSvc
@@ -15,10 +16,26 @@ from grocy.domains.users.service import UsersService
 router = APIRouter(tags=["household"])
 
 
+class BatteryOverviewRow(BaseModel):
+    id: int
+    name: str
+    used_in: str | None
+    charge_interval_days: int
+    last_tracked_time: SqlValue
+    next_estimated_charge_time: SqlValue
+    due_type: str
+    custom_values: dict[str, SqlValue]
+
+
+class BatteryOverview(BaseModel):
+    rows: list[BatteryOverviewRow]
+    next_x_days: int
+
+
 @router.get("/batteries/overview")
 async def overview(
     actor: AuthenticatedActor, session: DbSession, household: HouseholdSvc
-) -> dict[str, Any]:
+) -> BatteryOverview:
     """Project the same initial metadata and due state as BatteriesController."""
     current = await household.current_batteries({})
     raw_days = await UsersService(session).setting(actor.user_id, "batteries_due_soon_days")
@@ -70,4 +87,4 @@ async def overview(
                 },
             }
         )
-    return {"rows": rows, "next_x_days": days}
+    return BatteryOverview(rows=rows, next_x_days=days)

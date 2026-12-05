@@ -6,8 +6,10 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Response
+from pydantic import BaseModel
 from sqlalchemy import select, text
 
+from grocy.api.v2.schemas import IdName
 from grocy.core.auth import AuthenticatedActor, CurrentActor
 from grocy.core.config import get_settings
 from grocy.core.deps import DbSession
@@ -31,6 +33,8 @@ def _setting_text(value: Any) -> str | None:
     return str(value)
 
 
+# Setting keys are chosen by the client and stored as text, so both the body and the
+# complete settings map are open-ended by design.
 @router.put("/user/settings")
 async def put_user_settings(
     body: dict[str, Any], actor: CurrentActor, session: DbSession
@@ -63,10 +67,20 @@ async def delete_user_settings(actor: CurrentActor, session: DbSession) -> Respo
     return Response(status_code=204)
 
 
+class StockSettingsContext(BaseModel):
+    locations: list[IdName]
+    quantity_units: list[IdName]
+    product_groups: list[IdName]
+
+
+class ShoppingSettingsContext(BaseModel):
+    shopping_lists: list[IdName]
+
+
 @router.get("/settings/stock-context")
 async def stock_settings_context(
     _actor: AuthenticatedActor, session: DbSession
-) -> dict[str, list[dict[str, Any]]]:
+) -> StockSettingsContext:
     choices = {}
     for key, statement in (
         ("locations", "SELECT id,name FROM locations WHERE active=1 ORDER BY name COLLATE NOCASE"),
@@ -81,14 +95,14 @@ async def stock_settings_context(
     ):
         result = await session.execute(text(statement))
         choices[key] = [dict(row) for row in result.mappings()]
-    return choices
+    return StockSettingsContext(**choices)
 
 
 @router.get("/settings/shopping-context")
 async def shopping_settings_context(
     _actor: AuthenticatedActor, session: DbSession
-) -> dict[str, list[dict[str, Any]]]:
+) -> ShoppingSettingsContext:
     result = await session.execute(
         text("SELECT id,name FROM shopping_lists ORDER BY name COLLATE NOCASE")
     )
-    return {"shopping_lists": [dict(row) for row in result.mappings()]}
+    return ShoppingSettingsContext(shopping_lists=[dict(row) for row in result.mappings()])

@@ -1,10 +1,20 @@
 from decimal import Decimal
+from typing import Any
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
+from grocy.api.v2.schemas import (
+    FieldDefinition,
+    IdName,
+    ProductBarcodes,
+    ProductChoice,
+    QuantityUnit,
+    StockBooking,
+    UnitConversion,
+)
 from grocy.core.auth import AuthenticatedActor, CurrentActor
 from grocy.core.deps import DbSession, ShoppingSvc
 from grocy.core.errors import NotFoundError
@@ -21,19 +31,105 @@ class ShoppingNotesDraft(BaseModel):
     visible: bool
 
 
+class ShoppingListSummary(BaseModel):
+    id: int
+    name: str
+    description: str | None
+    item_count: int
+
+
+class ShoppingItemView(BaseModel):
+    id: int
+    product_id: int | None
+    amount: float
+    stock_amount: float
+    display_factor: float
+    note: str | None
+    done: bool
+    qu_id: int | None
+
+
+class ShoppingListView(BaseModel):
+    id: int
+    name: str
+    description: str | None
+    items: list[ShoppingItemView]
+
+
+class NativeShoppingContext(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    # The raw selector from the query string: a number, text or a nested array.
+    list_id: Any
+    list_: ShoppingListSummary | None = Field(alias="list")
+    items: list[ShoppingItemView]
+    lists: list[ShoppingListSummary]
+    products: list[ProductChoice]
+    units: list[QuantityUnit]
+    notes_document: str
+
+
+class ShoppingListEditor(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    list_: IdName | None = Field(alias="list")
+    fields: list[FieldDefinition]
+    # Values of user-defined fields, keyed by field name.
+    values: dict[str, Any]
+
+
+class ShoppingItemRecord(BaseModel):
+    id: int
+    shopping_list_id: int
+    product_id: int | None
+    amount: float
+    qu_id: int | None
+    note: str | None
+
+
+class ShoppingItemEditor(BaseModel):
+    item: ShoppingItemRecord | None
+    barcode_lookup_plugin_name: str
+    lists: list[ShoppingListSummary]
+    products: list[ProductChoice]
+    units: list[QuantityUnit]
+    barcodes: list[ProductBarcodes]
+    conversions: list[UnitConversion]
+    fields: list[FieldDefinition]
+    values: dict[str, Any]
+
+
+class AddedShoppingItem(BaseModel):
+    id: int
+    product_id: int | None
+    amount: float
+    note: str | None
+    done: bool
+    qu_id: int | None
+
+
+class ShoppingPurchase(BaseModel):
+    purchased: bool
+    bookings: list[StockBooking]
+
+
 @router.get("/shopping-lists")
-async def shopping_lists(_actor: AuthenticatedActor, shopping: ShoppingSvc) -> list[dict]:
-    return await shopping.lists()
+async def shopping_lists(
+    _actor: AuthenticatedActor, shopping: ShoppingSvc
+) -> list[ShoppingListSummary]:
+    return [ShoppingListSummary.model_validate(row) for row in await shopping.lists()]
 
 
 @router.get("/shopping-lists/native-context")
 async def native_shopping_context(
     request: Request, actor: AuthenticatedActor, shopping: ShoppingSvc, session: DbSession
-) -> dict:
+) -> NativeShoppingContext:
     locale = await SystemService(session).locale(
         actor.user_id, ",".join(request.headers.getlist("accept-language"))
     )
-    return await shopping.native_context(request.scope.get("query_string", b""), locale)
+    return NativeShoppingContext.model_validate(
+        await shopping.native_context(request.scope.get("query_string", b""), locale)
+    )
 
 
 async def _native_shopping_paper(
@@ -102,15 +198,15 @@ async def native_shopping_paper_draft(
 @router.get("/shopping-lists/editor")
 async def shopping_list_editor(
     _actor: AuthenticatedActor, shopping: ShoppingSvc, list_id: int | None = None
-) -> dict:
-    return await shopping.editor(list_id)
+) -> ShoppingListEditor:
+    return ShoppingListEditor.model_validate(await shopping.editor(list_id))
 
 
 @router.get("/shopping-lists/items/editor")
 async def shopping_item_editor(
     _actor: AuthenticatedActor, shopping: ShoppingSvc, item_id: int | None = None
-) -> dict:
-    return await shopping.item_editor(item_id)
+) -> ShoppingItemEditor:
+    return ShoppingItemEditor.model_validate(await shopping.item_editor(item_id))
 
 
 @router.get("/shopping-lists/{shopping_list_id}/print", response_class=HTMLResponse)
@@ -197,8 +293,8 @@ async def get_shopping_list(
     shopping_list_id: int,
     _actor: AuthenticatedActor,
     shopping: ShoppingSvc,
-) -> dict:
-    return await shopping.get_list(shopping_list_id)
+) -> ShoppingListView:
+    return ShoppingListView.model_validate(await shopping.get_list(shopping_list_id))
 
 
 @router.post("/shopping-lists/items")
@@ -206,14 +302,16 @@ async def add_shopping_item(
     body: ShoppingAddBody,
     actor: CurrentActor,
     shopping: ShoppingSvc,
-) -> dict:
+) -> AddedShoppingItem:
     actor.require("SHOPPINGLIST_ITEMS_ADD")
-    return await shopping.add_item(
-        body.product_id,
-        body.amount,
-        shopping_list_id=body.shopping_list_id,
-        note=body.note,
-        qu_id=body.qu_id,
+    return AddedShoppingItem.model_validate(
+        await shopping.add_item(
+            body.product_id,
+            body.amount,
+            shopping_list_id=body.shopping_list_id,
+            note=body.note,
+            qu_id=body.qu_id,
+        )
     )
 
 
@@ -223,7 +321,9 @@ async def purchase_shopping_item(
     item_id: int,
     actor: AuthenticatedActor,
     shopping: ShoppingSvc,
-) -> dict:
+) -> ShoppingPurchase:
     actor.require("STOCK_PURCHASE")
     actor.require("SHOPPINGLIST_ITEMS_DELETE")
-    return await shopping.purchase_item(actor, shopping_list_id, item_id)
+    return ShoppingPurchase.model_validate(
+        await shopping.purchase_item(actor, shopping_list_id, item_id)
+    )

@@ -1,8 +1,6 @@
 """Product selection and location filters from the native overview page."""
 
-from typing import Any
-
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,8 +14,25 @@ from grocy.domains.system.service import localization
 from grocy.domains.users.service import UsersService
 
 
+class OverviewRow(BaseModel):
+    """A `uihelper_stock_current_overview` row; its other view columns pass through."""
+
+    model_config = ConfigDict(extra="allow")
+
+    id: int
+    product_id: int
+    product_name: str
+    number_text: dict[str, str]
+    unit_label: str
+    unit_label_aggregated: str
+    product_description: str
+    # Values of the product's user-defined fields, keyed by field name.
+    product_values: dict[str, str | None]
+    location_names: list[str | None]
+
+
 class OverviewView(BaseModel):
-    rows: list[dict[str, Any]]
+    rows: list[OverviewRow]
     locations: list[JournalChoice]
     product_groups: list[JournalChoice]
     show_shopping_icon: bool
@@ -112,7 +127,7 @@ async def overview_view(session: AsyncSession, user_id: int, locale: str) -> Ove
         row["location_names"] = current.get(row["product_id"], [])
 
     return OverviewView(
-        rows=rows,
+        rows=[OverviewRow.model_validate(row) for row in rows],
         locations=locations,
         product_groups=await choices("product_groups"),
         show_shopping_icon=truthy(

@@ -50,6 +50,16 @@ class LoginBody(BaseModel):
     password: str
 
 
+class SetupStatus(BaseModel):
+    needs_setup: bool
+
+
+class SessionGrant(BaseModel):
+    user_id: int
+    username: str
+    api_key: str
+
+
 async def _issue_key(session: DbSession, user_id: int, description: str) -> str:
     key = secrets.token_urlsafe(32)
     session.add(
@@ -80,14 +90,14 @@ async def _issue_cookie(
 
 
 @router.get("/setup")
-async def setup_status(session: DbSession) -> dict[str, bool]:
-    return {"needs_setup": not await has_ever_had_users(session)}
+async def setup_status(session: DbSession) -> SetupStatus:
+    return SetupStatus(needs_setup=not await has_ever_had_users(session))
 
 
 @router.post("/setup", status_code=201)
 async def run_setup(
     body: SetupBody, session: DbSession, request: Request, response: Response
-) -> dict:
+) -> SessionGrant:
     # POST sessions hold the SQLite write lock, so two first-run requests cannot both pass.
     if await has_ever_had_users(session):
         raise ConflictError("Setup is already complete")
@@ -106,11 +116,13 @@ async def run_setup(
     key = await _issue_key(session, user.id, "Setup wizard")
     await _issue_cookie(session, user.id, request, response)
     await session.commit()
-    return {"user_id": user.id, "username": user.username, "api_key": key}
+    return SessionGrant(user_id=user.id, username=user.username, api_key=key)
 
 
 @router.post("/login")
-async def login(body: LoginBody, session: DbSession, request: Request, response: Response) -> dict:
+async def login(
+    body: LoginBody, session: DbSession, request: Request, response: Response
+) -> SessionGrant:
     if get_settings().auth_mode == "reverse-proxy":
         raise GrocyError(
             "Password login is managed by the configured authentication provider",
@@ -137,7 +149,7 @@ async def login(body: LoginBody, session: DbSession, request: Request, response:
     key = await _issue_key(session, user.id, "Web login")
     await _issue_cookie(session, user.id, request, response)
     await session.commit()
-    return {"user_id": user.id, "username": user.username, "api_key": key}
+    return SessionGrant(user_id=user.id, username=user.username, api_key=key)
 
 
 @router.post("/logout", status_code=204)
