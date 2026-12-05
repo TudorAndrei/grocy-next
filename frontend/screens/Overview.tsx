@@ -5,6 +5,7 @@ import { dueSoon } from "../settings";
 import { Action, Heading, Note, Subheading } from "../ui";
 import { t } from "../i18n";
 import { dueSoonByDate, overdueByDate, routes, getRows, stockVolatile } from "../queries";
+import { type BatchMode, type Page } from "../navigation";
 
 /** A large tabular figure over a short muted label; tone only when the figure means trouble. */
 function Figure(p: { value: number; label: string; tone?: "destructive" | "due" }) {
@@ -40,8 +41,8 @@ function Section(p: {
 
 export function Overview(p: {
   api: Api;
-  navigate: (page: string) => void;
-  batch: (mode: string) => void;
+  navigate: (page: Page) => void;
+  batch: (mode: BatchMode) => void;
 }) {
   const state = remote(async (s) => {
     const [stock, lists, recipes, volatile] = await Promise.all([

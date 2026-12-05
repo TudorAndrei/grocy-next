@@ -18,6 +18,7 @@ import {
 import { t } from "../i18n";
 import { findUnit, unitName } from "../format";
 import { productByBarcode, routes, getRows } from "../queries";
+import { batchModes, type BatchMode } from "../navigation";
 
 type Booking = {
   id: number;
@@ -27,15 +28,9 @@ type Booking = {
   operation: string;
   transaction: string;
 };
-const modes: Record<string, string> = {
-  Purchase: "add",
-  Consume: "consume",
-  Open: "open",
-  Inventory: "inventory",
-};
 /** Every submission is an explicit booking; a failed booking leaves its draft intact. */
-export function Batch(p: { api: Api; initialMode?: string }) {
-  const mode = signal(p.initialMode ?? "Purchase"),
+export function Batch(p: { api: Api; initialMode?: BatchMode }) {
+  const mode = signal<BatchMode>(p.initialMode ?? "Purchase"),
     product = signal(""),
     barcode = signal(""),
     amount = signal("1"),
@@ -87,7 +82,7 @@ export function Batch(p: { api: Api; initialMode?: string }) {
       if (!item) throw new Error(t("Choose a product or look up its barcode."));
       const quantity = positive(amount(), mode() === "Inventory");
       const operation = mode();
-      const action = modes[operation];
+      const action = batchModes[operation];
       const body: Row = action === "inventory" ? { new_amount: quantity } : { amount: quantity };
       if (action === "add") {
         if (date()) body.best_before_date = date();
@@ -129,12 +124,15 @@ export function Batch(p: { api: Api; initialMode?: string }) {
       </View>
       <Segments
         label="Booking type"
-        items={Object.keys(modes).map((name) => ({ value: name, label: name }))}
+        items={(Object.keys(batchModes) as BatchMode[]).map((name) => ({
+          value: name,
+          label: name,
+        }))}
         fixed
         value={mode()}
         onChange={(name) => {
           if (op.busy()) return;
-          mode.set(name);
+          mode.set(name as BatchMode);
           amount.set("1");
         }}
       />

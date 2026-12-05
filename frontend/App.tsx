@@ -36,6 +36,7 @@ import { message } from "./errors";
 import { chargeDate, household, isDone, nutritionProposals, shoppingList } from "./queries";
 import { recall, remember, storageKeys } from "./storage";
 import { shoppingCache } from "./shopping";
+import { primaryPages, type BatchMode, type Page } from "./navigation";
 function App() {
   const client = signal<Api | null>(null),
     server = signal("http://127.0.0.1:8000"),
@@ -148,15 +149,10 @@ const due = (d: unknown) => {
   return n != null && n <= 0;
 };
 function Workspace(p: { api: Api; onDisconnect: () => void }) {
-  const page = signal("Stock"),
-    batchMode = signal("Purchase"),
+  const page = signal<Page>("Stock"),
+    batchMode = signal<BatchMode>("Purchase"),
     settingsTab = signal("Records");
-  const pages: { name: string; icon: IconName }[] = [
-    { name: "Stock", icon: "package" },
-    { name: "Shopping", icon: "cart" },
-    { name: "Meals", icon: "utensils" },
-    { name: "Chores", icon: "circle-check" },
-  ];
+  const pages = primaryPages;
   const proposals = remote((s) => nutritionProposals(p.api, s));
   const pending = () => proposals.data()?.length ?? 0;
   /** What is waiting to be acted on: items left on the default list, chores overdue or due today. */
@@ -168,9 +164,9 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
         (work.tasks.rows as Row[]).filter((r) => !Number(r.done) && due(r.due_date)).length +
         (work.chores.rows as Row[]).filter((r) => due(r.next_estimated_execution_time)).length +
         (work.batteries.rows as Row[]).filter((r) => due(chargeDate(r))).length,
-    } as Record<string, number>;
+    } as Partial<Record<Page, number>>;
   });
-  const count = (name: string) => counts.data()?.[name] ?? 0;
+  const count = (name: Page) => counts.data()?.[name] ?? 0;
   // The catalog follows the saved language; a failure leaves English.
   void loadPrefs(p.api).then((settings) => loadForUser(p.api, settings));
   // Live refresh: the server's change time is cheap to read; reload what is on screen when it moves.
