@@ -272,7 +272,7 @@ async def stock_product_printlabel(
 async def stock_merge_products(
     product_id_to_keep: str,
     product_id_to_remove: str,
-    actor: CurrentActor,
+    _actor: CurrentActor,
     stock: StockSvc,
 ) -> Response:
     keep, remove = filter_int(product_id_to_keep), filter_int(product_id_to_remove)
@@ -282,7 +282,7 @@ async def stock_merge_products(
         )
     if keep == remove:
         raise GrocyError("$productIdToKeep cannot equal $productIdToRemove", code=None)
-    await stock.merge_products(actor, keep, remove)
+    await stock.merge_products(keep, remove)
     return Response(status_code=204)
 
 
@@ -411,9 +411,9 @@ async def stock_get_booking(booking_id: str, _actor: CurrentActor, session: DbSe
 
 
 @router.post("/api/stock/bookings/{booking_id}/undo", status_code=204)
-async def stock_undo(booking_id: str, actor: CurrentActor, stock: StockSvc) -> Response:
+async def stock_undo(booking_id: str, _actor: CurrentActor, stock: StockSvc) -> Response:
     identity = int_argument(booking_id, "Grocy\\Services\\StockService::UndoBooking", "bookingId")
-    await stock.undo_booking(actor, identity)
+    await stock.undo_booking(identity)
     return Response(status_code=204)
 
 
@@ -426,9 +426,9 @@ async def stock_get_transaction(
 
 @router.post("/api/stock/transactions/{transaction_id}/undo", status_code=204)
 async def stock_undo_transaction(
-    transaction_id: str, actor: CurrentActor, stock: StockSvc
+    transaction_id: str, _actor: CurrentActor, stock: StockSvc
 ) -> Response:
-    await stock.undo_transaction(actor, transaction_id)
+    await stock.undo_transaction(transaction_id)
     return Response(status_code=204)
 
 

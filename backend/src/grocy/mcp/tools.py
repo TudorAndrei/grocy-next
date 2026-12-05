@@ -164,9 +164,9 @@ async def stock_undo(
         raise ValueError("Give exactly one of booking_id or transaction_id")
     service = StockService(session)
     if booking_id is not None:
-        return await service.undo_booking(actor, booking_id)
+        return await service.undo_booking(booking_id)
     assert transaction_id is not None
-    return await service.undo_transaction(actor, transaction_id)
+    return await service.undo_transaction(transaction_id)
 
 
 def _now() -> str:

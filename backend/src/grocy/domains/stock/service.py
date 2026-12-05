@@ -635,7 +635,7 @@ class StockService:
         await self.session.commit()
         return await self.get_transaction(transaction_id)
 
-    async def undo_booking(self, actor: Actor, booking_id: int) -> dict:
+    async def undo_booking(self, booking_id: int) -> dict:
         log = await self.session.get(StockLog, booking_id)
         if log is None:
             raise GrocyError(f"Booking {booking_id} not found")
@@ -660,7 +660,7 @@ class StockService:
         if not related:
             related = [log]
         for item in related:
-            await self._undo_single(actor, item)
+            await self._undo_single(item)
         await self.session.commit()
         return {
             "id": booking_id,
@@ -795,13 +795,10 @@ class StockService:
         )
         return dict(row) if row is not None else None
 
-    async def edit_entry(
-        self, entry_id: int, *, actor: Actor | None = None, **fields: Any
-    ) -> list[dict]:
+    async def edit_entry(self, entry_id: int, *, actor: Actor, **fields: Any) -> list[dict]:
         entry = await self.session.get(StockEntry, entry_id)
         if entry is None:
             raise NotFoundError(f"Stock entry {entry_id} not found")
-        actor = actor or Actor(user_id=1, username="system")
         before = self._serialize_entry(entry)
         transaction_id, correlation_id = uuid.uuid4().hex, uuid.uuid4().hex
         amount = fields.get("amount")
@@ -941,8 +938,7 @@ class StockService:
             for row in rows
         ]
 
-    async def merge_products(self, actor: Actor, keep_id: int, remove_id: int) -> None:
-        _ = actor
+    async def merge_products(self, keep_id: int, remove_id: int) -> None:
         if keep_id == remove_id:
             raise GrocyError("keep and remove product must differ", code="invalid_merge")
         keep = await self.products.get_active(keep_id)
@@ -1036,7 +1032,7 @@ class StockService:
             raise GrocyError(f"Transaction {transaction_id} not found")
         return [self._serialize_log(log) for log in logs]
 
-    async def undo_transaction(self, actor: Actor, transaction_id: str) -> dict:
+    async def undo_transaction(self, transaction_id: str) -> dict:
         stmt = select(StockLog).where(
             StockLog.transaction_id == transaction_id,
             StockLog.undone == 0,
@@ -1045,7 +1041,7 @@ class StockService:
         if not logs:
             raise GrocyError(f"Transaction {transaction_id} not found")
         for log in logs:
-            await self._undo_single(actor, log)
+            await self._undo_single(log)
         await self.session.commit()
         return {
             "transaction_id": transaction_id,
@@ -1053,8 +1049,7 @@ class StockService:
             "bookings_undone": len(logs),
         }
 
-    async def _undo_single(self, actor: Actor, log: StockLog) -> None:
-        _ = actor
+    async def _undo_single(self, log: StockLog) -> None:
         # SQLite REAL history must keep amounts below the ORM's six-decimal scale.
         saved_amount = await self.session.scalar(
             text("SELECT amount FROM stock_log WHERE id=:id"), {"id": log.id}
