@@ -8,17 +8,19 @@ import time
 from functools import lru_cache
 
 from grocy.core.config import get_settings
+from grocy.core.routing import CALENDAR_FEED_PATH
 
 LIFETIME_SECONDS = 60
 TOKEN_PARAMETER = "download_token"
 
-# Read-only GET routes that the web client opens in the system browser.
+# Read-only GET routes that the web client opens in the system browser. FastAPI keeps
+# its route tree internal, so the routes cannot declare themselves here.
 _ALLOWED = (
     re.compile(r"/api/files/[A-Za-z0-9_-]+/[^/?#\\]+"),
     re.compile(
         r"/api/v2/(?:products|chores|batteries|recipes)/[0-9]+/grocycode(?:\?download=true)?"
     ),
-    re.compile(r"/api/calendar/ical"),
+    re.compile(re.escape(CALENDAR_FEED_PATH)),
 )
 
 
