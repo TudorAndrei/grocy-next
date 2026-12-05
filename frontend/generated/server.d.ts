@@ -1464,6 +1464,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/products/{product_id}/nutrition/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Evidence */
+        get: operations["list_evidence_api_v2_products__product_id__nutrition_evidence_get"];
+        put?: never;
+        /** Upload Evidence */
+        post: operations["upload_evidence_api_v2_products__product_id__nutrition_evidence_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/products/{product_id}/nutrition/evidence/reference": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Attach Evidence Reference */
+        post: operations["attach_evidence_reference_api_v2_products__product_id__nutrition_evidence_reference_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/products/{product_id}/nutrition/evidence/{evidence_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Evidence */
+        get: operations["get_evidence_api_v2_products__product_id__nutrition_evidence__evidence_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Evidence */
+        delete: operations["delete_evidence_api_v2_products__product_id__nutrition_evidence__evidence_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/products/{product_id}/nutrition/evidence/{evidence_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Evidence File */
+        get: operations["get_evidence_file_api_v2_products__product_id__nutrition_evidence__evidence_id__file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/nutrition/proposals/{proposal_id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Proposal Evidence */
+        get: operations["list_proposal_evidence_api_v2_nutrition_proposals__proposal_id__evidence_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/recipes/{recipe_id}/nutrition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recipe Nutrition */
+        get: operations["recipe_nutrition_api_v2_recipes__recipe_id__nutrition_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/meal-plan/nutrition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Meal Plan Nutrition */
+        get: operations["meal_plan_nutrition_api_v2_meal_plan_nutrition_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/shopping-lists": {
         parameters: {
             query?: never;
@@ -2812,6 +2933,17 @@ export interface components {
          * @enum {string}
          */
         BasisUnit: "g" | "ml" | "serving";
+        /** Body_upload_evidence_api_v2_products__product_id__nutrition_evidence_post */
+        Body_upload_evidence_api_v2_products__product_id__nutrition_evidence_post: {
+            /** File */
+            file: string;
+            /** @default packaging_label */
+            source_type: components["schemas"]["SourceType"];
+            /** Barcode */
+            barcode?: string | null;
+            /** Notes */
+            notes?: string | null;
+        };
         /** CreateKey */
         CreateKey: {
             /** User Id */
@@ -2922,6 +3054,42 @@ export interface components {
             /** Service */
             service: string;
         };
+        /** IngredientNutrition */
+        IngredientNutrition: {
+            /** Product Id */
+            product_id: number;
+            /** Product Name */
+            product_name: string;
+            /** Amount */
+            amount: string;
+            /** Qu Id */
+            qu_id: number | null;
+            status: components["schemas"]["IngredientStatus"];
+            /** Detail */
+            detail?: string | null;
+            basis_unit?: components["schemas"]["BasisUnit"] | null;
+            /** Basis Quantity */
+            basis_quantity?: string | null;
+            /** Converted Amount */
+            converted_amount?: string | null;
+            /**
+             * Nutrients
+             * @default {}
+             */
+            nutrients: {
+                [key: string]: string | null;
+            };
+            /**
+             * Missing Nutrients
+             * @default []
+             */
+            missing_nutrients: string[];
+        };
+        /**
+         * IngredientStatus
+         * @enum {string}
+         */
+        IngredientStatus: "ok" | "no_nutrition" | "no_conversion";
         /** JournalChoice */
         JournalChoice: {
             /** Id */
@@ -3068,6 +3236,72 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** MealNutrition */
+        MealNutrition: {
+            /** Entry Id */
+            entry_id: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Type */
+            type: string;
+            /** Done */
+            done: boolean;
+            /** Label */
+            label: string;
+            /** Recipe Id */
+            recipe_id?: number | null;
+            /** Product Id */
+            product_id?: number | null;
+            /** Counted */
+            counted: boolean;
+            /** Complete */
+            complete: boolean;
+            /** Note */
+            note?: string | null;
+            nutrition?: components["schemas"]["NutritionTotals"] | null;
+        };
+        /** MealPlanDayNutrition */
+        MealPlanDayNutrition: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Totals */
+            totals: {
+                [key: string]: string | null;
+            };
+            /** Complete */
+            complete: boolean;
+            /** Entry Ids */
+            entry_ids: number[];
+        };
+        /** MealPlanNutrition */
+        MealPlanNutrition: {
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Totals */
+            totals: {
+                [key: string]: string | null;
+            };
+            /** Complete */
+            complete: boolean;
+            /** Days */
+            days: components["schemas"]["MealPlanDayNutrition"][];
+            /** Entries */
+            entries: components["schemas"]["MealNutrition"][];
+        };
         /** MealShoppingBody */
         MealShoppingBody: {
             /**
@@ -3136,6 +3370,52 @@ export interface components {
             /** Quantity */
             quantity: string;
             unit: components["schemas"]["BasisUnit"];
+        };
+        /**
+         * NutritionEvidenceReference
+         * @description Attach a file uploaded earlier (`nutrition/<name>`) or an external web address.
+         */
+        NutritionEvidenceReference: {
+            /** @default packaging_label */
+            source_type: components["schemas"]["SourceType"];
+            /** Photo Path */
+            photo_path?: string | null;
+            /** External Url */
+            external_url?: string | null;
+            /** Barcode */
+            barcode?: string | null;
+            /** Notes */
+            notes?: string | null;
+        };
+        /** NutritionEvidenceView */
+        NutritionEvidenceView: {
+            /** Id */
+            id: number;
+            /** Product Id */
+            product_id: number;
+            /** Revision */
+            revision: number;
+            /** Current Revision */
+            current_revision: boolean;
+            /** Source Type */
+            source_type: string;
+            /** Photo Path */
+            photo_path: string | null;
+            /** External Url */
+            external_url: string | null;
+            /** File Url */
+            file_url: string | null;
+            /** Barcode */
+            barcode: string | null;
+            /** Notes */
+            notes: string | null;
+            /** Contributor Id */
+            contributor_id: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** NutritionProposalView */
         NutritionProposalView: {
@@ -3247,6 +3527,31 @@ export interface components {
             photo_path?: string | null;
             /** External Url */
             external_url?: string | null;
+        };
+        /** NutritionTotals */
+        NutritionTotals: {
+            /** Servings */
+            servings: string;
+            /** Totals */
+            totals: {
+                [key: string]: string | null;
+            };
+            /** Per Serving */
+            per_serving: {
+                [key: string]: string | null;
+            };
+            /** Complete */
+            complete: boolean;
+            /** Ingredients */
+            ingredients: components["schemas"]["IngredientNutrition"][];
+            /** Missing Nutrition Product Ids */
+            missing_nutrition_product_ids: number[];
+            /** Missing Conversion Product Ids */
+            missing_conversion_product_ids: number[];
+            /** Incomplete Nutrients */
+            incomplete_nutrients: {
+                [key: string]: number[];
+            };
         };
         /** NutritionUpsertRequest */
         NutritionUpsertRequest: {
@@ -3408,6 +3713,35 @@ export interface components {
             custom_values: {
                 [key: string]: string | null;
             };
+        };
+        /** RecipeNutrition */
+        RecipeNutrition: {
+            /** Servings */
+            servings: string;
+            /** Totals */
+            totals: {
+                [key: string]: string | null;
+            };
+            /** Per Serving */
+            per_serving: {
+                [key: string]: string | null;
+            };
+            /** Complete */
+            complete: boolean;
+            /** Ingredients */
+            ingredients: components["schemas"]["IngredientNutrition"][];
+            /** Missing Nutrition Product Ids */
+            missing_nutrition_product_ids: number[];
+            /** Missing Conversion Product Ids */
+            missing_conversion_product_ids: number[];
+            /** Incomplete Nutrients */
+            incomplete_nutrients: {
+                [key: string]: number[];
+            };
+            /** Recipe Id */
+            recipe_id: number;
+            /** Recipe Name */
+            recipe_name: string;
         };
         /** RecipeShoppingBody */
         RecipeShoppingBody: {
@@ -6820,6 +7154,315 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NutritionProposalView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_evidence_api_v2_products__product_id__nutrition_evidence_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "GROCY-API-KEY"?: string | null;
+            };
+            path: {
+                product_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NutritionEvidenceView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_evidence_api_v2_products__product_id__nutrition_evidence_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "GROCY-API-KEY"?: string | null;
+            };
+            path: {
+                product_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_evidence_api_v2_products__product_id__nutrition_evidence_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NutritionEvidenceView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    attach_evidence_reference_api_v2_products__product_id__nutrition_evidence_reference_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "GROCY-API-KEY"?: string | null;
+            };
+            path: {
+                product_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NutritionEvidenceReference"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NutritionEvidenceView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_evidence_api_v2_products__product_id__nutrition_evidence__evidence_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "GROCY-API-KEY"?: string | null;
+            };
+            path: {
+                product_id: number;
+                evidence_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NutritionEvidenceView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_evidence_api_v2_products__product_id__nutrition_evidence__evidence_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "GROCY-API-KEY"?: string | null;
+            };
+            path: {
+                product_id: number;
+                evidence_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_evidence_file_api_v2_products__product_id__nutrition_evidence__evidence_id__file_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "GROCY-API-KEY"?: string | null;
+            };
+            path: {
+                product_id: number;
+                evidence_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_proposal_evidence_api_v2_nutrition_proposals__proposal_id__evidence_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "GROCY-API-KEY"?: string | null;
+            };
+            path: {
+                proposal_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NutritionSource"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recipe_nutrition_api_v2_recipes__recipe_id__nutrition_get: {
+        parameters: {
+            query?: {
+                servings?: number | string | null;
+            };
+            header?: {
+                "GROCY-API-KEY"?: string | null;
+            };
+            path: {
+                recipe_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipeNutrition"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    meal_plan_nutrition_api_v2_meal_plan_nutrition_get: {
+        parameters: {
+            query: {
+                start: string;
+                end: string;
+            };
+            header?: {
+                "GROCY-API-KEY"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealPlanNutrition"];
                 };
             };
             /** @description Validation Error */
