@@ -7,25 +7,30 @@ import {
   flagSetting,
   loadPrefs,
   numberSetting,
-  prefs,
   resetPref,
   savePref,
+  dueKinds,
+  dueSoonKey,
+  localeKey,
+  userSettings,
+  type DueKind,
+  type SettingKey,
 } from "../settings";
 import { Download } from "../files";
 import { Action, Choice, Field, Note, Subheading, Surface, Toggle, Feedback } from "../ui";
 import { message } from "../errors";
 import { routes } from "../queries";
 
-const days = [
-  ["stock_due_soon_days", "Stock due soon (days)"],
-  ["chores_due_soon_days", "Chores due soon (days)"],
-  ["batteries_due_soon_days", "Batteries due soon (days)"],
-  ["tasks_due_soon_days", "Tasks due soon (days)"],
-] as const;
-const listKey = "shopping_list_auto_add_below_min_stock_amount_list_id";
-const swapKey = "chores_overview_swap_tracking_buttons";
-const consumeKey = "stock_default_consume_amount";
-const localeKey = "locale";
+const dayLabels: Record<DueKind, string> = {
+  stock: "Stock due soon (days)",
+  chores: "Chores due soon (days)",
+  batteries: "Batteries due soon (days)",
+  tasks: "Tasks due soon (days)",
+};
+const days = dueKinds.map((kind) => [dueSoonKey(kind), dayLabels[kind]] as const);
+const listKey: SettingKey = "shopping_list_auto_add_below_min_stock_amount_list_id";
+const swapKey: SettingKey = "chores_overview_swap_tracking_buttons";
+const consumeKey: SettingKey = "stock_default_consume_amount";
 
 function whole(value: string, label: string): number {
   const n = Number(value);
@@ -35,7 +40,7 @@ function whole(value: string, label: string): number {
 }
 
 /** The saved language, or the one the server chose when none is saved. */
-const savedLanguage = () => String(prefs()[localeKey] || locale());
+const savedLanguage = () => String(userSettings()[localeKey] || locale());
 
 /** Settings that belong to the signed-in user, and the calendar link. */
 export function Preferences(p: { api: Api }) {
@@ -77,12 +82,13 @@ export function Preferences(p: { api: Api }) {
   });
   async function save() {
     await op.run(async () => {
-      const values: Row = {};
+      const values: Partial<Record<SettingKey, unknown>> = {};
       for (const [key, label] of days) values[key] = whole(draft()[key] ?? "", label);
       values[consumeKey] = positive(draft()[consumeKey] ?? "");
       values[swapKey] = swap();
       if (list()) values[listKey] = Number(list());
-      for (const [key, value] of Object.entries(values)) await savePref(p.api, key, value);
+      for (const [key, value] of Object.entries(values))
+        await savePref(p.api, key as SettingKey, value);
       if (language() && language() !== savedLanguage()) {
         await savePref(p.api, localeKey, language());
         await loadLocalization(p.api, language());
@@ -91,9 +97,8 @@ export function Preferences(p: { api: Api }) {
   }
   async function reset() {
     await op.run(async () => {
-      for (const key of [...days.map(([k]) => k), swapKey, consumeKey, listKey])
-        await resetPref(p.api, key);
-      if (prefs()[localeKey]) {
+      for (const key of Object.keys(defaults) as SettingKey[]) await resetPref(p.api, key);
+      if (userSettings()[localeKey]) {
         await resetPref(p.api, localeKey);
         await loadLocalization(p.api);
       }
@@ -114,7 +119,7 @@ export function Preferences(p: { api: Api }) {
         <Subheading title="Preferences" />
         <Note>{t("These settings belong to you. Other users keep their own.")}</Note>
         <View class="gap-4 md:max-w-[420px]">
-          <Each of={[...days]}>
+          <Each of={days}>
             {(d) => (
               <Field
                 label={d()[1]}
