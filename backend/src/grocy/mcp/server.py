@@ -5,10 +5,11 @@ from contextlib import asynccontextmanager
 from functools import lru_cache
 from typing import Any, get_type_hints
 
+from fastapi import Request
 from pydantic import ConfigDict, ValidationError, create_model
 
 from grocy.core.actor import Actor
-from grocy.core.auth import authenticate_key
+from grocy.core.auth import authenticate_key, authenticate_request
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.db.session import get_session_factory
@@ -20,16 +21,56 @@ TOOL_PERMISSIONS = {
     "inventory_list": "STOCK",
     "inventory_purchase": "STOCK_PURCHASE",
     "inventory_consume": "STOCK_CONSUME",
+    "inventory_transfer": "STOCK_TRANSFER",
+    "inventory_open": "STOCK_OPEN",
+    "inventory_set_amount": "STOCK_INVENTORY",
+    "stock_undo": "STOCK_EDIT",
+    "chores_list": "CHORES",
+    "chore_execute": "CHORE_TRACK_EXECUTION",
+    "tasks_list": "TASKS",
+    "task_complete": "TASKS_MARK_COMPLETED",
+    "batteries_list": "BATTERIES",
+    "battery_charge": "BATTERIES_TRACK_CHARGE_CYCLE",
+    "meal_plan_get": "RECIPES_MEALPLAN",
+    "meal_plan_add": "RECIPES_MEALPLAN",
+    "meal_plan_nutrition_totals": "RECIPES_MEALPLAN",
+    "shopping_lists_list": "SHOPPINGLIST",
     "shopping_list_get": "SHOPPINGLIST",
     "shopping_list_add": "SHOPPINGLIST_ITEMS_ADD",
     "recipes_search": "RECIPES",
+    "recipe_consume": "STOCK_CONSUME",
+    "recipe_fulfillment": "RECIPES",
+    "recipe_nutrition_totals": "RECIPES",
     "nutrition_get": "STOCK",
     "nutrition_propose_update": "STOCK",
+    "nutrition_proposals_list": "STOCK",
+    "nutrition_proposal_reject": "MASTER_DATA_EDIT",
     "nutrition_commit_update": "MASTER_DATA_EDIT",
     "nutrition_upsert": "MASTER_DATA_EDIT",
     "nutrition_attach_evidence": "STOCK",
 }
 TOOL_CATALOG = list(TOOL_PERMISSIONS)
+WRITE_TOOLS = frozenset(
+    {
+        "inventory_purchase",
+        "inventory_consume",
+        "inventory_transfer",
+        "inventory_open",
+        "inventory_set_amount",
+        "stock_undo",
+        "chore_execute",
+        "task_complete",
+        "battery_charge",
+        "meal_plan_add",
+        "shopping_list_add",
+        "recipe_consume",
+        "nutrition_propose_update",
+        "nutrition_proposal_reject",
+        "nutrition_commit_update",
+        "nutrition_upsert",
+        "nutrition_attach_evidence",
+    }
+)
 
 
 @lru_cache
@@ -59,16 +100,7 @@ async def dispatch(session, actor: Actor, name: str, arguments: dict[str, Any]) 
         args["actor"] = actor
     try:
         if (
-            name
-            in {
-                "inventory_purchase",
-                "inventory_consume",
-                "shopping_list_add",
-                "nutrition_propose_update",
-                "nutrition_commit_update",
-                "nutrition_upsert",
-                "nutrition_attach_evidence",
-            }
+            name in WRITE_TOOLS
             and get_settings().active_database_url().startswith("sqlite")
             and not session.info.get("write_lock")
         ):
@@ -80,8 +112,28 @@ async def dispatch(session, actor: Actor, name: str, arguments: dict[str, Any]) 
         raise GrocyError(str(exc), status_code=422, code="invalid_arguments") from exc
 
 
-def create_mcp_server():
+def _request_key(request: Request) -> str | None:
+    """The key from the GROCY-API-KEY header, or else from an Authorization bearer token."""
+    if key := request.headers.get("GROCY-API-KEY"):
+        return key
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    return token.strip() or None if scheme.lower() == "bearer" else None
+
+
+async def authenticate_http(request: Request, session) -> Actor:
+    """Resolve the calling actor of one MCP HTTP request, like any other v2 request."""
+    return await authenticate_request(request, session, _request_key(request))
+
+
+def create_mcp_server(*, http: bool = False):
+    """Build the MCP server.
+
+    The stdio server runs the application lifespan itself and acts as the configured MCP
+    key. The `http` server is mounted in the application, so it shares the application
+    lifespan and acts as the user of each request's own API key.
+    """
     from fastmcp import FastMCP
+    from fastmcp.server.dependencies import get_http_request
 
     @asynccontextmanager
     async def mcp_lifespan(_server):
@@ -90,7 +142,22 @@ def create_mcp_server():
         async with lifespan(None):
             yield {}
 
-    mcp = FastMCP("grocy-next", lifespan=mcp_lifespan)
+    mcp = FastMCP("grocy-next") if http else FastMCP("grocy-next", lifespan=mcp_lifespan)
+
+    async def resolve_actor(session) -> Actor:
+        try:
+            request = get_http_request()
+        except RuntimeError:
+            if http:
+                raise GrocyError("Missing HTTP request", status_code=401) from None
+            settings = get_settings()
+            return await authenticate_key(
+                session, settings.mcp_api_key or settings.dev_open_api_key
+            )
+        if actor := getattr(request.state, "grocy_actor", None):
+            session.info["actor_user_id"] = actor.user_id
+            return actor
+        return await authenticate_http(request, session)
 
     def register(name: str) -> None:
         fn = getattr(tools, name)
@@ -105,10 +172,8 @@ def create_mcp_server():
         async def invoke(*args, **kwargs):
             bound = signature.bind(*args, **kwargs)
             bound.apply_defaults()
-            settings = get_settings()
-            key = settings.mcp_api_key or settings.dev_open_api_key
             async with get_session_factory()() as session:
-                actor = await authenticate_key(session, key)
+                actor = await resolve_actor(session)
                 return await dispatch(session, actor, name, dict(bound.arguments))
 
         invoke.__name__ = name
