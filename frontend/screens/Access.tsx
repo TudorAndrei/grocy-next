@@ -21,6 +21,7 @@ import {
 } from "../ui";
 import { addDays, dateISO, isNever, shortDate } from "../format";
 import { t } from "../i18n";
+import { routes, getRows } from "../queries";
 
 /** Plain names for Grocy's permission hierarchy, by permission name. */
 const permissionLabels: Record<string, string> = {
@@ -79,7 +80,7 @@ export function Access(p: { api: Api }) {
 function Users(p: { api: Api }) {
   const state = remote(async (s) => {
     const [users, me] = await Promise.all([
-      p.api.request<Row[]>("/api/users", "GET", undefined, s),
+      getRows(p.api, routes.users, s),
       p.api.request<Row[] | Row>("/api/user", "GET", undefined, s).catch(() => null),
     ]);
     const current = Array.isArray(me) ? me[0] : me;
@@ -440,7 +441,7 @@ function Keys(p: { api: Api }) {
   const state = remote(async (s) => {
     const [keys, users, me] = await Promise.all([
       p.api.v2("/api/v2/api-keys", { signal: s }),
-      p.api.request<Row[]>("/api/users", "GET", undefined, s),
+      getRows(p.api, routes.users, s),
       p.api.request<Row[] | Row>("/api/user", "GET", undefined, s).catch(() => null),
     ]);
     const current = Array.isArray(me) ? me[0] : me;

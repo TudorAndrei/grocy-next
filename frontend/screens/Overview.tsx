@@ -3,8 +3,8 @@ import { Api, type Row } from "../api";
 import { remote, LoadState } from "../data";
 import { dueSoon } from "../settings";
 import { Action, Heading, Note, Subheading } from "../ui";
-import { dueIn } from "../format";
 import { t } from "../i18n";
+import { dueSoonByDate, overdueByDate, routes, getRows, stockVolatile } from "../queries";
 
 /** A large tabular figure over a short muted label; tone only when the figure means trouble. */
 function Figure(p: { value: number; label: string; tone?: "destructive" | "due" }) {
@@ -47,32 +47,16 @@ export function Overview(p: {
     const [stock, lists, recipes, volatile] = await Promise.all([
       p.api.v2("/api/v2/stock/overview", { signal: s }),
       p.api.v2("/api/v2/shopping-lists", { signal: s }),
-      p.api.request<Row[]>("/api/objects/recipes", "GET", undefined, s),
-      // The server's lists decide the counts; without them the dates on screen do.
-      p.api
-        .request<Row>(`/api/stock/volatile?due_soon_days=${dueSoon("stock")}`, "GET", undefined, s)
-        .catch((e) => {
-          if (s?.aborted) throw e;
-          return null;
-        }),
+      getRows(p.api, routes.recipes, s),
+      stockVolatile(p.api, s),
     ]);
     return { rows: stock.rows as Row[], lists, recipes, volatile };
   });
   const inStock = () => (state.data()?.rows ?? []).filter((r) => Number(r.amount) > 0);
-  /** Distinct products on one of the server's volatile lists; null when the server gave none. */
-  const listed = (key: string, field = "product_id"): number | null => {
-    const list = state.data()?.volatile?.[key];
-    return Array.isArray(list) ? new Set((list as Row[]).map((r) => r[field])).size : null;
-  };
-  const serverCounts = () => listed("due_products") != null;
-  const overdue = () =>
-    listed("overdue_products") ?? inStock().filter((r) => dueIn(r.best_before_date) < 0).length;
-  const due = () =>
-    listed("due_products") ??
-    inStock().filter((r) => {
-      const days = dueIn(r.best_before_date);
-      return days >= 0 && days <= dueSoon("stock");
-    }).length;
+  // The server's lists decide the counts; without them the dates on screen do.
+  const volatile = () => state.data()?.volatile ?? null;
+  const overdue = () => volatile()?.overdue.size ?? inStock().filter(overdueByDate).length;
+  const due = () => volatile()?.due.size ?? inStock().filter(dueSoonByDate).length;
   return (
     <View class="gap-5">
       <View class="gap-1">
@@ -93,12 +77,8 @@ export function Overview(p: {
           >
             <View class="flex-row flex-wrap gap-x-10 gap-y-4">
               <Figure value={overdue()} label="overdue" tone="destructive" />
-              {serverCounts() ? (
-                <Figure
-                  value={listed("expired_products") ?? 0}
-                  label="expired"
-                  tone="destructive"
-                />
+              {volatile() ? (
+                <Figure value={volatile()!.expired.size} label="expired" tone="destructive" />
               ) : null}
               <Figure
                 value={due()}
@@ -113,12 +93,8 @@ export function Overview(p: {
                 }
                 tone="due"
               />
-              {serverCounts() ? (
-                <Figure
-                  value={listed("missing_products", "id") ?? 0}
-                  label="below minimum"
-                  tone="due"
-                />
+              {volatile() ? (
+                <Figure value={volatile()!.missing.size} label="below minimum" tone="due" />
               ) : null}
             </View>
             <View class="flex-row flex-wrap gap-2">

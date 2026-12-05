@@ -23,6 +23,7 @@ import {
   Feedback,
 } from "../ui";
 import { t } from "../i18n";
+import { routes, getRows } from "../queries";
 
 type Option = { value: string; title: string };
 type FieldKind =
@@ -364,7 +365,7 @@ const groups: { title: string; entities: string[] }[] = [
 ];
 const weekdayNames = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 /** Some record types list their related rows from a dedicated route. */
-const optionsPath = (table: string) => (table === "users" ? "/api/users" : `/api/objects/${table}`);
+const optionsPath = (table: string) => (table === "users" ? routes.users : `/api/objects/${table}`);
 
 export function Catalog(p: { api: Api }) {
   const entity = signal("products"),
@@ -563,18 +564,13 @@ function FieldControl(p: {
 
 function Records(p: { api: Api; entity: string }) {
   const definition = definitions[p.entity];
-  const state = remote((s) =>
-    p.api.request<Row[]>(`/api/objects/${p.entity}`, "GET", undefined, s),
-  );
+  const state = remote((s) => getRows(p.api, `/api/objects/${p.entity}`, s));
   const options = remote(async (s) => {
     const tables = [
       ...new Set(definition.fields.map((f) => f.relation).filter((v): v is string => Boolean(v))),
     ];
     const entries = await Promise.all(
-      tables.map(
-        async (name) =>
-          [name, await p.api.request<Row[]>(optionsPath(name), "GET", undefined, s)] as const,
-      ),
+      tables.map(async (name) => [name, await getRows(p.api, optionsPath(name), s)] as const),
     );
     return Object.fromEntries(entries);
   });

@@ -21,8 +21,8 @@ import { PrintList } from "../printing";
 import { t, tn } from "../i18n";
 import { findUnit, quantity, unitName } from "../format";
 import { message } from "../errors";
+import { isDone, routes, getRows, shoppingList } from "../queries";
 
-const isDone = (r: Row) => Number(r.done) === 1;
 /** A product item's note; a free-text item already shows its note as the title. */
 const itemNote = (r: Row) => (r.note && r.product_id ? String(r.note) : "");
 
@@ -51,20 +51,13 @@ export function Shopping(p: { api: Api }) {
     receiptFailed = signal(false),
     transactions = signal<string[]>([]);
   const state = remote(async (s) => {
-    const [lists, products, units] = await Promise.all([
-      p.api.v2("/api/v2/shopping-lists", { signal: s }),
-      p.api.request<Row[]>("/api/objects/products", "GET", undefined, s),
-      p.api.request<Row[]>("/api/objects/quantity_units", "GET", undefined, s),
+    const [shopping, products, units] = await Promise.all([
+      shoppingList(p.api, list(), s),
+      getRows(p.api, routes.products, s),
+      getRows(p.api, routes.units, s),
     ]);
-    const id = lists.some((r) => String(r.id) === list()) ? list() : String(lists[0]?.id ?? "");
-    if (!s.aborted) list.set(id);
-    const result = id
-      ? await p.api.v2("/api/v2/shopping-lists/{shopping_list_id}", {
-          params: { shopping_list_id: id },
-          signal: s,
-        })
-      : { items: [] };
-    return { lists, products, units, items: result.items as Row[] };
+    if (!s.aborted) list.set(shopping.id);
+    return { lists: shopping.lists, products, units, items: shopping.items };
   });
   const checking = signal<Set<number>>(new Set());
   const checkError = signal("");

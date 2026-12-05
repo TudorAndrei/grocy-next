@@ -25,6 +25,7 @@ import {
 } from "../ui";
 import { addDays, dateISO, dueIn } from "../format";
 import { t } from "../i18n";
+import { chargeDate, household } from "../queries";
 
 const groups = ["Overdue", "Today", "This week", "Later", "No date"];
 const kinds: Record<string, { label: string; icon: IconName }> = {
@@ -107,14 +108,7 @@ export function Household(p: { api: Api }) {
     mergeInto = signal(""),
     merging = signal(false);
   const state = remote(async (s) => {
-    const [tasks, chores, batteries] = await Promise.all([
-      p.api.v2("/api/v2/tasks/overview", {
-        search: completed() ? "?include_done=1" : "",
-        signal: s,
-      }),
-      p.api.v2("/api/v2/chores/overview", { signal: s }),
-      p.api.v2("/api/v2/batteries/overview", { signal: s }),
-    ]);
+    const { tasks, chores, batteries } = await household(p.api, s, completed());
     const users: Row[] = chores.users ?? [];
     return [
       ...tasks.rows.map((r: Row) => ({
@@ -133,7 +127,7 @@ export function Household(p: { api: Api }) {
       ...batteries.rows.map((r: Row) => ({
         ...r,
         kind: "batteries",
-        date: Number(r.charge_interval_days) > 0 ? r.next_estimated_charge_time : null,
+        date: chargeDate(r),
         place: r.used_in ?? "",
       })),
     ] as Row[];

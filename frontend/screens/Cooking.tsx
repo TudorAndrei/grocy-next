@@ -24,6 +24,7 @@ import {
 } from "../ui";
 import { addDays, dateISO, figure, findUnit, noon, quantity, shortDate, weekday } from "../format";
 import { t, tn } from "../i18n";
+import { getRows } from "../queries";
 
 function monday(day: string) {
   return addDays(day, -((noon(day).getDay() + 6) % 7));
@@ -63,7 +64,7 @@ export function Meals(p: { api: Api }) {
       p.api.v2("/api/v2/meal-plan/calendar", { search: `?start=${start()}`, signal: s }),
       p.api.v2("/api/v2/recipes/overview", { signal: s }),
       // Without it the list still shows the overview's own counts.
-      p.api.request<Row[]>("/api/recipes/fulfillment", "GET", undefined, s).catch(() => []),
+      getRows(p.api, "/api/recipes/fulfillment", s).catch(() => []),
     ]);
     return { calendar, recipes, fulfillment };
   });
@@ -507,11 +508,15 @@ export function Meals(p: { api: Api }) {
                     .run(
                       () =>
                         meal()
-                          ? p.api.request(`/api/v2/meal-plan/${meal()!.id}/consume`, "POST")
-                          : p.api.request(
-                              `/api/v2/recipes/${detail()!.recipe_id}/consume?servings=${positive(cookServings())}`,
-                              "POST",
-                            ),
+                          ? p.api.v2("/api/v2/meal-plan/{entry_id}/consume", {
+                              method: "post",
+                              params: { entry_id: meal()!.id },
+                            })
+                          : p.api.v2("/api/v2/recipes/{recipe_id}/consume", {
+                              method: "post",
+                              params: { recipe_id: detail()!.recipe_id },
+                              search: `?servings=${positive(cookServings())}`,
+                            }),
                       "Ingredients consumed.",
                     )
                     .then((ok) => {
@@ -527,9 +532,13 @@ export function Meals(p: { api: Api }) {
               onPress={() =>
                 void op.run(
                   () =>
-                    p.api.request(
-                      `/api/v2/recipes/${detail()!.recipe_id}/add-not-fulfilled-products-to-shoppinglist?servings=${positive(cookServings())}`,
-                      "POST",
+                    p.api.v2(
+                      "/api/v2/recipes/{recipe_id}/add-not-fulfilled-products-to-shoppinglist",
+                      {
+                        method: "post",
+                        params: { recipe_id: detail()!.recipe_id },
+                        search: `?servings=${positive(cookServings())}`,
+                      },
                     ),
                   "Missing ingredients added to shopping.",
                 )

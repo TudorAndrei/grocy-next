@@ -16,6 +16,7 @@ import {
 } from "../ui";
 import { dateISO, money, quantity, shortDate, when } from "../format";
 import { t } from "../i18n";
+import { systemConfig } from "../queries";
 
 /** How many journal rows appear before "Show more". */
 const PAGE = 50;
@@ -436,7 +437,8 @@ function Spending(p: { api: Api }) {
         }),
         signal: s,
       }),
-      p.api.request<Row>("/api/system/config", "GET", undefined, s).catch(() => ({}) as Row),
+      // Without the configuration, totals show as plain figures.
+      systemConfig(p.api).catch(() => ({}) as Row),
     ]);
     return { report, currency: String(config.CURRENCY ?? "") };
   });

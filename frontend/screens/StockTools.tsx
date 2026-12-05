@@ -4,11 +4,12 @@ import { remote, operations, LoadState } from "../data";
 import { Action, Choice, Note, Panel, Subheading, Feedback } from "../ui";
 import { figure, findUnit, fullDate, isNever, money, shortDate, unitName } from "../format";
 import { t } from "../i18n";
+import { getRows } from "../queries";
 
 /** What a product paid in the past: date, price per stock unit and the store. */
 export function PriceHistory(p: { api: Api; productId: number; unit: string }) {
   const history = remote((s) =>
-    p.api.request<Row[]>(`/api/stock/products/${p.productId}/price-history`, "GET", undefined, s),
+    getRows(p.api, `/api/stock/products/${p.productId}/price-history`, s),
   );
   return (
     <View class="gap-1">
@@ -146,9 +147,7 @@ export function MergeProduct(p: {
 type Content = { id: number; name: string; amount: number; unit: string; due: string };
 
 function Contents(p: { api: Api; locationId: string; products: Row[]; units: Row[] }) {
-  const state = remote((s) =>
-    p.api.request<Row[]>(`/api/stock/locations/${p.locationId}/entries`, "GET", undefined, s),
-  );
+  const state = remote((s) => getRows(p.api, `/api/stock/locations/${p.locationId}/entries`, s));
   /** Entries add up per product; the earliest best-before date leads. */
   const contents = (): Content[] => {
     const byProduct = new Map<number, Content>();

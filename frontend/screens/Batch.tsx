@@ -17,6 +17,7 @@ import {
 } from "../ui";
 import { t } from "../i18n";
 import { findUnit, unitName } from "../format";
+import { productByBarcode, routes, getRows } from "../queries";
 
 type Booking = {
   id: number;
@@ -46,9 +47,9 @@ export function Batch(p: { api: Api; initialMode?: string }) {
     scanProblem = signal("");
   const state = remote(async (s) => {
     const [products, units, locations] = await Promise.all([
-      p.api.request<Row[]>("/api/objects/products", "GET", undefined, s),
-      p.api.request<Row[]>("/api/objects/quantity_units", "GET", undefined, s),
-      p.api.request<Row[]>("/api/objects/locations", "GET", undefined, s),
+      getRows(p.api, routes.products, s),
+      getRows(p.api, routes.units, s),
+      getRows(p.api, routes.locations, s),
     ]);
     return { products, units, locations };
   });
@@ -66,10 +67,7 @@ export function Batch(p: { api: Api; initialMode?: string }) {
     lookup.set(true);
     await op.run(
       async () => {
-        const result = await p.api.request<Row>(
-          `/api/stock/products/by-barcode/${encodeURIComponent(barcode().trim())}`,
-        );
-        const id = result.product?.id ?? result.id;
+        const id = (await productByBarcode(p.api, barcode().trim())).product?.id;
         if (!id || !state.data()?.products.some((r) => String(r.id) === String(id)))
           throw new Error(t("No matching product. Add its barcode in the product catalog first."));
         if (op.alive()) {

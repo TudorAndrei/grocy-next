@@ -14,6 +14,7 @@ import {
 import { Download } from "../files";
 import { Action, Choice, Field, Note, Subheading, Surface, Toggle, Feedback } from "../ui";
 import { message } from "../errors";
+import { routes } from "../queries";
 
 const days = [
   ["stock_due_soon_days", "Stock due soon (days)"],
@@ -64,7 +65,7 @@ export function Preferences(p: { api: Api }) {
       language.set(savedLanguage());
     }
     const [lists, shared] = await Promise.all([
-      p.api.request<Row[]>("/api/objects/shopping_lists", "GET", undefined, s),
+      p.api.v2(routes.shoppingLists, { signal: s }),
       p.api.request<Row>("/api/calendar/ical/sharing-link", "GET", undefined, s).catch(() => null),
     ]);
     link.set(String(shared?.url ?? ""));

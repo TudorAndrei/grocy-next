@@ -88,7 +88,7 @@ async function connect(localization: unknown, settings: Record<string, string> =
       [`GET ${server}/api/v2/localization`]: { body: localization },
       [`GET ${server}/api/v2/localization?locale=de`]: { body: german },
       [`GET ${server}/api/v2/localization?locale=en`]: { body: english },
-      [`GET ${server}/api/objects/shopping_lists`]: { body: [] },
+      [`GET ${server}/api/v2/shopping-lists`]: { body: [] },
       [`GET ${server}/api/calendar/ical/sharing-link`]: { body: { url: "" } },
       ...extra,
     },

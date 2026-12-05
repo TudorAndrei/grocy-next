@@ -1,29 +1,17 @@
 import { View } from "nsh";
-import { Api, type Row } from "./api";
+import type { Api } from "./api";
 import { operations, remote } from "./data";
 import { Action, Feedback } from "./ui";
 import { t } from "./i18n";
 import { truthy } from "./format";
 import { message } from "./errors";
+import { systemConfig } from "./queries";
 
 /* Labels go to the server's label printer webhook, shopping lists to its thermal printer. */
 
-/** System configuration, loaded once per connection: it says which printers exist. */
-const configs = new WeakMap<Api, Promise<Row>>();
-function config(api: Api): Promise<Row> {
-  let found = configs.get(api);
-  if (!found) {
-    found = api.request<Row>("/api/system/config").catch((e) => {
-      configs.delete(api);
-      throw e;
-    });
-    configs.set(api, found);
-  }
-  return found;
-}
 /** Which printers the server has: hidden until the configuration says so. */
 export function printers(api: Api) {
-  const state = remote(() => config(api));
+  const state = remote(() => systemConfig(api));
   return {
     label: () => truthy(state.data()?.FEATURE_FLAG_LABEL_PRINTER),
     thermal: () => truthy(state.data()?.FEATURE_FLAG_THERMAL_PRINTER),

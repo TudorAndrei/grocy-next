@@ -33,6 +33,7 @@ import { CustomData } from "./screens/CustomData";
 import { Access } from "./screens/Access";
 import { Preferences } from "./screens/Preferences";
 import { message } from "./errors";
+import { chargeDate, household, isDone, nutritionProposals, shoppingList } from "./queries";
 function App() {
   const client = signal<Api | null>(null),
     server = signal("http://127.0.0.1:8000"),
@@ -142,7 +143,6 @@ const due = (d: unknown) => {
   const n = dueDays(d ? String(d) : null);
   return n != null && n <= 0;
 };
-const rows = (r: Row) => (r.rows ?? []) as Row[];
 function Workspace(p: { api: Api; onDisconnect: () => void }) {
   const page = signal("Stock"),
     batchMode = signal("Purchase"),
@@ -153,32 +153,17 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
     { name: "Meals", icon: "utensils" },
     { name: "Chores", icon: "circle-check" },
   ];
-  const proposals = remote((s) =>
-    p.api.request<Row[]>("/api/v2/nutrition/proposals", "GET", undefined, s),
-  );
+  const proposals = remote((s) => nutritionProposals(p.api, s));
   const pending = () => proposals.data()?.length ?? 0;
   /** What is waiting to be acted on: items left on the default list, chores overdue or due today. */
   const counts = remote(async (s) => {
-    const [lists, tasks, chores, batteries] = await Promise.all([
-      p.api.v2("/api/v2/shopping-lists", { signal: s }),
-      p.api.v2("/api/v2/tasks/overview", { signal: s }),
-      p.api.v2("/api/v2/chores/overview", { signal: s }),
-      p.api.v2("/api/v2/batteries/overview", { signal: s }),
-    ]);
-    const list = lists[0]
-      ? await p.api.v2("/api/v2/shopping-lists/{shopping_list_id}", {
-          params: { shopping_list_id: lists[0].id },
-          signal: s,
-        })
-      : { items: [] };
+    const [list, work] = await Promise.all([shoppingList(p.api, "", s), household(p.api, s)]);
     return {
-      Shopping: (list.items as Row[]).filter((r) => !r.done).length,
+      Shopping: list.items.filter((r) => !isDone(r)).length,
       Chores:
-        rows(tasks).filter((r) => !Number(r.done) && due(r.due_date)).length +
-        rows(chores).filter((r) => due(r.next_estimated_execution_time)).length +
-        rows(batteries).filter(
-          (r) => Number(r.charge_interval_days) > 0 && due(r.next_estimated_charge_time),
-        ).length,
+        (work.tasks.rows as Row[]).filter((r) => !Number(r.done) && due(r.due_date)).length +
+        (work.chores.rows as Row[]).filter((r) => due(r.next_estimated_execution_time)).length +
+        (work.batteries.rows as Row[]).filter((r) => due(chargeDate(r))).length,
     } as Record<string, number>;
   });
   const count = (name: string) => counts.data()?.[name] ?? 0;

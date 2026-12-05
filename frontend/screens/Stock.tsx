@@ -44,6 +44,15 @@ import { PrintLabel, printing } from "../printing";
 import { LocationContents, MergeProduct, PriceHistory } from "./StockTools";
 import { t, tn } from "../i18n";
 import { message } from "../errors";
+import {
+  dueSoonByDate,
+  nutritionProposals,
+  overdueByDate,
+  productByBarcode,
+  routes,
+  getRows,
+  stockVolatile,
+} from "../queries";
 
 const inStock = (r: Row) => Number(r.amount) > 0;
 const belowMin = (r: Row) =>
@@ -68,17 +77,13 @@ const statuses: { value: string; title: string; short?: string; test: (r: Row) =
   {
     value: "overdue",
     title: "Overdue",
-    test: (r) => (r.volatile ? r.volatile.overdue : dueOrder(r) < 0),
+    test: (r) => (r.volatile ? r.volatile.overdue : overdueByDate(r)),
   },
   { value: "expired", title: "Expired", test: (r) => Boolean(r.volatile?.expired) },
   {
     value: "due",
     title: "Due soon",
-    test: (r) => {
-      if (r.volatile) return r.volatile.due;
-      const d = daysLeft(r);
-      return d != null && d >= 0 && d <= dueSoon("stock");
-    },
+    test: (r) => (r.volatile ? r.volatile.due : dueSoonByDate(r)),
   },
   {
     value: "low",
@@ -177,27 +182,15 @@ export function Stock(p: { api: Api }) {
   const state = remote(async (s) => {
     const [overview, products, locations, units] = await Promise.all([
       p.api.v2("/api/v2/stock/overview", { signal: s }),
-      p.api.request<Row[]>("/api/objects/products", "GET", undefined, s),
-      p.api.request<Row[]>("/api/objects/locations", "GET", undefined, s),
-      p.api.request<Row[]>("/api/objects/quantity_units", "GET", undefined, s),
+      getRows(p.api, routes.products, s),
+      getRows(p.api, routes.locations, s),
+      getRows(p.api, routes.units, s),
     ]);
     return { overview, products, locations, units };
   });
-  const groups = remote((s) =>
-    p.api.request<Row[]>("/api/objects/product_groups", "GET", undefined, s),
-  );
-  const proposals = remote((s) =>
-    p.api.request<Row[]>("/api/v2/nutrition/proposals", "GET", undefined, s),
-  );
-  /** The server's due soon, overdue, expired and missing lists; the screen works without them. */
-  const volatile = remote((s) =>
-    p.api.request<Row>(
-      `/api/stock/volatile?due_soon_days=${dueSoon("stock")}`,
-      "GET",
-      undefined,
-      s,
-    ),
-  );
+  const groups = remote((s) => getRows(p.api, routes.productGroups, s));
+  const proposals = remote((s) => nutritionProposals(p.api, s));
+  const volatile = remote((s) => stockVolatile(p.api, s));
   const refreshAll = async () => {
     await Promise.all([state.refresh(), volatile.refresh()]);
   };
@@ -226,9 +219,7 @@ export function Stock(p: { api: Api }) {
     minimum = signal("0"),
     days = signal("0");
   const entries = remote((s) =>
-    product()
-      ? p.api.request<Row[]>(`/api/stock/products/${product()}/entries`, "GET", undefined, s)
-      : Promise.resolve([]),
+    product() ? getRows(p.api, `/api/stock/products/${product()}/entries`, s) : Promise.resolve([]),
   );
   const undo = signal(""),
     notice = signal(""),
@@ -249,12 +240,6 @@ export function Stock(p: { api: Api }) {
     const data = state.data();
     if (!data) return [];
     const list = volatile.data();
-    const idsOf = (key: string, field = "product_id") =>
-      new Set<number>(((list?.[key] ?? []) as Row[]).map((r) => Number(r[field])));
-    const due = idsOf("due_products"),
-      overdue = idsOf("overdue_products"),
-      expired = idsOf("expired_products"),
-      missing = idsOf("missing_products", "id");
     return data.products
       .map((item) => {
         const stock = data.overview.rows.find((r: Row) => Number(r.product_id) === Number(item.id));
@@ -267,10 +252,10 @@ export function Stock(p: { api: Api }) {
           ...stock,
           volatile: list
             ? {
-                due: due.has(Number(item.id)),
-                overdue: overdue.has(Number(item.id)),
-                expired: expired.has(Number(item.id)),
-                missing: missing.has(Number(item.id)),
+                due: list.due.has(Number(item.id)),
+                overdue: list.overdue.has(Number(item.id)),
+                expired: list.expired.has(Number(item.id)),
+                missing: list.missing.has(Number(item.id)),
               }
             : undefined,
           locationLabel:
@@ -381,12 +366,10 @@ export function Stock(p: { api: Api }) {
     unmatched.set("");
     found.set(null);
     try {
-      const result = await p.api.request<Row>(
-        `/api/stock/products/by-barcode/${encodeURIComponent(code)}`,
-      );
+      const result = await productByBarcode(p.api, code);
       if (!op.alive()) return;
       const item = result.product;
-      if (!item?.id) throw new Error(t("No product was returned for this barcode."));
+      if (!item) throw new Error(t("No product was returned for this barcode."));
       if (!state.data()?.products.some((r) => Number(r.id) === Number(item.id)))
         await state.refresh();
       if (!op.alive()) return;
@@ -396,7 +379,7 @@ export function Stock(p: { api: Api }) {
         details({ product_id: item.id });
         if (action !== "details") {
           amount.set(
-            action === "inventory" ? String(result.stock_amount ?? 0) : String(consumeAmount(item)),
+            action === "inventory" ? String(result.stockAmount) : String(consumeAmount(item)),
           );
           mode.set(action);
         }

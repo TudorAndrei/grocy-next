@@ -21,6 +21,7 @@ import {
 import { t, tn } from "../i18n";
 import { truthy } from "../format";
 import { message } from "../errors";
+import { getRows } from "../queries";
 
 /*
  * Custom data: the household's own record types (custom entities), the extra
@@ -71,8 +72,8 @@ export function CustomData(p: { api: Api }) {
   const state = remote(async (s): Promise<Catalog> => {
     const [catalog, userentities, fields] = await Promise.all([
       p.api.v2("/api/v2/custom-data/catalog", { signal: s }),
-      p.api.request<Row[]>("/api/objects/userentities", "GET", undefined, s),
-      p.api.request<Row[]>("/api/v2/custom-data/fields", "GET", undefined, s),
+      getRows(p.api, "/api/objects/userentities", s),
+      p.api.v2("/api/v2/custom-data/fields", { signal: s }),
     ]);
     return {
       entities: catalog.entities,
