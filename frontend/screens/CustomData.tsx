@@ -994,7 +994,9 @@ function FileValue(p: {
   }
   async function open() {
     try {
-      await openOutside(p.api.authorizedUrl(`/api/files/${group}/${fileParts(p.value).stored}`));
+      await openOutside(
+        await p.api.downloadUrl(`/api/files/${group}/${fileParts(p.value).stored}`),
+      );
     } catch (e) {
       error.set(message(e));
     }

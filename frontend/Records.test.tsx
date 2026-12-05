@@ -256,6 +256,11 @@ test("a file field is removed from the record and its file is deleted after the 
   await app.press("Custom data");
   await app.waitFor("Care guide.pdf");
   await app.press("Edit Care guide.pdf");
+  await app.press("Open Manual (optional)");
+  await app.waitUntil(() => app.openedUrls().length === 1);
+  expect(app.openedUrls()).toEqual([
+    `${server}/api/files/userfiles/${b64("abc_manual.pdf")}?download_token=test-token`,
+  ]);
   await app.press("Remove file: Manual (optional)");
   expect(deleted).toEqual([]);
   await app.press("Save record");
