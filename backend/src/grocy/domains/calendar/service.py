@@ -9,15 +9,9 @@ from typing import Any
 from sqlalchemy import String, insert, type_coerce
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.compatibility.php import (
-    empty,
-    find,
-    is_numeric,
-    loose_equals,
-    numeric_value,
-    php_string,
-)
+from grocy.compatibility.php import find, loose_equals, numeric_value, php_string
 from grocy.core.config import get_settings
+from grocy.core.php_values import empty, is_numeric
 from grocy.core.time import server_timestamp, server_timezone
 from grocy.core.urls import construct_url
 from grocy.db.compatibility_views import configure_compatibility_queries

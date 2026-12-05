@@ -9,10 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from grocy.compatibility.lessql import query_parameters
-from grocy.compatibility.php import php_error, php_string, truthy
+from grocy.compatibility.php import php_error, php_string
 from grocy.core.auth import AuthenticatedActor
 from grocy.core.config import get_settings
 from grocy.core.deps import DbSession
+from grocy.core.php_values import truthy
 from grocy.core.request_context import legacy_page
 from grocy.domains.codes.image import grocycode_png
 from grocy.domains.codes.paper import stock_entry_label

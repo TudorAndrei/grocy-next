@@ -6,7 +6,8 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.compatibility.php import empty, loose_equals, numeric_value, php_string
+from grocy.compatibility.php import loose_equals, numeric_value, php_string
+from grocy.core.php_values import empty
 from grocy.core.time import server_timestamp
 from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.domains.household.service import HouseholdService

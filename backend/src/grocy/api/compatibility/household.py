@@ -4,20 +4,19 @@ from grocy.compatibility.lessql import query_parameters
 from grocy.compatibility.php import (
     PhpJSONResponse,
     body_array,
-    empty,
     filter_bool,
     filter_int,
     int_argument,
     intval,
     is_iso_date,
     is_iso_datetime,
-    is_numeric,
     request_body,
     require_permission,
 )
 from grocy.core.auth import AuthenticatedActor
 from grocy.core.deps import HouseholdSvc
 from grocy.core.errors import GrocyError
+from grocy.core.php_values import empty, is_numeric
 from grocy.core.time import server_timestamp
 
 router = APIRouter(tags=["household"])

@@ -10,10 +10,11 @@ from sqlalchemy import case, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.compatibility.php import argument_error, truthy
+from grocy.compatibility.php import argument_error
 from grocy.core.actor import Actor
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, NotFoundError
+from grocy.core.php_values import truthy
 from grocy.db.dates import parse_date
 from grocy.db.models.catalog import Location, Product
 from grocy.db.models.household import Chore

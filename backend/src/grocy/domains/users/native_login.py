@@ -18,6 +18,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
+from grocy.compatibility.auth import auth_class_name
 from grocy.compatibility.input import database_error
 from grocy.compatibility.lessql import query_parameters
 from grocy.compatibility.php import argument_error, loose_equals, php_error, php_string
@@ -149,7 +150,7 @@ async def login(session: AsyncSession, parameters: dict[Any, Any] | None) -> Nat
     settings = get_settings()
     if parameters is None:
         raise argument_error(
-            settings.auth_class_name() + "::ProcessLogin", 1, "postParams", "array", None
+            auth_class_name(settings.auth_mode) + "::ProcessLogin", 1, "postParams", "array", None
         )
     if settings.auth_mode not in {"default", "ldap"}:
         raise php_error("Not implemented")

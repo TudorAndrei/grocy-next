@@ -4,9 +4,10 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.compatibility.php import find, loose_equals, php_string, truthy
+from grocy.compatibility.php import find, loose_equals, php_string
 from grocy.compatibility.sanitizer import render_html
 from grocy.core.config import get_settings
+from grocy.core.php_values import truthy
 from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.domains.stock.journal import JournalChoice
 from grocy.domains.stock.quantity_label import catalog_quantity_label, quantity_label

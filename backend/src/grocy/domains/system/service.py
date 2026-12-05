@@ -16,9 +16,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy import __version__
 from grocy.compatibility import client_defaults
-from grocy.compatibility.php import INT_MAX, INT_MIN, empty, numeric_value, php_error, php_string
+from grocy.compatibility.auth import auth_class_name
+from grocy.compatibility.php import INT_MAX, INT_MIN, numeric_value, php_error, php_string
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError
+from grocy.core.php_values import empty
 from grocy.core.time import server_timezone
 from grocy.core.urls import construct_url
 
@@ -232,7 +234,7 @@ class SystemService:
             "BASE_PATH": settings.base_path,
             "DISABLE_URL_REWRITING": settings.disable_url_rewriting,
             "DEFAULT_PERMISSIONS": settings.default_permissions,
-            "AUTH_CLASS": settings.auth_class_name(),
+            "AUTH_CLASS": auth_class_name(settings.auth_mode),
             "DISABLE_AUTH": settings.disable_auth,
             "REVERSE_PROXY_AUTH_HEADER": settings.reverse_proxy_auth_header,
             "REVERSE_PROXY_AUTH_USE_ENV": settings.reverse_proxy_auth_use_env,

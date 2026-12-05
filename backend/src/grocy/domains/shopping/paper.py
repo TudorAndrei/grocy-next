@@ -17,10 +17,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from grocy.compatibility import client_defaults
-from grocy.compatibility.php import empty, loose_equals, numeric_value, php_string, truthy
+from grocy.compatibility.php import loose_equals, numeric_value, php_string
 from grocy.compatibility.sanitizer import render_html
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, NotFoundError
+from grocy.core.php_values import empty, truthy
 from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.domains.files.service import FilesService
 from grocy.domains.print_assets import print_font_styles

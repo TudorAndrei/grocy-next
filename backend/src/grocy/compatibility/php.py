@@ -14,12 +14,11 @@ from fastapi import Request, Response
 from grocy.compatibility.sanitizer import clean
 from grocy.core.actor import Actor
 from grocy.core.errors import GrocyError
+from grocy.core.php_values import NUMBER, WHITESPACE, is_numeric, truthy
 
 INT_MIN = -(2**63)
 INT_MAX = 2**63 - 1
-_WHITESPACE = " \t\n\r\v\f"
 _FILTER_WHITESPACE = " \t\r\v\n"
-_NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 _INTEGER = re.compile(r"[+-]?[0-9]+")
 _FILTER_INTEGER = re.compile(r"[+-]?(?:0|[1-9][0-9]*)")
 _DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")
@@ -128,7 +127,7 @@ def purified(value: Any) -> Any:
 
 
 def _numeric_prefix(value: str) -> str | None:
-    match = _NUMBER.match(value.lstrip(_WHITESPACE))
+    match = NUMBER.match(value.lstrip(WHITESPACE))
     return None if match is None else match.group()
 
 
@@ -138,14 +137,6 @@ def _number(text: str) -> int | float:
         if INT_MIN <= number <= INT_MAX:
             return number
     return float(text)
-
-
-def is_numeric(value: Any) -> bool:
-    if isinstance(value, bool):
-        return False
-    if isinstance(value, (int, float)):
-        return True
-    return isinstance(value, str) and _NUMBER.fullmatch(value.strip(_WHITESPACE)) is not None
 
 
 def numeric_value(value: Any) -> int | float:
@@ -210,16 +201,6 @@ def filter_bool(value: Any) -> bool:
     return php_string(value).strip(_FILTER_WHITESPACE).lower() in _TRUE
 
 
-def empty(value: Any) -> bool:
-    if isinstance(value, str):
-        return value in ("", "0")
-    return not value
-
-
-def truthy(value: Any) -> bool:
-    return not empty(value)
-
-
 def loose_equals(left: Any, right: Any) -> bool:
     if left is None or right is None:
         other = right if left is None else left
@@ -228,13 +209,13 @@ def loose_equals(left: Any, right: Any) -> bool:
         return truthy(left) == truthy(right)
     if isinstance(left, str) and isinstance(right, str):
         if is_numeric(left) and is_numeric(right):
-            return _number(left.strip(_WHITESPACE)) == _number(right.strip(_WHITESPACE))
+            return _number(left.strip(WHITESPACE)) == _number(right.strip(WHITESPACE))
         return left == right
     if isinstance(left, (int, float)) and isinstance(right, str):
         left, right = right, left
     if isinstance(left, str) and isinstance(right, (int, float)):
         if is_numeric(left):
-            return _number(left.strip(_WHITESPACE)) == right
+            return _number(left.strip(WHITESPACE)) == right
         return left == php_string(right)
     return left == right
 

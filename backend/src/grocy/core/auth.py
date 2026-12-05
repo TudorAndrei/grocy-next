@@ -12,12 +12,13 @@ from sqlalchemy.orm.exc import NoResultFound
 
 from grocy.compatibility.auth import select_key, select_session
 from grocy.compatibility.lessql import cookie_parameters, query_parameters
-from grocy.compatibility.php import loose_equals, php_error, truthy
+from grocy.compatibility.php import loose_equals, php_error
 from grocy.core import download_links
 from grocy.core.actor import Actor
 from grocy.core.config import OPEN_MODES, Settings, get_settings
 from grocy.core.errors import GrocyError, UnauthorizedError
 from grocy.core.permissions import resolve_permissions
+from grocy.core.php_values import truthy
 from grocy.core.request_context import api_path, current_actor
 from grocy.core.routing import is_next_api
 from grocy.core.time import server_timestamp, server_timezone

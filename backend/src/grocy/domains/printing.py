@@ -21,10 +21,10 @@ from grocy.compatibility.php import (
     php_error,
     php_round,
     php_string,
-    truthy,
 )
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError
+from grocy.core.php_values import truthy
 from grocy.core.time import server_timezone
 from grocy.db.native_schema import SCHEMA
 
@@ -106,9 +106,8 @@ async def send_label(payload: dict[str, Any]) -> None:
     settings = get_settings()
     if not settings.label_printer_runs_on_server():
         return
-    hook_json = settings.label_printer_hook_json
     options: dict[str, Any]
-    if hook_json is not False and hook_json not in ("", "0"):
+    if truthy(settings.label_printer_hook_json):
         options = {"json": payload}
     else:
         fields = [pair for name, value in payload.items() for pair in _form_values(value, name)]

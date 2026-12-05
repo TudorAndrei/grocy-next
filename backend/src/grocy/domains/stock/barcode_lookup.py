@@ -17,11 +17,12 @@ from starlette.concurrency import run_in_threadpool
 
 from grocy.compatibility import client_defaults
 from grocy.compatibility.input import database_error
-from grocy.compatibility.php import empty, is_numeric, loose_equals, php_string
+from grocy.compatibility.php import loose_equals, php_string
 from grocy.compatibility.rows import save_rows
 from grocy.core.actor import Actor
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError
+from grocy.core.php_values import empty, is_numeric
 from grocy.db.models.catalog import Location, Product, QuantityUnit
 from grocy.domains.users.service import UsersService
 from grocy.plugins import BaseBarcodeLookupPlugin

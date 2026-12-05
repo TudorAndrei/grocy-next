@@ -6,8 +6,9 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.compatibility.php import coerced_int, empty, loose_equals, php_string
+from grocy.compatibility.php import coerced_int, loose_equals, php_string
 from grocy.core.actor import Actor
+from grocy.core.php_values import empty
 from grocy.core.time import server_timezone
 from grocy.domains.household.service import HouseholdService
 from grocy.domains.users.service import UsersService

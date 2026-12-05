@@ -17,7 +17,6 @@ from grocy.compatibility.php import (
     argument_error,
     coerced_float,
     coerced_int,
-    empty,
     filter_int,
     find,
     identical,
@@ -25,10 +24,10 @@ from grocy.compatibility.php import (
     pdo_parameter,
     php_error,
     php_string,
-    truthy,
 )
 from grocy.core.actor import Actor
 from grocy.core.errors import GrocyError
+from grocy.core.php_values import empty, truthy
 from grocy.core.time import server_timestamp
 from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.db.models.base import Base

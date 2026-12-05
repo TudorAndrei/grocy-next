@@ -9,17 +9,11 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.input import database_error
-from grocy.compatibility.php import (
-    empty,
-    loose_equals,
-    numeric_value,
-    php_error,
-    php_string,
-    type_name,
-)
+from grocy.compatibility.php import loose_equals, numeric_value, php_error, php_string, type_name
 from grocy.compatibility.rows import save_rows
 from grocy.core.actor import Actor
 from grocy.core.errors import GrocyError
+from grocy.core.php_values import empty
 from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.domains.stock.legacy_consume import LegacyStockConsumption
 from grocy.domains.stock.service import StockService

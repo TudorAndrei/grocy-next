@@ -10,10 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.input import database_error
 from grocy.compatibility.lessql import query_parameters
-from grocy.compatibility.php import argument_error, filter_int, loose_equals, truthy
+from grocy.compatibility.php import argument_error, filter_int, loose_equals
 from grocy.core.actor import Actor
 from grocy.core.config import OPEN_MODES, get_settings
 from grocy.core.errors import NotFoundError
+from grocy.core.php_values import truthy
 from grocy.domains.catalog.custom_data import custom_data_fields
 from grocy.domains.catalog.objects import GenericObjectsService
 

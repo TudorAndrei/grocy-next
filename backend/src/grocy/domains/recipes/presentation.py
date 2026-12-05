@@ -7,9 +7,10 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.compatibility.php import empty, find, loose_equals
+from grocy.compatibility.php import find, loose_equals
 from grocy.compatibility.sanitizer import render_html
 from grocy.core.errors import NotFoundError
+from grocy.core.php_values import empty
 from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.domains.catalog.custom_data import custom_data_fields
 

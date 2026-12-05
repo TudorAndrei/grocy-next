@@ -10,16 +10,15 @@ from grocy.compatibility.lessql import query_parameters, query_rows
 from grocy.compatibility.php import (
     PhpJSONResponse,
     argument_error,
-    empty,
     filter_bool,
     filter_int,
     int_argument,
     intval,
-    is_numeric,
 )
 from grocy.core.auth import AuthenticatedActor, CurrentActor
 from grocy.core.deps import DbSession, ShoppingSvc, StockSvc
 from grocy.core.errors import GrocyError
+from grocy.core.php_values import empty, is_numeric
 from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.db.native_schema import SCHEMA
 from grocy.domains.printing import product_label, stock_entry, stock_label

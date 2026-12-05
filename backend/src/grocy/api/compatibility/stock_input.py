@@ -11,20 +11,18 @@ from grocy.compatibility.input import json_body
 from grocy.compatibility.php import (
     argument_error,
     body_array,
-    empty,
     filter_bool,
     int_argument,
     intval,
     is_iso_date,
-    is_numeric,
     php_string,
     request_body,
     require_permission,
-    truthy,
 )
 from grocy.core.auth import AuthenticatedActor, CurrentActor
 from grocy.core.deps import StockSvc
 from grocy.core.errors import GrocyError
+from grocy.core.php_values import empty, is_numeric, truthy
 from grocy.db.dates import parse_date
 from grocy.domains.products.barcodes import parse_product_code
 

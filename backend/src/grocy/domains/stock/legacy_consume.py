@@ -11,9 +11,10 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.input import database_error
-from grocy.compatibility.php import loose_equals, pdo_parameter, truthy
+from grocy.compatibility.php import loose_equals, pdo_parameter
 from grocy.core.actor import Actor
 from grocy.core.errors import GrocyError
+from grocy.core.php_values import truthy
 from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.db.native_schema import SCHEMA
 from grocy.domains.users.service import UsersService
