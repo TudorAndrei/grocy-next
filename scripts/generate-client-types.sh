@@ -23,4 +23,4 @@ mkdir -p frontend/generated
 OPTIONS=()
 if [[ "${1:-}" == --check ]]; then OPTIONS+=(--check); fi
 npx --yes openapi-typescript@7.13.0 "$SCHEMA_FILE" \
-    --output frontend/generated/server.d.ts "${OPTIONS[@]}"
+    --output frontend/generated/server.d.ts ${OPTIONS[@]+"${OPTIONS[@]}"}
