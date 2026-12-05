@@ -42,6 +42,7 @@ export function AppearanceChoice() {
     <Segments
       label="Appearance"
       items={choices.map((c) => ({ value: c, label: c }))}
+      fixed
       value={appearance()}
       onChange={(v) => chooseAppearance(v as Appearance)}
     />

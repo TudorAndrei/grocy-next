@@ -1,6 +1,7 @@
 import { cleanup, signal, Text, View } from "nsh";
 import { message } from "./api";
 import { Action, Icon, Note } from "./ui";
+import { t } from "./i18n";
 /** The reloads of every mounted screen's data, so a change made elsewhere can refresh them all. */
 const mounted = new Set<() => void>();
 export function reloadAll() {
@@ -49,7 +50,7 @@ export function LoadState(p: { loading: boolean; error: string; retry: () => voi
         <View class="gap-2">
           <View class="h-3 w-40 rounded bg-secondary" />
           <View class="h-3 w-64 rounded bg-secondary" />
-          <Note>Loading…</Note>
+          <Note>{t("Loading…")}</Note>
         </View>
       ) : null}
       {p.error ? (
@@ -82,7 +83,7 @@ export function operations(refresh: () => Promise<void>) {
       await refresh();
       changes.set(changes() + 1);
       if (!active) return false;
-      success.set(text);
+      success.set(t(text));
       return true;
     } catch (e) {
       if (active) error.set(message(e));

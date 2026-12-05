@@ -2,13 +2,17 @@ import { effect, network, Text, View } from "nsh";
 import type { Api } from "./api";
 import { pending, rejected, stale } from "./offline";
 import { Action } from "./ui";
+import { t, tn } from "./i18n";
 
 /** The text of the indicator, or "" when nothing is offline or waiting. */
 export function offlineLabel(count: number, offline: boolean): string {
   if (!count && !offline) return "";
-  const changes = count === 1 ? "1 change" : `${count} changes`;
-  if (offline) return count ? `Offline — ${changes} pending` : "Offline — showing saved lists";
-  return `${changes} pending`;
+  if (offline) {
+    return count
+      ? tn("Offline — %s change pending", "Offline — %s changes pending", count, count)
+      : t("Offline — showing saved lists");
+  }
+  return tn("%s change pending", "%s changes pending", count, count);
 }
 
 /**

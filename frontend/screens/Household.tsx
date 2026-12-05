@@ -23,6 +23,7 @@ import {
   dateISO,
   dueDays,
 } from "../ui";
+import { t } from "../i18n";
 
 const groups = ["Overdue", "Today", "This week", "Later", "No date"];
 const kinds: Record<string, { label: string; icon: IconName }> = {
@@ -45,7 +46,7 @@ function Complete(p: {
 }) {
   return (
     <Button
-      accessibilityLabel={`${p.done ? "Reopen" : "Complete"} ${p.name}`}
+      accessibilityLabel={p.done ? t("Reopen %s", p.name) : t("Complete %s", p.name)}
       disabled={p.disabled}
       onPress={p.onPress}
       class="group w-11 h-11 md:w-9 md:h-9 -ml-[13px] -mr-[5px] md:-ml-[9px] shrink-0 rounded-lg items-center justify-center hover:bg-accent focus:outline-2 focus:outline-offset-2 focus:outline-ring disabled:opacity-60"
@@ -80,7 +81,7 @@ function Kind(p: { kind: string }) {
   return (
     <View class="flex-row items-center gap-1.5 shrink-0">
       <Icon name={kinds[p.kind].icon} size={15} />
-      <Text class="text-[13px] text-muted-foreground">{kinds[p.kind].label}</Text>
+      <Text class="text-[13px] text-muted-foreground">{t(kinds[p.kind].label)}</Text>
     </View>
   );
 }
@@ -162,10 +163,11 @@ export function Household(p: { api: Api }) {
     if (!state.data()) return "";
     const overdue = rows("Overdue").length,
       today = rows("Today").length;
-    const parts = [overdue ? `${overdue} overdue` : "", today ? `${today} due today` : ""].filter(
-      Boolean,
-    );
-    return parts.length ? parts.join(" · ") : "Nothing due today";
+    const parts = [
+      overdue ? t("%s overdue", overdue) : "",
+      today ? t("%s due today", today) : "",
+    ].filter(Boolean);
+    return parts.length ? parts.join(" · ") : t("Nothing due today");
   };
   const track = (r: Row, body: Row = {}, text = "Recorded.") => {
     pending.set(key(r));
@@ -240,7 +242,9 @@ export function Household(p: { api: Api }) {
       {undo() ? (
         <View class="flex-row items-center gap-2 rounded-lg bg-secondary pl-3 pr-1 py-1 min-h-11">
           <Icon name="check" size={15} tint="foreground" />
-          <Text class="flex-1 min-w-0 text-sm text-foreground">{op.success() || "Recorded."}</Text>
+          <Text class="flex-1 min-w-0 text-sm text-foreground">
+            {op.success() || t("Recorded.")}
+          </Text>
           <Action
             label="Undo last completion"
             icon="undo"
@@ -259,11 +263,13 @@ export function Household(p: { api: Api }) {
         <View>
           <View class="hidden md:flex flex-row items-center gap-4 h-9 border-b border-border">
             <View class="w-9 -ml-[9px] -mr-[5px] shrink-0" />
-            <Text class="flex-1 min-w-0 text-[13px] font-medium text-muted-foreground">Name</Text>
-            <Text class="w-28 text-[13px] font-medium text-muted-foreground">Type</Text>
-            <Text class="w-40 text-[13px] font-medium text-muted-foreground">Due</Text>
+            <Text class="flex-1 min-w-0 text-[13px] font-medium text-muted-foreground">
+              {t("Name")}
+            </Text>
+            <Text class="w-28 text-[13px] font-medium text-muted-foreground">{t("Type")}</Text>
+            <Text class="w-40 text-[13px] font-medium text-muted-foreground">{t("Due")}</Text>
             <Text class="w-44 text-[13px] font-medium text-muted-foreground">
-              Assignee or place
+              {t("Assignee or place")}
             </Text>
           </View>
           <Each of={visible()}>
@@ -304,11 +310,11 @@ export function Household(p: { api: Api }) {
                         </View>
                         <View class="hidden md:flex w-40">
                           {Number(r().done) ? (
-                            <Text class="text-[13px] text-muted-foreground">Completed</Text>
+                            <Text class="text-[13px] text-muted-foreground">{t("Completed")}</Text>
                           ) : r().date ? (
                             <Due value={r().date} soon={r().kind} />
                           ) : (
-                            <Text class="text-[13px] text-muted-foreground">No date</Text>
+                            <Text class="text-[13px] text-muted-foreground">{t("No date")}</Text>
                           )}
                         </View>
                         <View class="hidden md:flex w-44">
@@ -319,7 +325,7 @@ export function Household(p: { api: Api }) {
                         {labels.label() && r().kind !== "tasks" ? (
                           <Action
                             label="Label"
-                            accessibilityLabel={`Print label for ${r().name}`}
+                            accessibilityLabel={t("Print label for %s", r().name)}
                             quiet
                             compact
                             disabled={labels.busy()}
@@ -331,7 +337,7 @@ export function Household(p: { api: Api }) {
                         {r().kind !== "tasks" ? (
                           <Action
                             label="Options"
-                            accessibilityLabel={`Options for ${r().name}`}
+                            accessibilityLabel={t("Options for %s", r().name)}
                             quiet
                             compact
                             onPress={() => choose(r())}
@@ -362,7 +368,7 @@ export function Household(p: { api: Api }) {
       />
       <Panel
         open={sheetOpen()}
-        title={sheet()?.name ?? "Options"}
+        title={sheet()?.name ?? t("Options")}
         onClose={() => sheetOpen.set(false)}
         busy={op.busy()}
         footer={<Feedback error={op.error()} success={op.success()} />}
@@ -372,16 +378,16 @@ export function Household(p: { api: Api }) {
             <Note>
               {sheet()!.kind === "chores"
                 ? sheet()!.place
-                  ? `Assigned to ${sheet()!.place}.`
-                  : "Not assigned to anyone."
+                  ? t("Assigned to %s.", sheet()!.place)
+                  : t("Not assigned to anyone.")
                 : sheet()!.place
-                  ? `Used in ${sheet()!.place}.`
-                  : "No place set."}
+                  ? t("Used in %s.", sheet()!.place)
+                  : t("No place set.")}
             </Note>
             {sheet()!.kind === "chores" ? (
               <View class="gap-2">
                 <Action
-                  label={atSchedule(sheet()!) ? "Track now" : "Track at scheduled time"}
+                  label={atSchedule(sheet()!) ? t("Track now") : t("Track at scheduled time")}
                   disabled={
                     op.busy() || (!atSchedule(sheet()!) && !sheet()!.next_estimated_execution_time)
                   }
@@ -432,7 +438,13 @@ export function Household(p: { api: Api }) {
                     <View class="flex-row items-center gap-2">
                       <Icon name="alert" size={15} tint="destructive" />
                       <Text role="alert" class="text-sm text-foreground flex-1">
-                        {`Merge ${sheet()!.name} into ${other()!.name}? Its history moves to ${other()!.name} and ${sheet()!.name} is deleted.`}
+                        {t(
+                          "Merge %s into %s? Its history moves to %s and %s is deleted.",
+                          sheet()!.name,
+                          other()!.name,
+                          other()!.name,
+                          sheet()!.name,
+                        )}
                       </Text>
                     </View>
                     <View class="flex-row gap-2 justify-end">

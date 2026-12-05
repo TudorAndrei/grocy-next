@@ -115,6 +115,24 @@ Editors open in side sheets with fixed submit controls.
     labels and Overview counts follow the due-soon values. A reset deletes the stored
     values so the server defaults apply. The tab also shows the calendar subscription
     link (with a copy action) and opens the calendar download.
+- **Languages:** after connecting, the client loads Grocy's translation catalog from
+  `GET /api/v2/localization` for the saved `locale` user setting (or the server's choice
+  when none is saved) and the locales the server offers. Preferences has a Language
+  choice; saving writes the `locale` setting and reloads the catalog, and every
+  visible label changes at once because `t()` reads a signal. `frontend/i18n.ts` has
+  `t(msgid, ...args)` with `%s`, `%d` and `%1$s` placeholders, and `tn(singular, plural,
+  n, ...args)` with the catalog's `Plural-Forms` rule (read without `eval`; English
+  `n != 1` when the rule is missing). Text with no translation, and any load failure,
+  stays English. Client wording that matches a Grocy msgid (Stock, Chores, Overdue,
+  Purchase and others) translates at once; client-only wording falls back to English
+  until the catalog has it. Product, location and list names, notes, custom captions,
+  and the server's own error text are never translated. Dates the client formats
+  itself (due dates, the week view, the date picker, spending totals) use the locale
+  through `Intl` when the runtime has it, and the previous formatting when it does not.
+  Not yet translated: the word order of messages assembled from several pieces
+  (for example a quantity followed by a unit name), singular nouns inserted into
+  messages such as "Add location", and the date picker's weekday initials outside the
+  browser. Right-to-left layout is not applied.
 - **Printing and pictures:** product, stock entry, recipe, chore and battery labels,
   and the thermal shopping list print. These actions show only when the server
   enables the label or thermal printer. Product and recipe sheets show, replace and
@@ -198,7 +216,7 @@ The hk hooks run lint before formatting on matching frontend files. `mise run
 check` includes frontend checks, and `mise run fix` includes safe frontend fixes
 and formatting alongside the Python tools.
 
-`nsh test frontend` covers connection errors, credential lifetime, zero-stock search,
+`nsh test frontend` covers language loading, fallback, placeholders, plural rules and the Preferences language change, connection errors, credential lifetime, zero-stock search,
 quick-use retry/undo, inline product creation, batch purchase failure recovery,
 Settings editing/deletion, meal planning/cooking, household completion/undo, users,
 permissions and API keys, custom data, journal undo and spending, label and thermal

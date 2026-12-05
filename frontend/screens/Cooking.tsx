@@ -21,6 +21,7 @@ import {
   dateISO,
   type IconName,
 } from "../ui";
+import { formatDate, t, tn } from "../i18n";
 
 const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
 
@@ -32,10 +33,7 @@ function at(value: string) {
   return new Date(value.slice(0, 10) + "T12:00:00");
 }
 function dayMonth(value: string) {
-  return at(value).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-  });
+  return formatDate(at(value), { day: "numeric", month: "short" }, "en-GB");
 }
 /** "9–15 Nov", or "30 Nov – 6 Dec" when the week crosses a month. */
 function weekRange(start: string) {
@@ -45,14 +43,15 @@ function weekRange(start: string) {
     : `${dayMonth(start)} – ${dayMonth(end)}`;
 }
 function count(n: number, one: string, many = one + "s") {
-  return `${Number(n.toFixed(3))} ${n === 1 ? one : many}`;
+  const shown = Number(n.toFixed(3));
+  return tn("%s " + one, "%s " + many, n, shown);
 }
 
 /** A quiet square icon button; the label is for assistive tech. */
 function IconButton(p: { icon: IconName; label: string; onPress: () => void; disabled?: boolean }) {
   return (
     <Button
-      accessibilityLabel={p.label}
+      accessibilityLabel={t(p.label)}
       onPress={p.onPress}
       disabled={p.disabled}
       class={`w-11 h-11 md:w-9 md:h-9 rounded-lg items-center justify-center hover:bg-accent active:bg-accent ${focusRing} disabled:opacity-40`}
@@ -63,7 +62,7 @@ function IconButton(p: { icon: IconName; label: string; onPress: () => void; dis
 }
 
 const title = (entry: Row) =>
-  entry.title || entry.product_details?.product?.name || plain(entry.note_html) || "Meal";
+  entry.title || entry.product_details?.product?.name || plain(entry.note_html) || t("Meal");
 const products = (r: Row) =>
   String(r.product_names ?? "")
     .split(",")
@@ -137,16 +136,16 @@ export function Meals(p: { api: Api }) {
       .toSorted((a, b) => stock(a).missing - stock(b).missing || a.name.localeCompare(b.name)) ??
     [];
   /** Sections a meal can be planned into; the server's "no section" row is named for people. */
-  const sections = (): { value: string; title: string }[] => {
+  const sections = (): { value: string; title: string; fixed?: boolean }[] => {
     const rows: Row[] = state.data()?.calendar.sections ?? [];
     if (!rows.length) return [];
     const items = rows.map((r) => ({
       value: String(r.id),
-      title: String(r.name || "") || "No section",
+      title: String(r.name || "") || t("No section"),
     }));
     return items.some((i) => i.value === "-1")
       ? items
-      : [{ value: "-1", title: "No section" }, ...items];
+      : [{ value: "-1", title: "No section", fixed: true }, ...items];
   };
   const events = (value: string): Row[] =>
     state.data()?.calendar.events.filter((r: Row) => r.start === value) ?? [];
@@ -170,7 +169,7 @@ export function Meals(p: { api: Api }) {
       const n = Number(entry.entry?.product_amount) || 0;
       return `${Number(n.toFixed(3))} ${unitName(entry.entry?.product_qu_id, n)}`.trim();
     }
-    return "Note";
+    return t("Note");
   };
   const thisWeek = () => start() === monday(dateISO());
   const recipeTotal = () => state.data()?.recipes.length ?? 0;
@@ -192,7 +191,7 @@ export function Meals(p: { api: Api }) {
             style={{ numberOfLines: 1 }}
             class={`flex-1 min-w-0 text-[15px] ${cooked() ? "text-muted-foreground" : "text-foreground"}`}
           >
-            {`${title(e.entry)}${cooked() ? " · Cooked" : ""}`}
+            {`${title(e.entry)}${cooked() ? t(" · Cooked") : ""}`}
           </Text>
         </View>
         <Text class="md:hidden text-[13px] text-muted-foreground tabular-nums">
@@ -219,7 +218,7 @@ export function Meals(p: { api: Api }) {
         )}
         <IconButton
           icon="trash"
-          label={`Remove ${title(e.entry)}`}
+          label={t("Remove %s", title(e.entry))}
           disabled={op.busy()}
           onPress={() =>
             void op.run(
@@ -240,7 +239,7 @@ export function Meals(p: { api: Api }) {
         icon="plus"
         compact
         quiet
-        accessibilityLabel={`Plan ${d.value}`}
+        accessibilityLabel={t("Plan %s", d.value)}
         onPress={() => add(d.value)}
       />
     );
@@ -252,7 +251,7 @@ export function Meals(p: { api: Api }) {
             <Text
               class={`text-[15px] ${today() ? "font-semibold text-foreground" : d.value < dateISO() ? "text-muted-foreground" : "font-medium text-ink-soft"}`}
             >
-              {at(d.value).toLocaleDateString("en-GB", { weekday: "long" })}
+              {formatDate(at(d.value), { weekday: "long" }, "en-GB")}
             </Text>
             <Text
               class={`text-[13px] tabular-nums ${today() ? "text-foreground" : "text-muted-foreground"}`}
@@ -265,7 +264,7 @@ export function Meals(p: { api: Api }) {
         <View class="flex-1 min-w-0 pl-3.5 md:pl-0">
           {events(d.value).length === 0 ? (
             <View class="min-h-9 md:min-h-11 justify-center pb-1.5 md:pb-0">
-              <Text class="text-sm text-muted-foreground">Nothing planned</Text>
+              <Text class="text-sm text-muted-foreground">{t("Nothing planned")}</Text>
             </View>
           ) : (
             <Each of={events(d.value)} key={(r: Row) => r.id}>
@@ -282,9 +281,9 @@ export function Meals(p: { api: Api }) {
     return (
       <View>
         <View class="hidden md:flex flex-row items-center gap-4 py-2 px-2 -mx-2 border-b border-border">
-          <Text class="flex-1 text-[13px] text-muted-foreground">Name</Text>
-          <Text class="w-24 text-right text-[13px] text-muted-foreground">Servings</Text>
-          <Text class="w-32 text-right text-[13px] text-muted-foreground">Stock</Text>
+          <Text class="flex-1 text-[13px] text-muted-foreground">{t("Name")}</Text>
+          <Text class="w-24 text-right text-[13px] text-muted-foreground">{t("Servings")}</Text>
+          <Text class="w-32 text-right text-[13px] text-muted-foreground">{t("Stock")}</Text>
         </View>
         {recipes().length === 0 && !state.loading() ? (
           recipeTotal() === 0 ? (
@@ -293,7 +292,7 @@ export function Meals(p: { api: Api }) {
               detail="Recipes you add in Settings appear here, sorted by what you can cook now."
             />
           ) : (
-            <Empty title={`No recipes match “${query()}”`} detail="Try a shorter name.">
+            <Empty title={t("No recipes match “%s”", query())} detail="Try a shorter name.">
               <Action label="Clear search" quiet onPress={() => query.set("")} />
             </Empty>
           )
@@ -330,12 +329,12 @@ export function Meals(p: { api: Api }) {
               </Text>
               <View class="md:w-32 items-end">
                 {stock(r()).enough ? (
-                  <Text class="text-[13px] text-muted-foreground">Enough in stock</Text>
+                  <Text class="text-[13px] text-muted-foreground">{t("Enough in stock")}</Text>
                 ) : (
                   <Text
                     class={`text-[13px] tabular-nums ${stock(r()).listed ? "text-due" : "text-destructive"}`}
                   >
-                    {`${stock(r()).missing} missing${stock(r()).listed ? " · on list" : ""}`}
+                    {t("%s missing%s", stock(r()).missing, stock(r()).listed ? " · on list" : "")}
                   </Text>
                 )}
               </View>
@@ -356,7 +355,7 @@ export function Meals(p: { api: Api }) {
         <View class="gap-1">
           <Subheading
             title="Ingredients"
-            detail={missing() ? `${missing()} missing` : String(items().length)}
+            detail={missing() ? t("%s missing", missing()) : String(items().length)}
           />
           <View>
             <Each of={items()}>
@@ -367,7 +366,7 @@ export function Meals(p: { api: Api }) {
                     <Text
                       class={`text-[13px] ${i().fulfilled ? "text-muted-foreground" : "text-destructive"}`}
                     >
-                      {i().fulfilled ? "In stock" : "Not enough in stock"}
+                      {i().fulfilled ? t("In stock") : t("Not enough in stock")}
                     </Text>
                   </View>
                   <Text class="text-[15px] tabular-nums text-foreground">
@@ -464,7 +463,7 @@ export function Meals(p: { api: Api }) {
               onPress={() =>
                 void op
                   .run(async () => {
-                    if (!recipe()) throw new Error("Choose a recipe.");
+                    if (!recipe()) throw new Error(t("Choose a recipe."));
                     await p.api.save("meal_plan", {
                       day: day(),
                       recipe_id: Number(recipe()),
@@ -507,12 +506,12 @@ export function Meals(p: { api: Api }) {
         ) : null}
         <Field label="Servings" numeric value={servings()} onChange={(v) => servings.set(v)} />
         {(state.data()?.recipes.length ?? 1) === 0 ? (
-          <Note>No recipes yet. Add one in Settings, then plan it here.</Note>
+          <Note>{t("No recipes yet. Add one in Settings, then plan it here.")}</Note>
         ) : null}
       </Panel>
       <Panel
         open={detailOpen()}
-        title={detail()?.cards?.[0]?.name ?? "Recipe"}
+        title={detail()?.cards?.[0]?.name ?? t("Recipe")}
         onClose={() => detailOpen.set(false)}
         busy={op.busy()}
         footer={
@@ -521,11 +520,11 @@ export function Meals(p: { api: Api }) {
             {Number(meal()?.entry.done) ? (
               <View class="flex-row items-center gap-2 min-h-11">
                 <Icon name="check" size={15} />
-                <Note>This meal is already marked cooked.</Note>
+                <Note>{t("This meal is already marked cooked.")}</Note>
               </View>
             ) : (
               <Action
-                label={confirm() ? "Confirm cooking" : "Cook"}
+                label={confirm() ? t("Confirm cooking") : t("Cook")}
                 icon={confirm() ? "check" : "utensils"}
                 primary
                 disabled={op.busy()}
@@ -575,7 +574,7 @@ export function Meals(p: { api: Api }) {
                 group="recipepictures"
                 entity="recipes"
                 id={Number(id())}
-                name={detail()?.cards?.[0]?.name ?? "this recipe"}
+                name={detail()?.cards?.[0]?.name ?? t("this recipe")}
                 file={detail()?.cards?.[0]?.picture_file_name}
                 onChange={() => void state.refresh()}
               />
@@ -606,7 +605,9 @@ export function Meals(p: { api: Api }) {
           <View class="flex-row gap-2.5 rounded-lg bg-saffron-soft px-3 py-2.5">
             <Icon name="alert" size={15} tint="foreground" />
             <Text class="flex-1 min-w-0 text-sm leading-5 text-foreground">
-              Cooking will deduct these ingredients from stock. Check the amounts, then confirm.
+              {t(
+                "Cooking will deduct these ingredients from stock. Check the amounts, then confirm.",
+              )}
             </Text>
           </View>
         ) : null}
@@ -622,7 +623,15 @@ export function Meals(p: { api: Api }) {
           />
         ) : (
           <Note>
-            {`Planned for ${at(meal()!.start).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" })} · ${count(Number(cookServings()) || 1, "serving")}`}
+            {t(
+              "Planned for %s · %s",
+              formatDate(
+                at(meal()!.start),
+                { weekday: "long", day: "numeric", month: "short" },
+                "en-GB",
+              ),
+              count(Number(cookServings()) || 1, "serving"),
+            )}
           </Note>
         )}
         <Each of={(detail()?.cards ?? []) as Row[]}>{(card) => <Ingredients card={card()} />}</Each>

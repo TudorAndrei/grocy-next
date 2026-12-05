@@ -17,6 +17,7 @@ import {
   Subheading,
   Toggle,
 } from "../ui";
+import { t } from "../i18n";
 
 type Option = { value: string; title: string };
 type FieldKind =
@@ -381,7 +382,7 @@ export function Catalog(p: { api: Api }) {
             onPress={() => picking.set(!picking())}
             class={`min-h-12 px-3 flex-row items-center gap-3 rounded-lg border border-input bg-card active:bg-accent ${focusRing}`}
           >
-            <Text class="text-[13px] text-muted-foreground">Record type</Text>
+            <Text class="text-[13px] text-muted-foreground">{t("Record type")}</Text>
             <Text class="flex-1 text-[15px] font-medium text-foreground">
               {definitions[entity()].title}
             </Text>
@@ -454,7 +455,7 @@ function RowAction(p: {
 }) {
   return (
     <Button
-      accessibilityLabel={p.label}
+      accessibilityLabel={t(p.label)}
       disabled={p.disabled}
       onPress={p.onPress}
       class={`w-11 h-11 md:w-8 md:h-8 rounded-md items-center justify-center hover:bg-accent active:bg-accent ${focusRing} disabled:opacity-40`}
@@ -485,7 +486,9 @@ function FieldControl(p: {
   if (f.kind === "date")
     return <DateField label={f.label} value={p.value} optional onChange={p.onChange} />;
   if (f.kind === "choice")
-    return <Choice label={f.label} value={p.value} items={f.choices ?? []} onChange={p.onChange} />;
+    return (
+      <Choice label={f.label} value={p.value} items={f.choices ?? []} fixed onChange={p.onChange} />
+    );
   if (f.kind === "relation") {
     const items = p.options
       .filter((r) => p.exclude == null || Number(r.id) !== p.exclude)
@@ -498,7 +501,7 @@ function FieldControl(p: {
         label={f.label}
         value={p.value}
         onChange={p.onChange}
-        items={f.required ? items : [{ value: "", title: "None" }, ...items]}
+        items={f.required ? items : [{ value: "", title: t("None"), fixed: true }, ...items]}
       />
     );
   }
@@ -528,7 +531,7 @@ function FieldControl(p: {
     return (
       <View class="gap-1">
         <Text class="text-[13px] font-medium text-muted-foreground">{f.label}</Text>
-        {p.options.length ? null : <Note>No users to assign.</Note>}
+        {p.options.length ? null : <Note>{t("No users to assign.")}</Note>}
         <Each of={p.options}>
           {(u) => (
             <Toggle
@@ -552,7 +555,7 @@ function FieldControl(p: {
     return (
       <View class="gap-1.5">
         <Text class="text-[13px] font-medium text-muted-foreground">{f.label}</Text>
-        <Text class="text-[15px] text-foreground">{p.value === "1" ? "Done" : "Open"}</Text>
+        <Text class="text-[15px] text-foreground">{p.value === "1" ? t("Done") : t("Open")}</Text>
       </View>
     );
   return (
@@ -566,8 +569,8 @@ function FieldControl(p: {
       />
       {f.kind === "multiline" && hasMarkup(p.value) ? (
         <View class="gap-1">
-          <Text class="text-[13px] text-muted-foreground">Formatted preview</Text>
-          <RichText html={p.value} label={`${f.label} preview`} />
+          <Text class="text-[13px] text-muted-foreground">{t("Formatted preview")}</Text>
+          <RichText html={p.value} label={t("%s preview", f.label)} />
         </View>
       ) : null}
     </View>
@@ -624,7 +627,7 @@ function Records(p: { api: Api; entity: string }) {
           continue;
         }
         const value = String(draft()![f.key] ?? "").trim();
-        if (f.required && !value) throw new Error(`${f.label} is required.`);
+        if (f.required && !value) throw new Error(t("%s is required.", f.label));
         if (!value) {
           if (id() != null) body[f.key] = null;
           continue;
@@ -636,7 +639,7 @@ function Records(p: { api: Api; entity: string }) {
           // Choices stored as integers, such as the due date type.
           (f.kind === "choice" && f.choices!.every((c) => /^\d+$/.test(c.value)));
         if (numeric && !Number.isFinite(Number(value)))
-          throw new Error(`${f.label} must be a number.`);
+          throw new Error(t("%s must be a number.", f.label));
         body[f.key] = numeric ? Number(value) : value;
       }
       await p.api.save(p.entity, body, id());
@@ -652,16 +655,16 @@ function Records(p: { api: Api; entity: string }) {
     if (p.entity === "quantity_unit_conversions") {
       const from = related("quantity_units", r.from_qu_id),
         to = related("quantity_units", r.to_qu_id);
-      if (from && to) return `${from} to ${to}`;
+      if (from && to) return t("%s to %s", from, to);
     }
     if (p.entity === "recipes_pos")
-      return related("products", r.product_id) || `Ingredient ${r.id}`;
+      return related("products", r.product_id) || t("Ingredient %s", r.id);
     if (p.entity === "recipes_nestings")
-      return related("recipes", r.includes_recipe_id) || `Included recipe ${r.id}`;
+      return related("recipes", r.includes_recipe_id) || t("Included recipe %s", r.id);
     return (
       r.name ||
       r.barcode ||
-      (r.product_id ? `Product ${r.product_id}` : `${definition.title} ${r.id}`)
+      (r.product_id ? t("Product %s", r.product_id) : `${t(definition.title)} ${r.id}`)
     );
   };
   /** One muted line of what tells records apart, from their own fields. */
@@ -673,12 +676,12 @@ function Records(p: { api: Api; entity: string }) {
         related("quantity_units", r.qu_id_stock),
         related("product_groups", r.product_group_id),
       );
-    if (p.entity === "locations" && Number(r.is_freezer) === 1) parts.push("Freezer");
+    if (p.entity === "locations" && Number(r.is_freezer) === 1) parts.push(t("Freezer"));
     if (p.entity === "meal_plan_sections" && r.time_info) parts.push(String(r.time_info));
-    if (r.active != null && Number(r.active) === 0) parts.push("Inactive");
-    if (p.entity === "quantity_units" && r.name_plural) parts.push(`Plural ${r.name_plural}`);
+    if (r.active != null && Number(r.active) === 0) parts.push(t("Inactive"));
+    if (p.entity === "quantity_units" && r.name_plural) parts.push(t("Plural %s", r.name_plural));
     if (p.entity === "quantity_unit_conversions")
-      parts.push(`× ${r.factor}`, related("products", r.product_id) || "All products");
+      parts.push(`× ${r.factor}`, related("products", r.product_id) || t("All products"));
     if (p.entity === "product_barcodes") parts.push(related("products", r.product_id));
     if (p.entity === "recipes_pos")
       parts.push(
@@ -688,7 +691,7 @@ function Records(p: { api: Api; entity: string }) {
     if (p.entity === "recipes_nestings")
       parts.push(
         `In ${related("recipes", r.recipe_id) || "recipe"}`,
-        r.servings ? `${r.servings} servings` : "",
+        r.servings ? t("%s servings", r.servings) : "",
       );
     if (p.entity === "batteries" && r.used_in) parts.push(String(r.used_in));
     if (r.description) parts.push(plain(r.description));
@@ -709,17 +712,17 @@ function Records(p: { api: Api; entity: string }) {
         <View class="flex-row items-center gap-2">
           <Search
             label="Search records"
-            placeholder={`Search ${definition.title.toLowerCase()}`}
+            placeholder={t("Search %s", definition.title.toLowerCase())}
             value={query()}
             onChange={(v) => query.set(v)}
           />
-          <Action label={`Add ${definition.one}`} icon="plus" primary onPress={() => edit()} />
+          <Action label={t("Add %s", definition.one)} icon="plus" primary onPress={() => edit()} />
         </View>
       </View>
       <Feedback error={op.error()} success={op.success()} />
       <Panel
         open={editing()}
-        title={id() == null ? `New ${definition.one}` : `Edit ${definition.one}`}
+        title={id() == null ? t("New %s", definition.one) : t("Edit %s", definition.one)}
         onClose={() => editing.set(false)}
         busy={op.busy()}
         footer={
@@ -772,13 +775,13 @@ function Records(p: { api: Api; entity: string }) {
       <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
       {loaded() && !state.data()?.length ? (
         <Empty
-          title={`No ${definition.title.toLowerCase()} yet`}
-          detail={`Add the first ${definition.one} and it will be listed here.`}
+          title={t("No %s yet", definition.title.toLowerCase())}
+          detail={t("Add the first %s and it will be listed here.", definition.one)}
         />
       ) : loaded() && !visible().length ? (
         <Empty
           title="No matches"
-          detail={`Nothing in ${definition.title.toLowerCase()} matches “${query().trim()}”.`}
+          detail={t("Nothing in %s matches “%s”.", definition.title.toLowerCase(), query().trim())}
         >
           <Action label="Clear search" quiet onPress={() => query.set("")} />
         </Empty>
@@ -807,13 +810,13 @@ function Records(p: { api: Api; entity: string }) {
                 <View class="flex-row items-center md:gap-0.5">
                   <RowAction
                     icon="pencil"
-                    label={`Edit ${title(r())}`}
+                    label={t("Edit %s", title(r()))}
                     disabled={op.busy()}
                     onPress={() => edit(r())}
                   />
                   <RowAction
                     icon="trash"
-                    label={`Delete ${title(r())}`}
+                    label={t("Delete %s", title(r()))}
                     disabled={op.busy()}
                     onPress={() => deleting.set(Number(r().id))}
                   />
@@ -824,7 +827,7 @@ function Records(p: { api: Api; entity: string }) {
                   <View class="flex-row items-center gap-2 flex-1 min-w-0">
                     <Icon name="alert" size={15} tint="destructive" />
                     <Text role="alert" class="text-sm text-foreground flex-1">
-                      {`Delete ${title(r())}? This cannot be undone.`}
+                      {t("Delete %s? This cannot be undone.", title(r()))}
                     </Text>
                   </View>
                   <View class="flex-row gap-2 justify-end">

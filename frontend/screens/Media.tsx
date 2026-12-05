@@ -2,6 +2,7 @@ import { cleanup, Image, openUrl, Picker, signal, Text, View } from "nsh";
 import { Api, message, type Row } from "../api";
 import { changes, remote } from "../data";
 import { Action, Icon, Note } from "../ui";
+import { t } from "../i18n";
 
 /*
  * Printing and pictures. Labels go to the server's label printer webhook and
@@ -40,11 +41,15 @@ export function printers(api: Api) {
 function printerError(error: unknown, kind: "label" | "thermal"): string {
   const text = message(error);
   if (kind === "label" && /Label printer request failed/i.test(text))
-    return "The label printer did not respond. Check the label printer webhook in the server settings.";
+    return t(
+      "The label printer did not respond. Check the label printer webhook in the server settings.",
+    );
   if (kind === "label" && /^(Client|Server) error/.test(text))
-    return `The label printer rejected the label. ${text}`;
+    return t("The label printer rejected the label. %s", text);
   if (kind === "thermal" && /Cannot initialise|Path must not be empty/i.test(text))
-    return "The thermal printer is not set up or cannot be reached. Check the printer settings on the server.";
+    return t(
+      "The thermal printer is not set up or cannot be reached. Check the printer settings on the server.",
+    );
   return text;
 }
 
@@ -70,7 +75,9 @@ export function printing(api: Api) {
         );
       await api.request(path);
       if (active)
-        success.set(kind === "label" ? "Label sent to the printer." : "List sent to the printer.");
+        success.set(
+          kind === "label" ? t("Label sent to the printer.") : t("List sent to the printer."),
+        );
     } catch (e) {
       if (active) error.set(printerError(e, kind));
     } finally {
@@ -120,7 +127,7 @@ export function PrintLabel(p: { api: Api; path: string; label?: string; quiet?: 
   return (
     <View class="gap-2" style={{ display: job.label() ? "flex" : "none" }}>
       <Action
-        label={p.label ?? "Print label"}
+        label={p.label ?? t("Print label")}
         quiet={p.quiet}
         disabled={job.busy()}
         onPress={() => void job.printLabel(p.path)}
@@ -261,7 +268,7 @@ export function Picture(p: {
       file.set(name);
       p.onChange?.(name);
       void load();
-      return "Picture saved.";
+      return t("Picture saved.");
     });
   const remove = () =>
     run(async () => {
@@ -274,26 +281,28 @@ export function Picture(p: {
       await p.api
         .raw(`/api/files/${p.group}/${fileKey(previous)}`, { method: "DELETE" })
         .catch(() => {});
-      return "Picture removed.";
+      return t("Picture removed.");
     });
   return (
     <View class="gap-3">
       {url() ? (
         <Image
           src={url()}
-          accessibilityLabel={`Picture of ${p.name}`}
+          accessibilityLabel={t("Picture of %s", p.name)}
           class="w-full h-48 rounded-xl border border-border bg-secondary"
         />
       ) : file() && !loadError() ? (
         <View class="w-full h-48 rounded-xl bg-secondary" />
       ) : null}
-      {loadError() ? <Note error>{`The picture could not be loaded. ${loadError()}`}</Note> : null}
+      {loadError() ? (
+        <Note error>{t("The picture could not be loaded. %s", loadError())}</Note>
+      ) : null}
       {removing() ? (
         <View class="rounded-lg bg-danger-soft px-3 py-2.5 gap-2">
           <View class="flex-row items-center gap-2">
             <Icon name="alert" size={15} tint="destructive" />
             <Text role="alert" class="text-sm text-foreground flex-1">
-              {`Remove the picture of ${p.name}? This cannot be undone.`}
+              {t("Remove the picture of %s? This cannot be undone.", p.name)}
             </Text>
           </View>
           <View class="flex-row gap-2 justify-end">
@@ -310,7 +319,7 @@ export function Picture(p: {
       ) : (
         <View class="flex-row flex-wrap gap-2">
           <Action
-            label={file() ? "Replace picture" : "Add picture"}
+            label={file() ? t("Replace picture") : t("Add picture")}
             icon={file() ? "pencil" : "plus"}
             disabled={busy()}
             onPress={() => void choose()}
@@ -334,7 +343,7 @@ export function Picture(p: {
 /** Opens a URL outside the app, and says so when nothing on the device can. */
 export async function openOutside(url: string): Promise<void> {
   const result = await openUrl(url);
-  if (!result.opened) throw new Error("No app on this device can open the file.");
+  if (!result.opened) throw new Error(t("No app on this device can open the file."));
 }
 
 /** A quiet action that opens a server file in the system, with one line for its result. */
@@ -428,7 +437,7 @@ export function Manual(p: {
       const picked = await Picker.pickFiles({ maxSize: 50 * 1024 * 1024 });
       const chosen = picked[0];
       if (!chosen) return "";
-      if (!chosen.file) throw new Error(`${chosen.name} is too large to upload.`);
+      if (!chosen.file) throw new Error(t("%s is too large to upload.", chosen.name));
       const name = storedName(chosen.name || "manual", chosen.type, "manual");
       await p.api.raw(`/api/files/${group}/${fileKey(name)}`, {
         method: "PUT",
@@ -443,7 +452,7 @@ export function Manual(p: {
           .catch(() => {});
       file.set(name);
       p.onChange?.(name);
-      return "Manual saved.";
+      return t("Manual saved.");
     });
   const remove = () =>
     run(async () => {
@@ -455,23 +464,27 @@ export function Manual(p: {
       await p.api
         .raw(`/api/files/${group}/${fileKey(previous)}`, { method: "DELETE" })
         .catch(() => {});
-      return "Manual removed.";
+      return t("Manual removed.");
     });
   const show = () =>
     run(async () => {
       await openOutside(await p.api.downloadUrl(`/api/files/${group}/${fileKey(file())}`));
-      return "Manual opened.";
+      return t("Manual opened.");
     });
   return (
     <View class="gap-3">
-      <Text class="text-[13px] font-medium text-muted-foreground">Instruction manual</Text>
-      {file() ? <Note>{file().replace(/^[a-z0-9]+_/, "")}</Note> : <Note>No manual yet.</Note>}
+      <Text class="text-[13px] font-medium text-muted-foreground">{t("Instruction manual")}</Text>
+      {file() ? (
+        <Note>{file().replace(/^[a-z0-9]+_/, "")}</Note>
+      ) : (
+        <Note>{t("No manual yet.")}</Note>
+      )}
       {removing() ? (
         <View class="rounded-lg bg-danger-soft px-3 py-2.5 gap-2">
           <View class="flex-row items-center gap-2">
             <Icon name="alert" size={15} tint="destructive" />
             <Text role="alert" class="text-sm text-foreground flex-1">
-              {`Remove the manual of ${p.name}? This cannot be undone.`}
+              {t("Remove the manual of %s? This cannot be undone.", p.name)}
             </Text>
           </View>
           <View class="flex-row gap-2 justify-end">
@@ -491,7 +504,7 @@ export function Manual(p: {
             <Action label="Open manual" disabled={busy()} onPress={() => void show()} />
           ) : null}
           <Action
-            label={file() ? "Replace manual" : "Add manual"}
+            label={file() ? t("Replace manual") : t("Add manual")}
             icon={file() ? "pencil" : "plus"}
             disabled={busy()}
             onPress={() => void choose()}

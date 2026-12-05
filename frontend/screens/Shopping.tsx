@@ -17,6 +17,7 @@ import {
 } from "../ui";
 import { Item, Progress } from "./ShoppingItem";
 import { PrintList } from "./Media";
+import { t, tn } from "../i18n";
 
 /** "6", "0.5", "1.25": amounts without trailing zeros. */
 function figure(value: unknown): string {
@@ -72,11 +73,11 @@ export function Shopping(p: { api: Api }) {
   const open = () => items().filter((r) => !isDone(r));
   const checked = () => items().filter(isDone);
   const listTitle = () =>
-    state.data()?.lists.find((r) => String(r.id) === list())?.name ?? "Shopping list";
+    state.data()?.lists.find((r) => String(r.id) === list())?.name ?? t("Shopping list");
   const title = (r: Row) =>
     state.data()?.products.find((i) => Number(i.id) === Number(r.product_id))?.name ??
     r.note ??
-    "Shopping item";
+    t("Shopping item");
   const unitRow = (id: unknown) => state.data()?.units.find((i) => String(i.id) === String(id));
   const unit = (id: unknown) => unitRow(id)?.name ?? "";
   const quantity = (r: Row) => {
@@ -92,7 +93,7 @@ export function Shopping(p: { api: Api }) {
   const busy = () => op.busy() || checking().size > 0 || state.loading();
   const detail = () => {
     if (!state.data() || !items().length) return undefined;
-    return open().length ? `${open().length} left` : "All in the basket";
+    return open().length ? t("%s left", open().length) : t("All in the basket");
   };
   async function toggle(row: Row, value: boolean) {
     if (checking().has(row.id) || op.busy() || state.loading()) return;
@@ -156,7 +157,7 @@ export function Shopping(p: { api: Api }) {
       transactions.set(ids);
       receiptFailed.set(failed.length > 0);
       receipt.set(
-        `${count} ${count === 1 ? "item" : "items"} put away.${failed.length ? ` ${failed.length} failed — ${failed.join("; ")}` : ""}`,
+        `${tn("%s item put away.", "%s items put away.", count, count)}${failed.length ? t(" %s failed — %s", failed.length, failed.join("; ")) : ""}`,
       );
     }
   }
@@ -211,7 +212,12 @@ export function Shopping(p: { api: Api }) {
           <Heading title="Shopping" detail={detail()} />
           {checked().length ? (
             <Action
-              label={`Put away ${checked().length} ${checked().length === 1 ? "item" : "items"}`}
+              label={tn(
+                "Put away %s item",
+                "Put away %s items",
+                checked().length,
+                checked().length,
+              )}
               icon="check"
               primary
               disabled={busy()}
@@ -224,8 +230,9 @@ export function Shopping(p: { api: Api }) {
         <View class="gap-3">
           <Progress done={checked().length} total={items().length} />
           <Text class="text-[13px] text-muted-foreground">
-            If the connection drops, checks and edits save on this device. They sync when it
-            returns.
+            {t(
+              "If the connection drops, checks and edits save on this device. They sync when it returns.",
+            )}
           </Text>
         </View>
       ) : (
@@ -297,7 +304,7 @@ export function Shopping(p: { api: Api }) {
           <View class="flex-1 min-w-0 gap-0.5 py-2">
             <Text class="text-sm text-foreground">{receipt()}</Text>
             {transactions().length ? (
-              <Note>Undo restores stock only, not the removed shopping items.</Note>
+              <Note>{t("Undo restores stock only, not the removed shopping items.")}</Note>
             ) : null}
           </View>
           {transactions().length ? (
@@ -316,7 +323,7 @@ export function Shopping(p: { api: Api }) {
                   }
                   if (op.alive()) {
                     receiptFailed.set(false);
-                    receipt.set("Stock changes undone. Shopping items have not been restored.");
+                    receipt.set(t("Stock changes undone. Shopping items have not been restored."));
                   }
                 }, "")
               }
@@ -428,10 +435,10 @@ export function Shopping(p: { api: Api }) {
                     {inStore() ? null : (
                       <View class="hidden md:flex flex-row items-center gap-3.5 h-9 pl-3 pr-14 border-b border-border">
                         <View class="w-[18px]" />
-                        <Text class="flex-1 text-[13px] text-muted-foreground">Item</Text>
-                        <Text class="w-64 text-[13px] text-muted-foreground">Note</Text>
+                        <Text class="flex-1 text-[13px] text-muted-foreground">{t("Item")}</Text>
+                        <Text class="w-64 text-[13px] text-muted-foreground">{t("Note")}</Text>
                         <Text class="w-32 text-right text-[13px] text-muted-foreground">
-                          Amount
+                          {t("Amount")}
                         </Text>
                       </View>
                     )}
@@ -444,8 +451,9 @@ export function Shopping(p: { api: Api }) {
                       <Subheading title="In the basket" detail={String(checked().length)} />
                       {inStore() ? null : (
                         <Text class="text-[13px] text-muted-foreground">
-                          Put away uses each product's default date and location, then removes the
-                          item from this list. It needs a connection.
+                          {t(
+                            "Put away uses each product's default date and location, then removes the item from this list. It needs a connection.",
+                          )}
                         </Text>
                       )}
                     </View>
@@ -461,11 +469,13 @@ export function Shopping(p: { api: Api }) {
             )
           ) : (
             <Empty
-              title={list() ? "Your list is clear." : "No shopping list yet"}
+              title={list() ? t("Your list is clear.") : t("No shopping list yet")}
               detail={
                 list()
-                  ? "Use Add item for anything you need, or Add below-minimum products to bring across everything running low in stock."
-                  : "Use New list to start one, then add items here."
+                  ? t(
+                      "Use Add item for anything you need, or Add below-minimum products to bring across everything running low in stock.",
+                    )
+                  : t("Use New list to start one, then add items here.")
               }
             />
           )
@@ -473,14 +483,14 @@ export function Shopping(p: { api: Api }) {
       </View>
       <Panel
         open={adding()}
-        title={editing() ? "Edit shopping item" : "Add shopping item"}
+        title={editing() ? t("Edit shopping item") : t("Add shopping item")}
         onClose={() => adding.set(false)}
         busy={op.busy()}
         footer={
           <View class="gap-2">
             <Feedback error={op.error()} success="" />
             <Action
-              label={editing() ? "Save item" : "Add to list"}
+              label={editing() ? t("Save item") : t("Add to list")}
               primary
               disabled={op.busy() || (!editing() && !product())}
               onPress={() =>
@@ -504,7 +514,7 @@ export function Shopping(p: { api: Api }) {
                             qu_id: state.data()?.products.find((r) => String(r.id) === product())
                               ?.qu_id_purchase,
                           }),
-                    editing() ? "Item saved." : "Item added.",
+                    editing() ? t("Item saved.") : t("Item added."),
                   )
                   .then((ok) => {
                     if (ok) adding.set(false);
@@ -516,7 +526,7 @@ export function Shopping(p: { api: Api }) {
       >
         {editing() ? (
           <View class="gap-1.5">
-            <Text class="text-[13px] font-medium text-muted-foreground">Product</Text>
+            <Text class="text-[13px] font-medium text-muted-foreground">{t("Product")}</Text>
             <Text class="text-[15px] font-medium text-foreground">{title(editing()!)}</Text>
           </View>
         ) : (
@@ -531,7 +541,7 @@ export function Shopping(p: { api: Api }) {
           />
         )}
         <Field
-          label={`Quantity${product() ? ` (${unit(editing() ? editing()!.qu_id : state.data()?.products.find((r) => String(r.id) === product())?.qu_id_purchase)})` : ""}`}
+          label={`${t("Quantity")}${product() ? ` (${unit(editing() ? editing()!.qu_id : state.data()?.products.find((r) => String(r.id) === product())?.qu_id_purchase)})` : ""}`}
           numeric
           value={amount()}
           onChange={(v) => amount.set(v)}
@@ -542,7 +552,7 @@ export function Shopping(p: { api: Api }) {
             {removing() ? (
               <View class="gap-3">
                 <Text class="text-sm text-foreground">
-                  {`Remove ${title(editing()!)} from this list? Stock will stay the same.`}
+                  {t("Remove %s from this list? Stock will stay the same.", title(editing()!))}
                 </Text>
                 <View class="flex-row flex-wrap gap-2">
                   <Action
@@ -624,7 +634,7 @@ export function Shopping(p: { api: Api }) {
                 void op
                   .run(async () => {
                     const count = positive(reduceAmount());
-                    if (!Number.isInteger(count)) throw new Error("Enter a whole number.");
+                    if (!Number.isInteger(count)) throw new Error(t("Enter a whole number."));
                     await p.api.post("/api/stock/shoppinglist/remove-product", {
                       list_id: Number(list()),
                       product_id: Number(reduceProduct()),
@@ -637,7 +647,7 @@ export function Shopping(p: { api: Api }) {
               }
             />
           </View>
-          <Note>The item leaves the list when nothing is left. Stock stays the same.</Note>
+          <Note>{t("The item leaves the list when nothing is left. Stock stays the same.")}</Note>
         </View>
         <View class="gap-3 pt-5 border-t border-border">
           <Subheading title="Clear items" />
@@ -645,13 +655,27 @@ export function Shopping(p: { api: Api }) {
             <View class="gap-3">
               <Text class="text-sm text-foreground">
                 {clearing() === "done"
-                  ? `Remove the ${checked().length} checked ${checked().length === 1 ? "item" : "items"} from ${listTitle()}? Stock stays the same. Use Put away first to book them into stock.`
-                  : `Remove all ${items().length} ${items().length === 1 ? "item" : "items"} from ${listTitle()}? Stock stays the same. This cannot be undone.`}
+                  ? tn(
+                      "Remove the %s checked item from %s? Stock stays the same. Use Put away first to book them into stock.",
+                      "Remove the %s checked items from %s? Stock stays the same. Use Put away first to book them into stock.",
+                      checked().length,
+                      checked().length,
+                      listTitle(),
+                    )
+                  : tn(
+                      "Remove all %s item from %s? Stock stays the same. This cannot be undone.",
+                      "Remove all %s items from %s? Stock stays the same. This cannot be undone.",
+                      items().length,
+                      items().length,
+                      listTitle(),
+                    )}
               </Text>
               <View class="flex-row flex-wrap gap-2">
                 <Action
                   label={
-                    clearing() === "done" ? "Confirm clear checked items" : "Confirm clear list"
+                    clearing() === "done"
+                      ? t("Confirm clear checked items")
+                      : t("Confirm clear list")
                   }
                   icon="trash"
                   danger
@@ -664,7 +688,7 @@ export function Shopping(p: { api: Api }) {
                             list_id: Number(list()),
                             done_only: clearing() === "done",
                           }),
-                        clearing() === "done" ? "Checked items cleared." : "List cleared.",
+                        clearing() === "done" ? t("Checked items cleared.") : t("List cleared."),
                       )
                       .then((ok) => {
                         if (ok) tidying.set(false);
@@ -701,7 +725,7 @@ export function Shopping(p: { api: Api }) {
       </Panel>
       <Panel
         open={managing()}
-        title={newList() ? "New shopping list" : "Manage shopping list"}
+        title={newList() ? t("New shopping list") : t("Manage shopping list")}
         onClose={() => managing.set(false)}
         busy={op.busy()}
         footer={
@@ -709,7 +733,7 @@ export function Shopping(p: { api: Api }) {
             <Feedback error={op.error()} success="" />
             {!deleting() ? (
               <Action
-                label={newList() ? "Create list" : "Save list"}
+                label={newList() ? t("Create list") : t("Save list")}
                 primary
                 disabled={op.busy() || !listName().trim()}
                 onPress={() =>
@@ -724,7 +748,7 @@ export function Shopping(p: { api: Api }) {
                         if (newList() && result?.created_object_id && op.alive())
                           list.set(String(result.created_object_id));
                       },
-                      newList() ? "List created." : "List saved.",
+                      newList() ? t("List created.") : t("List saved."),
                     )
                     .then((ok) => {
                       if (ok) managing.set(false);
@@ -741,7 +765,7 @@ export function Shopping(p: { api: Api }) {
             {deleting() ? (
               <View class="gap-3">
                 <Text class="text-sm text-foreground">
-                  {`Delete ${listTitle()}? This cannot be undone.`}
+                  {t("Delete %s? This cannot be undone.", listTitle())}
                 </Text>
                 <View class="flex-row flex-wrap gap-2">
                   <Action
@@ -780,7 +804,7 @@ export function Shopping(p: { api: Api }) {
                     onPress={() => deleting.set(true)}
                   />
                 </View>
-                {items().length ? <Note>Empty this list before deleting it.</Note> : null}
+                {items().length ? <Note>{t("Empty this list before deleting it.")}</Note> : null}
               </View>
             )}
           </View>

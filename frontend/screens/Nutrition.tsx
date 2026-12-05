@@ -3,6 +3,7 @@ import { Api, type Row } from "../api";
 import type { components } from "../generated/server";
 import { remote, operations, Feedback, LoadState } from "../data";
 import { Action, Empty, Icon, Note, Subheading, Surface } from "../ui";
+import { t } from "../i18n";
 type Proposal = components["schemas"]["NutritionProposalView"];
 type Record = components["schemas"]["NutritionRecord"];
 type Revision = components["schemas"]["NutritionRevisionView"];
@@ -28,8 +29,8 @@ const amount = (value: unknown, unit: string) =>
   value == null || value === "" ? "—" : `${value} ${unit}`;
 const basis = (quantity: string | number, unit: string) =>
   unit === "serving"
-    ? `per ${quantity} ${Number(quantity) === 1 ? "serving" : "servings"}`
-    : `per ${quantity} ${unit}`;
+    ? t("per %s %s", quantity, Number(quantity) === 1 ? "serving" : "servings")
+    : t("per %s %s", quantity, unit);
 const same = (a: unknown, b: unknown) =>
   a == null || b == null || a === "" || b === ""
     ? (a ?? "") === (b ?? "")
@@ -70,7 +71,7 @@ export function Nutrition(p: { api: Api; onReviewed?: () => void }) {
     p.onReviewed?.();
   });
   const product = (id: number) =>
-    state.data()?.products.find((i) => Number(i.id) === id)?.name ?? `Product ${id}`;
+    state.data()?.products.find((i) => Number(i.id) === id)?.name ?? t("Product %s", id);
   return (
     <View class="gap-4 max-w-[720px]">
       <Feedback error={op.error()} success={op.success()} />
@@ -133,8 +134,8 @@ function ProposalCard(p: {
         <Text class="text-[15px] font-semibold text-foreground">{p.product}</Text>
         <Text class="text-[13px] text-muted-foreground tabular-nums">
           {[
-            sources[payload().source?.type ?? ""] ?? payload().source?.type,
-            payload().origin ? `from ${payload().origin}` : "",
+            t(sources[payload().source?.type ?? ""] ?? payload().source?.type ?? ""),
+            payload().origin ? t("from %s", payload().origin) : "",
             basis(payload().basis.quantity, payload().basis.unit),
           ]
             .filter(Boolean)
@@ -144,9 +145,9 @@ function ProposalCard(p: {
       </View>
       <View class="mx-4 md:mx-5">
         <View class="flex-row items-center gap-3 py-2 border-b border-border">
-          <Text class="flex-1 text-[13px] text-muted-foreground">Nutrient</Text>
-          <Text class="w-24 text-right text-[13px] text-muted-foreground">Current</Text>
-          <Text class="w-24 text-right text-[13px] text-muted-foreground">Proposed</Text>
+          <Text class="flex-1 text-[13px] text-muted-foreground">{t("Nutrient")}</Text>
+          <Text class="w-24 text-right text-[13px] text-muted-foreground">{t("Current")}</Text>
+          <Text class="w-24 text-right text-[13px] text-muted-foreground">{t("Proposed")}</Text>
         </View>
         <Each of={rows()}>
           {(n) => (
@@ -154,7 +155,7 @@ function ProposalCard(p: {
               <Text
                 class={`flex-1 text-sm ${same(was()[n()[0]], proposed()[n()[0]]) ? "text-muted-foreground" : "text-foreground"}`}
               >
-                {n()[1]}
+                {t(n()[1])}
               </Text>
               <Text class="w-24 text-right text-sm tabular-nums text-muted-foreground">
                 {amount(was()[n()[0]], n()[2])}
@@ -170,10 +171,14 @@ function ProposalCard(p: {
       </View>
       <View class="px-4 md:px-5 py-3 gap-3">
         {!p.current ? (
-          <Note>No nutrition is recorded for this product yet.</Note>
+          <Note>{t("No nutrition is recorded for this product yet.")}</Note>
         ) : !sameBasis() ? (
           <Note>
-            {`Current values are ${basis(p.current.basis_quantity, p.current.basis_unit)}; proposed values are ${basis(payload().basis.quantity, payload().basis.unit)}.`}
+            {t(
+              "Current values are %s; proposed values are %s.",
+              basis(p.current.basis_quantity, p.current.basis_unit),
+              basis(payload().basis.quantity, payload().basis.unit),
+            )}
           </Note>
         ) : null}
         {p.proposal.conflict_reason ? (
@@ -236,7 +241,7 @@ export function NutritionHistory(p: { api: Api; productId: number }) {
           <Each of={values()}>
             {(n) => (
               <View class="flex-row items-center justify-between min-h-9 py-1.5 border-b border-border">
-                <Text class="text-sm text-muted-foreground">{n()[1]}</Text>
+                <Text class="text-sm text-muted-foreground">{t(n()[1])}</Text>
                 <Text class="text-sm tabular-nums text-foreground">
                   {amount((record()!.nutrients as Row)[n()[0]], n()[2])}
                 </Text>
@@ -245,29 +250,29 @@ export function NutritionHistory(p: { api: Api; productId: number }) {
           </Each>
         </View>
       ) : !state.loading() && !state.error() ? (
-        <Note>No nutrition recorded yet. Approved proposals from Review appear here.</Note>
+        <Note>{t("No nutrition recorded yet. Approved proposals from Review appear here.")}</Note>
       ) : null}
       {state.data()?.revisions.length ? (
         <View class="gap-1 pt-2">
-          <Text class="text-[13px] text-muted-foreground">Revisions</Text>
+          <Text class="text-[13px] text-muted-foreground">{t("Revisions")}</Text>
           <View class="border-t border-border">
             <Each of={(state.data()?.revisions ?? []).toSorted((a, b) => b.revision - a.revision)}>
               {(r) => (
                 <View class="flex-row items-center gap-3 min-h-11 py-1.5 border-b border-border">
                   <View class="flex-1 min-w-0">
                     <Text class="text-sm tabular-nums text-foreground">
-                      {`Revision ${r().revision}`}
+                      {t("Revision %s", r().revision)}
                     </Text>
                     <Text style={{ numberOfLines: 1 }} class="text-[13px] text-muted-foreground">
                       {[r().origin, r().change_summary].filter(Boolean).join(" · ")}
                     </Text>
                   </View>
                   {r().revision === record()?.revision ? (
-                    <Text class="px-2.5 text-[13px] text-muted-foreground">Current</Text>
+                    <Text class="px-2.5 text-[13px] text-muted-foreground">{t("Current")}</Text>
                   ) : (
                     <Action
                       label="Restore"
-                      accessibilityLabel={`Restore ${r().revision}`}
+                      accessibilityLabel={t("Restore %s", r().revision)}
                       icon="undo"
                       quiet
                       disabled={op.busy()}

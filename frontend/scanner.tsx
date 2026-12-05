@@ -1,5 +1,6 @@
 import { signal, Text, View, WebView } from "nsh";
 import { Action, Panel } from "./ui";
+import { t } from "./i18n";
 
 /*
  * NSH 0.8.1 has no barcode API. `nsh-extra`'s Camera takes one photo and has no
@@ -28,11 +29,13 @@ export function parseScanMessage(data: string): ScanMessage {
 
 /** What the user reads after each failure, with the manual route stated. */
 export function scanFailure(type: "unsupported" | "denied" | "error" | "unavailable"): string {
-  const base = "Type the barcode or use a connected scanner instead.";
+  const base = t("Type the barcode or use a connected scanner instead.");
   if (type === "denied")
-    return `Camera access was denied. Allow it in system settings, or ${base.toLowerCase()}`;
-  if (type === "error") return `The camera could not scan. ${base}`;
-  return `Camera scanning is not available on this device. ${base}`;
+    return t(
+      "Camera access was denied. Allow it in system settings, or type the barcode or use a connected scanner instead.",
+    );
+  if (type === "error") return t("The camera could not scan. %s", base);
+  return t("Camera scanning is not available on this device. %s", base);
 }
 
 const page = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -117,7 +120,7 @@ export function ScanButton(p: {
             ) : null}
           </View>
           <Text class="text-[13px] text-muted-foreground">
-            Point the camera at the barcode. It fills the field when it is read.
+            {t("Point the camera at the barcode. It fills the field when it is read.")}
           </Text>
         </View>
       </Panel>

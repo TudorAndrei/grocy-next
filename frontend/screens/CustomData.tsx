@@ -17,6 +17,7 @@ import {
   Tabs,
   Toggle,
 } from "../ui";
+import { t, tn } from "../i18n";
 
 /*
  * Custom data: the household's own record types (custom entities), the extra
@@ -44,7 +45,7 @@ const typeNames: Record<string, string> = {
   "text-single-line": "Single-line text",
   "text-multi-line": "Multi-line text",
 };
-const typeName = (type: string) => typeNames[type] ?? type;
+const typeName = (type: string) => t(typeNames[type] ?? type);
 const presets = (type: string) => type === "preset-list" || type === "preset-checklist";
 /** The options of a preset field: one per line of its configuration. */
 const options = (config: unknown) =>
@@ -100,8 +101,9 @@ export function CustomData(p: { api: Api }) {
       <View class="gap-1">
         <Subheading title="Custom data" />
         <Note>
-          Add your own record types, and extra fields to any record. Fields appear on the records
-          they extend.
+          {t(
+            "Add your own record types, and extra fields to any record. Fields appear on the records they extend.",
+          )}
         </Note>
       </View>
       <Tabs items={["Records", "Fields", "Entities"]} value={tab()} onChange={(v) => tab.set(v)} />
@@ -132,7 +134,7 @@ function RowAction(p: {
 }) {
   return (
     <Button
-      accessibilityLabel={p.label}
+      accessibilityLabel={t(p.label)}
       disabled={p.disabled}
       onPress={p.onPress}
       class={`w-11 h-11 md:w-8 md:h-8 rounded-md items-center justify-center hover:bg-accent active:bg-accent ${focusRing} disabled:opacity-40`}
@@ -175,10 +177,15 @@ function ItemRow(p: {
           ) : null}
         </View>
         <View class="flex-row items-center md:gap-0.5">
-          <RowAction icon="pencil" label={`Edit ${p.title}`} disabled={p.busy} onPress={p.onEdit} />
+          <RowAction
+            icon="pencil"
+            label={t("Edit %s", p.title)}
+            disabled={p.busy}
+            onPress={p.onEdit}
+          />
           <RowAction
             icon="trash"
-            label={`Delete ${p.title}`}
+            label={t("Delete %s", p.title)}
             disabled={p.busy}
             onPress={p.onDelete}
           />
@@ -232,10 +239,10 @@ function EntitiesTab(p: { api: Api; catalog: () => Catalog; refresh: () => Promi
       const d = draft();
       const name = String(d.name).trim(),
         caption = String(d.caption).trim();
-      if (!name) throw new Error("Name is required.");
+      if (!name) throw new Error(t("Name is required."));
       if (!/^[A-Za-z0-9_]+$/.test(name))
-        throw new Error("Use only letters, digits and underscores in the name.");
-      if (!caption) throw new Error("Display name is required.");
+        throw new Error(t("Use only letters, digits and underscores in the name."));
+      if (!caption) throw new Error(t("Display name is required."));
       await p.api.save(
         "userentities",
         {
@@ -260,7 +267,7 @@ function EntitiesTab(p: { api: Api; catalog: () => Catalog; refresh: () => Promi
       <Feedback error={editing() ? "" : op.error()} success={op.success()} />
       <Panel
         open={editing()}
-        title={id() == null ? "New entity" : "Edit entity"}
+        title={id() == null ? t("New entity") : t("Edit entity")}
         onClose={() => editing.set(false)}
         busy={op.busy()}
         footer={
@@ -281,7 +288,7 @@ function EntitiesTab(p: { api: Api; catalog: () => Catalog; refresh: () => Promi
             value={draft().name ?? ""}
             onChange={(v) => draft.set({ ...draft(), name: v })}
           />
-          <Note>Used by the API. Letters, digits and underscores only.</Note>
+          <Note>{t("Used by the API. Letters, digits and underscores only.")}</Note>
         </View>
         <Field
           label="Description"
@@ -308,7 +315,7 @@ function EntitiesTab(p: { api: Api; catalog: () => Catalog; refresh: () => Promi
               title={String(e().caption || e().name)}
               meta={[
                 String(e().name),
-                `${count(e().name)} ${count(e().name) === 1 ? "field" : "fields"}`,
+                tn("%s field", "%s fields", count(e().name), count(e().name)),
                 plain(e().description),
               ]
                 .filter(Boolean)
@@ -317,7 +324,7 @@ function EntitiesTab(p: { api: Api; catalog: () => Catalog; refresh: () => Promi
               onEdit={() => edit(e())}
               onDelete={() => deleting.set(Number(e().id))}
               confirming={deleting() === Number(e().id)}
-              confirmText={`Delete ${e().caption || e().name}? This cannot be undone.`}
+              confirmText={t("Delete %s? This cannot be undone.", e().caption || e().name)}
               keepLabel="Keep entity"
               onKeep={() => deleting.set(null)}
               onConfirm={() =>
@@ -376,15 +383,15 @@ function FieldsTab(p: {
       const name = String(d.name).trim(),
         caption = String(d.caption).trim(),
         sort = String(d.sort_number).trim();
-      if (!d.entity) throw new Error("Choose the record type this field extends.");
-      if (!name) throw new Error("Name is required.");
+      if (!d.entity) throw new Error(t("Choose the record type this field extends."));
+      if (!name) throw new Error(t("Name is required."));
       if (!/^[A-Za-z0-9_]+$/.test(name))
-        throw new Error("Use only letters, digits and underscores in the name.");
-      if (!caption) throw new Error("Display name is required.");
+        throw new Error(t("Use only letters, digits and underscores in the name."));
+      if (!caption) throw new Error(t("Display name is required."));
       if (sort && !Number.isInteger(Number(sort)))
-        throw new Error("Sort order must be a whole number.");
+        throw new Error(t("Sort order must be a whole number."));
       if (presets(d.type) && !options(d.config).length)
-        throw new Error("Enter at least one option, one per line.");
+        throw new Error(t("Enter at least one option, one per line."));
       await p.api.save(
         "userfields",
         {
@@ -435,14 +442,14 @@ function FieldsTab(p: {
         <Choice
           label="Show fields for"
           value={filter()}
-          items={[{ value: "", title: "All record types" }, ...entityItems()]}
+          items={[{ value: "", title: "All record types", fixed: true }, ...entityItems()]}
           onChange={(v) => filter.set(v)}
         />
       </View>
       <Feedback error={editing() ? "" : op.error()} success={op.success()} />
       <Panel
         open={editing()}
-        title={id() == null ? "New field" : "Edit field"}
+        title={id() == null ? t("New field") : t("Edit field")}
         onClose={() => editing.set(false)}
         busy={op.busy()}
         footer={
@@ -469,12 +476,12 @@ function FieldsTab(p: {
             value={draft().name ?? ""}
             onChange={(v) => draft.set({ ...draft(), name: v })}
           />
-          <Note>Used by the API. Letters, digits and underscores only.</Note>
+          <Note>{t("Used by the API. Letters, digits and underscores only.")}</Note>
         </View>
         <Choice
           label="Type"
           value={draft().type ?? ""}
-          items={p.catalog().fieldTypes.map((t) => ({ value: t, title: typeName(t) }))}
+          items={p.catalog().fieldTypes.map((kind) => ({ value: kind, title: typeName(kind) }))}
           onChange={(v) => draft.set({ ...draft(), type: v })}
         />
         {presets(draft().type) ? (
@@ -485,7 +492,7 @@ function FieldsTab(p: {
               value={draft().config ?? ""}
               onChange={(v) => draft.set({ ...draft(), config: v })}
             />
-            <Note>One option per line.</Note>
+            <Note>{t("One option per line.")}</Note>
           </View>
         ) : null}
         <Field
@@ -539,8 +546,8 @@ function FieldsTab(p: {
                     meta={[
                       String(f().name),
                       typeName(String(f().type)),
-                      truthy(f().input_required) ? "Required" : "",
-                      truthy(f().show_as_column_in_tables) ? "Column" : "",
+                      truthy(f().input_required) ? t("Required") : "",
+                      truthy(f().show_as_column_in_tables) ? t("Column") : "",
                     ]
                       .filter(Boolean)
                       .join(" · ")}
@@ -548,7 +555,10 @@ function FieldsTab(p: {
                     onEdit={() => edit(f())}
                     onDelete={() => deleting.set(Number(f().id))}
                     confirming={deleting() === Number(f().id)}
-                    confirmText={`Delete ${f().caption || f().name}? Its saved values are removed too. This cannot be undone.`}
+                    confirmText={t(
+                      "Delete %s? Its saved values are removed too. This cannot be undone.",
+                      f().caption || f().name,
+                    )}
                     keepLabel="Keep field"
                     onKeep={() => deleting.set(null)}
                     onConfirm={() =>
@@ -650,11 +660,11 @@ function Records(p: { api: Api; name: string }) {
         const value = String(draft()[f.name] ?? "").trim();
         const label = String(f.caption || f.name);
         if (truthy(f.input_required) && (!value || (f.type === "checkbox" && value !== "1")))
-          throw new Error(`${label} is required.`);
+          throw new Error(t("%s is required.", label));
         if (value && String(f.type).startsWith("number-") && !Number.isFinite(Number(value)))
-          throw new Error(`${label} must be a number.`);
+          throw new Error(t("%s must be a number.", label));
         if (value && f.type === "number-integral" && !Number.isInteger(Number(value)))
-          throw new Error(`${label} must be a whole number.`);
+          throw new Error(t("%s must be a whole number.", label));
         body[f.name] = value;
       }
       if (id() == null) {
@@ -710,7 +720,7 @@ function Records(p: { api: Api; name: string }) {
       <Feedback error={editing() ? "" : op.error()} success={op.success()} />
       <Panel
         open={editing()}
-        title={id() == null ? `New ${caption()} record` : `Edit ${caption()} record`}
+        title={id() == null ? t("New %s record", caption()) : t("Edit %s record", caption())}
         onClose={() => editing.set(false)}
         busy={op.busy()}
         footer={
@@ -722,7 +732,7 @@ function Records(p: { api: Api; name: string }) {
       >
         {!fields().length ? (
           <Note>
-            This entity has no fields yet. Add fields to it under Fields to record details.
+            {t("This entity has no fields yet. Add fields to it under Fields to record details.")}
           </Note>
         ) : null}
         <Each of={editable()}>
@@ -740,11 +750,11 @@ function Records(p: { api: Api; name: string }) {
       <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
       {loaded() && !rows().length ? (
         <Empty
-          title={`No ${caption()} records yet`}
+          title={t("No %s records yet", caption())}
           detail="Add the first record and it will be listed here."
         />
       ) : loaded() && !visible().length ? (
-        <Empty title="No matches" detail={`No record matches “${query().trim()}”.`}>
+        <Empty title="No matches" detail={t("No record matches “%s”.", query().trim())}>
           <Action label="Clear search" quiet onPress={() => query.set("")} />
         </Empty>
       ) : null}
@@ -758,7 +768,7 @@ function Records(p: { api: Api; name: string }) {
               onEdit={() => edit(r())}
               onDelete={() => deleting.set(Number(r().id))}
               confirming={deleting() === Number(r().id)}
-              confirmText={`Delete ${title(r())}? This cannot be undone.`}
+              confirmText={t("Delete %s? This cannot be undone.", title(r()))}
               keepLabel="Keep record"
               onKeep={() => deleting.set(null)}
               onConfirm={() =>
@@ -778,7 +788,7 @@ function Records(p: { api: Api; name: string }) {
 /** A saved value as a short line: checkboxes as yes/no, links by their title. */
 function shown(f: Row, value: unknown): string {
   if (value == null || value === "") return "";
-  if (f.type === "checkbox") return truthy(value) ? "Yes" : "No";
+  if (f.type === "checkbox") return truthy(value) ? t("Yes") : t("No");
   if (f.type === "link-with-title") {
     try {
       const data = JSON.parse(String(value));
@@ -800,7 +810,7 @@ function ValueField(p: {
   onChange: (v: string) => void;
   discard: (group: string, stored: string) => void;
 }) {
-  const label = `${p.field.caption || p.field.name}${truthy(p.field.input_required) ? "" : " (optional)"}`;
+  const label = `${p.field.caption || p.field.name}${truthy(p.field.input_required) ? "" : t(" (optional)")}`;
   const type = String(p.field.type);
   if (type === "checkbox")
     return (
@@ -829,7 +839,7 @@ function ValueField(p: {
         label={label}
         value={p.value}
         items={[
-          { value: "", title: "None" },
+          { value: "", title: "None", fixed: true },
           ...options(p.field.config).map((o) => ({ value: o, title: o })),
         ]}
         onChange={p.onChange}
@@ -871,12 +881,12 @@ function ValueField(p: {
     return (
       <View class="gap-3">
         <Field
-          label={`${label}: title`}
+          label={t("%s: title", label)}
           value={String(data().title ?? "")}
           onChange={(v) => update({ title: v })}
         />
         <Field
-          label={`${label}: address`}
+          label={t("%s: address", label)}
           value={String(data().link ?? "")}
           placeholder="https://"
           onChange={(v) => update({ link: v })}
@@ -891,7 +901,7 @@ function ValueField(p: {
       numeric={type.startsWith("number-")}
       multiline={type === "text-multi-line"}
       placeholder={
-        type === "datetime" ? "YYYY-MM-DD HH:MM:SS" : type === "link" ? "https://" : undefined
+        type === "datetime" ? t("YYYY-MM-DD HH:MM:SS") : type === "link" ? "https://" : undefined
       }
       onChange={p.onChange}
     />
@@ -954,7 +964,7 @@ function FileValue(p: {
         const blob = await response.blob();
         if (active && loaded === value) show(URL.createObjectURL(blob));
       } catch (e) {
-        if (active) error.set(`The image could not be loaded. ${message(e)}`);
+        if (active) error.set(t("The image could not be loaded. %s", message(e)));
       }
     })();
   });
@@ -972,7 +982,7 @@ function FileValue(p: {
       } else {
         const chosen = (await Picker.pickFiles({ maxSize: 50 * 1024 * 1024 }))[0];
         if (!chosen) return;
-        if (!chosen.file) throw new Error(`${chosen.name} is too large to upload.`);
+        if (!chosen.file) throw new Error(t("%s is too large to upload.", chosen.name));
         original = chosen.name;
         type = chosen.type;
         body = chosen.file;
@@ -1008,24 +1018,29 @@ function FileValue(p: {
       {p.image && url() ? (
         <Image
           src={url()}
-          accessibilityLabel={`${p.label} image`}
+          accessibilityLabel={t("%s image", p.label)}
           class="w-full h-40 rounded-xl border border-border bg-secondary"
         />
       ) : null}
-      <Note>{p.value ? fileTitle(p.value) : `No ${noun} yet.`}</Note>
+      <Note>{p.value ? fileTitle(p.value) : t("No %s yet.", noun)}</Note>
       <View class="flex-row flex-wrap gap-2">
         {p.value && !p.image ? (
-          <Action label={`Open ${p.label}`} quiet disabled={busy()} onPress={() => void open()} />
+          <Action
+            label={t("Open %s", p.label)}
+            quiet
+            disabled={busy()}
+            onPress={() => void open()}
+          />
         ) : null}
         <Action
-          label={`${p.value ? "Replace" : "Add"} ${noun}: ${p.label}`}
+          label={p.value ? t("Replace %s: %s", noun, p.label) : t("Add %s: %s", noun, p.label)}
           icon={p.value ? "pencil" : "plus"}
           disabled={busy()}
           onPress={() => void choose()}
         />
         {p.value ? (
           <Action
-            label={`Remove ${noun}: ${p.label}`}
+            label={t("Remove %s: %s", noun, p.label)}
             icon="trash"
             quiet
             disabled={busy()}

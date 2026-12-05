@@ -1,6 +1,7 @@
 import { Text, View } from "nsh";
 import { Button, Checkbox } from "nsh/base";
 import { Icon } from "../ui";
+import { t } from "../i18n";
 
 /**
  * One item on the list. The whole row is the checkbox, so a thumb anywhere on
@@ -78,7 +79,7 @@ export function Item(p: {
       </Checkbox>
       {p.onEdit ? (
         <Button
-          accessibilityLabel={`Edit ${p.title}`}
+          accessibilityLabel={t("Edit %s", p.title)}
           disabled={p.editDisabled}
           onPress={p.onEdit}
           class="w-11 h-11 md:w-9 md:h-9 -mr-2 md:mr-1 rounded-lg items-center justify-center hover:bg-accent focus:outline-2 focus:outline-offset-2 focus:outline-ring disabled:opacity-40"
@@ -96,7 +97,7 @@ export function Progress(p: { done: number; total: number }) {
   return (
     <View class="gap-2.5">
       <Text class="text-sm text-muted-foreground tabular-nums">
-        {`${p.done} of ${p.total} collected. Tap a product to check it off.`}
+        {t("%s of %s collected. Tap a product to check it off.", p.done, p.total)}
       </Text>
       <View
         accessibilityElementsHidden

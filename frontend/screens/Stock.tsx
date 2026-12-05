@@ -29,14 +29,15 @@ import { Ruler, relativeDays, type RulerItem } from "./Ruler";
 import { ScanButton } from "../scanner";
 import { Grocycode, Picture, PrintLabel, PrintResult, printing } from "./Media";
 import { LocationContents, MergeProduct, PriceHistory } from "./StockTools";
+import { formatDate, t, tn } from "../i18n";
 
 const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
 
 /** "6 Nov" this year, "12 Jan 2027" otherwise. */
 function calendarDate(value: string): string {
   const date = new Date(value.slice(0, 10) + "T12:00:00");
-  return date.toLocaleDateString(
-    undefined,
+  return formatDate(
+    date,
     date.getFullYear() === new Date().getFullYear()
       ? { day: "numeric", month: "short" }
       : { day: "numeric", month: "short", year: "numeric" },
@@ -102,8 +103,8 @@ const wide = () => windowSize().width >= 768;
 const dateText = (r: Row) => {
   if (!inStock(r)) return "";
   const value = r.best_before_date as string | undefined;
-  if (!value) return "No date";
-  if (value.slice(0, 4) >= "2888") return "Never";
+  if (!value) return t("No date");
+  if (value.slice(0, 4) >= "2888") return t("Never");
   return calendarDate(value);
 };
 
@@ -120,8 +121,8 @@ const relTone = (d: number | null) =>
 const phoneDue = (r: Row) => {
   const d = daysLeft(r);
   if (!inStock(r)) return "";
-  if (d == null) return dateText(r) === "Never" ? "" : "no date";
-  if (d < 0) return `expired ${relativeDays(d)}`;
+  if (d == null) return dateText(r) === t("Never") ? "" : t("no date");
+  if (d < 0) return t("expired %s", relativeDays(d));
   if (d <= dueSoon("stock")) return relativeDays(d);
   return calendarDate(r.best_before_date);
 };
@@ -129,7 +130,7 @@ const phoneDue = (r: Row) => {
 const MinNote = (q: { r: Row }) => (
   <View class="flex-row items-center gap-1.5">
     <Text class="text-xs text-muted-foreground tabular-nums">
-      {`min ${Number(q.r.min_stock_amount)} ${q.r.unit_label}`.trim()}
+      {t("min %s %s", Number(q.r.min_stock_amount), q.r.unit_label).trim()}
     </Text>
     <View class="hidden md:flex w-11 h-[3px] rounded-full bg-border overflow-hidden">
       <View
@@ -145,12 +146,18 @@ const MinNote = (q: { r: Row }) => (
 const columns = () => (
   <View class="hidden md:flex flex-row items-center gap-2 h-[34px] border-b border-input">
     <View class="flex-1 min-w-0 flex-row items-center gap-4 pl-3">
-      <Text class="flex-[2] min-w-0 text-[13px] font-medium text-muted-foreground">Product</Text>
-      <Text class="flex-1 min-w-0 text-[13px] font-medium text-muted-foreground">Location</Text>
-      <Text class="w-[176px] pr-[120px] text-right text-[13px] font-medium text-muted-foreground">
-        Amount
+      <Text class="flex-[2] min-w-0 text-[13px] font-medium text-muted-foreground">
+        {t("Product")}
       </Text>
-      <Text class="w-[112px] text-[13px] font-medium text-muted-foreground">Best before</Text>
+      <Text class="flex-1 min-w-0 text-[13px] font-medium text-muted-foreground">
+        {t("Location")}
+      </Text>
+      <Text class="w-[176px] pr-[120px] text-right text-[13px] font-medium text-muted-foreground">
+        {t("Amount")}
+      </Text>
+      <Text class="w-[112px] text-[13px] font-medium text-muted-foreground">
+        {t("Best before")}
+      </Text>
       <View class="w-[112px]" />
     </View>
     <View class="w-[68px]" />
@@ -160,7 +167,7 @@ const columns = () => (
 const group = (title: string, count: number) => (
   <View class="flex-row items-center gap-2 pt-5 pb-2 md:pl-3 border-b border-border">
     <Text role="header" class="text-[13px] font-medium text-foreground">
-      {title}
+      {t(title)}
     </Text>
     <Text class="text-[13px] text-muted-foreground tabular-nums">{String(count)}</Text>
   </View>
@@ -237,7 +244,7 @@ export function Stock(p: { api: Api }) {
   const unit = (id: unknown) =>
     state.data()?.units.find((r) => String(r.id) === String(id))?.name ?? "";
   const locationName = (id: unknown) =>
-    state.data()?.locations.find((l) => Number(l.id) === Number(id))?.name ?? "Unknown location";
+    state.data()?.locations.find((l) => Number(l.id) === Number(id))?.name ?? t("Unknown location");
   /** Every product joined with its stock row, by name. */
   const allRows = (): Row[] => {
     const data = state.data();
@@ -367,7 +374,7 @@ export function Stock(p: { api: Api }) {
     if (scanBusy() || op.busy()) return;
     const code = barcode().trim();
     if (!code) {
-      scanError.set("Enter a barcode or scan with a connected scanner.");
+      scanError.set(t("Enter a barcode or scan with a connected scanner."));
       return;
     }
     scanBusy.set(true);
@@ -380,7 +387,7 @@ export function Stock(p: { api: Api }) {
       );
       if (!op.alive()) return;
       const item = result.product;
-      if (!item?.id) throw new Error("No product was returned for this barcode.");
+      if (!item?.id) throw new Error(t("No product was returned for this barcode."));
       if (!state.data()?.products.some((r) => Number(r.id) === Number(item.id)))
         await state.refresh();
       if (!op.alive()) return;
@@ -400,7 +407,10 @@ export function Stock(p: { api: Api }) {
       if (op.alive()) {
         unmatched.set(code);
         scanError.set(
-          `Barcode lookup failed: ${message(error)} Check the code or add the product in Settings.`,
+          t(
+            "Barcode lookup failed: %s Check the code or add the product in Settings.",
+            message(error),
+          ),
         );
       }
     } finally {
@@ -422,13 +432,15 @@ export function Stock(p: { api: Api }) {
         found.set(result);
         lookupBarcodeValue.set(code);
       } else
-        scanError.set("Nothing was found online for this barcode. Create the product by hand.");
+        scanError.set(t("Nothing was found online for this barcode. Create the product by hand."));
     } catch (error) {
       if (op.alive())
         scanError.set(
           /no barcode lookup plugin/i.test(message(error))
-            ? "Online lookup is not set up on this server. Ask an administrator to choose a barcode lookup plugin, or create the product by hand."
-            : `Online lookup failed: ${message(error)}`,
+            ? t(
+                "Online lookup is not set up on this server. Ask an administrator to choose a barcode lookup plugin, or create the product by hand.",
+              )
+            : t("Online lookup failed: %s", message(error)),
         );
     } finally {
       if (op.alive()) lookingUp.set(false);
@@ -471,9 +483,9 @@ export function Stock(p: { api: Api }) {
       const quantity = positive(amount(), action === "inventory");
       let id = product();
       if (!id && action === "add") {
-        if (!newName().trim()) throw new Error("Choose a product or enter its name.");
+        if (!newName().trim()) throw new Error(t("Choose a product or enter its name."));
         if (!newUnit() || !location())
-          throw new Error("Choose a unit and a location for this product.");
+          throw new Error(t("Choose a unit and a location for this product."));
         const result = await p.api.save("products", {
           name: newName().trim(),
           qu_id_stock: Number(newUnit()),
@@ -492,13 +504,13 @@ export function Stock(p: { api: Api }) {
         }
         await state.refresh();
       }
-      if (!id) throw new Error("Choose a product.");
+      if (!id) throw new Error(t("Choose a product."));
       const body: Row = action === "inventory" ? { new_amount: quantity } : { amount: quantity };
       if (date()) body.best_before_date = date();
       if (action === "add" && location()) body.location_id = Number(location());
       if (action === "transfer") {
         if (!from() || !location() || from() === location())
-          throw new Error("Choose different source and destination locations.");
+          throw new Error(t("Choose different source and destination locations."));
         body.location_id_from = Number(from());
         body.location_id_to = Number(location());
       }
@@ -507,7 +519,7 @@ export function Stock(p: { api: Api }) {
     }, "");
     if (ok) {
       undo.set(transaction);
-      notice.set(action === "add" ? "Purchase added." : "Stock updated.");
+      notice.set(action === "add" ? t("Purchase added.") : t("Stock updated."));
       if (action === "add" && keepOpen()) {
         purchase();
       } else mode.set("");
@@ -524,7 +536,7 @@ export function Stock(p: { api: Api }) {
     }, "");
     if (ok) {
       undo.set(transaction);
-      notice.set(`Used ${count} ${r.unit_label} of ${r.product_name}.`);
+      notice.set(t("Used %s %s of %s.", count, r.unit_label, r.product_name));
     }
   }
   /** The open product's stock, whatever the list is filtered to. */
@@ -536,7 +548,7 @@ export function Stock(p: { api: Api }) {
     return (
       <View class="flex-row items-center gap-3 md:gap-2 border-b border-border min-h-16 md:min-h-[52px] hover:bg-card">
         <Button
-          accessibilityLabel={`View ${r.product_name}`}
+          accessibilityLabel={t("View %s", r.product_name)}
           onPress={() => details(r)}
           class={`flex-1 min-w-0 self-stretch flex-row items-center gap-3 md:gap-4 md:pl-3 py-2 rounded-md ${focusRing}`}
         >
@@ -582,7 +594,7 @@ export function Stock(p: { api: Api }) {
                 </View>
               </View>
             ) : (
-              <Text class="text-[15px] text-muted-foreground">Not in stock</Text>
+              <Text class="text-[15px] text-muted-foreground">{t("Not in stock")}</Text>
             )}
             {belowMin(r) ? <MinNote r={r} /> : null}
           </View>
@@ -602,7 +614,7 @@ export function Stock(p: { api: Api }) {
         <View class="w-16 md:w-[68px] shrink-0 items-end md:pr-1">
           {Number(r.amount) >= use && !Number(r.enable_tare_weight_handling) ? (
             <Button
-              accessibilityLabel={`Use ${use} ${r.product_name}`}
+              accessibilityLabel={t("Use %s %s", use, r.product_name)}
               disabled={op.busy()}
               onPress={() => void quick(r)}
               class={`shrink-0 min-h-11 md:min-h-8 min-w-[52px] px-2.5 rounded-lg border border-input bg-card items-center justify-center hover:border-foreground active:bg-accent ${focusRing} disabled:opacity-40`}
@@ -611,7 +623,7 @@ export function Stock(p: { api: Api }) {
                 style={{ numberOfLines: 1 }}
                 class="text-[13px] font-medium text-foreground tabular-nums"
               >
-                {`Use ${use}`}
+                {t("Use %s", use)}
               </Text>
             </Button>
           ) : null}
@@ -625,7 +637,7 @@ export function Stock(p: { api: Api }) {
   /** Opens the barcode strip; an icon on phones, icon and word on desktop. */
   const scanToggle = () => (
     <Button
-      accessibilityLabel={scanner() ? "Hide barcode entry" : "Barcode entry"}
+      accessibilityLabel={scanner() ? t("Hide barcode entry") : t("Barcode entry")}
       selected={scanner()}
       onPress={() => {
         scanner.set(!scanner());
@@ -634,7 +646,7 @@ export function Stock(p: { api: Api }) {
       class={`min-h-11 min-w-11 md:min-h-9 md:min-w-0 md:px-2.5 flex-row gap-1.5 items-center justify-center rounded-lg border ${scanner() ? "border-foreground bg-selected" : "border-transparent hover:bg-accent"} ${focusRing}`}
     >
       <Icon name="scan" size={16} tint="foreground" />
-      <Text class="hidden md:flex text-sm font-medium text-foreground">Barcode</Text>
+      <Text class="hidden md:flex text-sm font-medium text-foreground">{t("Barcode")}</Text>
     </Button>
   );
   const searchField = () => (
@@ -661,7 +673,7 @@ export function Stock(p: { api: Api }) {
           <View class="flex-1 min-w-0">
             <Heading
               title="Stock"
-              detail={count() ? `${count()} ${count() === 1 ? "product" : "products"}` : undefined}
+              detail={count() ? tn("%s product", "%s products", count(), count()) : undefined}
             />
           </View>
           {wide() && count() ? searchField() : null}
@@ -684,6 +696,7 @@ export function Stock(p: { api: Api }) {
                   { value: "open", title: "Open" },
                   { value: "inventory", title: "Count" },
                 ]}
+                fixed
                 onChange={(v) => scanAction.set(v)}
               />
             </View>
@@ -718,7 +731,7 @@ export function Stock(p: { api: Api }) {
               }}
             />
             <Action
-              label={scanBusy() ? "Looking up barcode…" : "Look up barcode"}
+              label={scanBusy() ? t("Looking up barcode…") : t("Look up barcode")}
               icon="search"
               disabled={scanBusy() || op.busy() || !barcode().trim()}
               onPress={() => void lookupBarcode()}
@@ -727,7 +740,10 @@ export function Stock(p: { api: Api }) {
           {found() ? (
             <View class="gap-2">
               <Text class="text-sm text-foreground">
-                {`Found online: ${found()!.name}. Review it before anything is saved, or add it now.`}
+                {t(
+                  "Found online: %s. Review it before anything is saved, or add it now.",
+                  found()!.name,
+                )}
               </Text>
               <View class="flex-row flex-wrap gap-2">
                 <Action
@@ -749,7 +765,7 @@ export function Stock(p: { api: Api }) {
               <Note error>{scanError()}</Note>
               {unmatched() && !found() ? (
                 <Action
-                  label={lookingUp() ? "Looking up online…" : "Look up online"}
+                  label={lookingUp() ? t("Looking up online…") : t("Look up online")}
                   icon="search"
                   disabled={lookingUp() || op.busy()}
                   onPress={() => void lookupOnline()}
@@ -758,8 +774,9 @@ export function Stock(p: { api: Api }) {
             </View>
           ) : found() ? null : (
             <Note>
-              Scan with a connected scanner or type the code. You review the product before any
-              stock change.
+              {t(
+                "Scan with a connected scanner or type the code. You review the product before any stock change.",
+              )}
             </Note>
           )}
         </View>
@@ -770,16 +787,16 @@ export function Stock(p: { api: Api }) {
           <Count value={proposals.data()!.length} />
           <Text style={{ numberOfLines: 1 }} class="flex-1 min-w-0 text-sm text-ink-soft">
             {proposals.data()!.length === 1
-              ? "Nutrition change to review"
-              : "Nutrition changes to review"}
+              ? t("Nutrition change to review")
+              : t("Nutrition changes to review")}
           </Text>
           <Button
-            accessibilityLabel={`Review ${proposals.data()!.length} nutrition changes`}
+            accessibilityLabel={t("Review %s nutrition changes", proposals.data()!.length)}
             onPress={() => review.set(true)}
             class={`min-h-11 md:min-h-8 px-1 justify-center rounded-md ${focusRing}`}
           >
             <Text class="text-sm font-medium text-foreground underline decoration-input underline-offset-4 hover:decoration-foreground">
-              Review
+              {t("Review")}
             </Text>
           </Button>
         </View>
@@ -833,13 +850,14 @@ export function Stock(p: { api: Api }) {
                 <Segments
                   label="Filter products"
                   items={segments()}
+                  fixed
                   value={view()}
                   onChange={(v) => filter.set(v)}
                 />
               </View>
               {grouped() && attentionRows().length ? (
                 <Text class="hidden md:flex text-[13px] text-muted-foreground">
-                  Sorted by urgency
+                  {t("Sorted by urgency")}
                 </Text>
               ) : null}
               <Button
@@ -848,7 +866,7 @@ export function Stock(p: { api: Api }) {
                 class={`shrink-0 min-h-11 md:min-h-8 px-2.5 flex-row gap-1.5 items-center rounded-lg hover:bg-accent active:bg-accent ${focusRing}`}
               >
                 <Text class="text-sm font-medium text-foreground">
-                  {wide() ? "Filter and sort" : "Filter"}
+                  {wide() ? t("Filter and sort") : t("Filter")}
                 </Text>
                 {extraFilters() ? <Count value={extraFilters()} /> : null}
               </Button>
@@ -870,7 +888,7 @@ export function Stock(p: { api: Api }) {
                   class={`min-h-11 md:min-h-8 px-1 justify-center rounded-md ${focusRing}`}
                 >
                   <Text class="text-[13px] font-medium text-foreground underline decoration-input underline-offset-4 hover:decoration-foreground">
-                    Clear
+                    {t("Clear")}
                   </Text>
                 </Button>
               </View>
@@ -879,12 +897,12 @@ export function Stock(p: { api: Api }) {
           {!state.loading() && shown().length === 0 ? (
             query() && !narrowed() && view() === "all" ? (
               <Empty
-                title={`No products match “${query()}”`}
+                title={t("No products match “%s”", query())}
                 detail="Check the spelling, or create it as a new product with a purchase."
               >
                 <View class="pt-2">
                   <Action
-                    label={`Create ${query()}`}
+                    label={t("Create %s", query())}
                     icon="plus"
                     onPress={() => {
                       purchase();
@@ -897,8 +915,8 @@ export function Stock(p: { api: Api }) {
               <Empty
                 title={
                   query()
-                    ? `No products match “${query()}” with these filters.`
-                    : "No products match these filters."
+                    ? t("No products match “%s” with these filters.", query())
+                    : t("No products match these filters.")
                 }
                 detail="Try another status or location, or show every product again."
               >
@@ -912,7 +930,7 @@ export function Stock(p: { api: Api }) {
                   />
                   {query().trim() ? (
                     <Action
-                      label={`Create ${query()}`}
+                      label={t("Create %s", query())}
                       icon="plus"
                       quiet
                       onPress={() => {
@@ -976,14 +994,14 @@ export function Stock(p: { api: Api }) {
           <Choice
             label="Stock status"
             value={view()}
-            items={statuses.map((s) => ({ value: s.value, title: s.title }))}
+            items={statuses.map((s) => ({ value: s.value, title: s.title, fixed: true }))}
             onChange={(v) => filter.set(v || "all")}
           />
           <Choice
             label="Stock location"
             value={filterLocation()}
             items={[
-              { value: "", title: "All locations" },
+              { value: "", title: "All locations", fixed: true },
               ...(state.data()?.locations ?? []).map((r) => ({
                 value: String(r.id),
                 title: r.name,
@@ -994,7 +1012,7 @@ export function Stock(p: { api: Api }) {
           {filterLocation() ? (
             <View class="-mt-2 items-start -ml-3">
               <Action
-                label={`Show what is in ${locationName(filterLocation())}`}
+                label={t("Show what is in %s", locationName(filterLocation()))}
                 icon="package"
                 quiet
                 onPress={() => {
@@ -1010,7 +1028,7 @@ export function Stock(p: { api: Api }) {
               label="Product group"
               value={filterGroup()}
               items={[
-                { value: "", title: "All groups" },
+                { value: "", title: "All groups", fixed: true },
                 ...(groups.data() ?? []).map((r) => ({ value: String(r.id), title: r.name })),
               ]}
               onChange={(v) => filterGroup.set(v)}
@@ -1020,10 +1038,16 @@ export function Stock(p: { api: Api }) {
             label="Sort products"
             value={sort()}
             items={sorts}
+            fixed
             onChange={(v) => sort.set(v || "urgency")}
           />
           <Note>
-            {`${shown().length} of ${count()} ${count() === 1 ? "product" : "products"} shown. Urgency puts what needs attention first.`}
+            {t(
+              "%s of %s %s shown. Urgency puts what needs attention first.",
+              shown().length,
+              count(),
+              count() === 1 ? "product" : "products",
+            )}
           </Note>
         </View>
       </Panel>
@@ -1031,7 +1055,7 @@ export function Stock(p: { api: Api }) {
         open={Boolean(mode())}
         title={
           mode() === "add"
-            ? "Add purchase"
+            ? t("Add purchase")
             : mode() === "details"
               ? (selected()?.name ?? "Product")
               : ({
@@ -1051,10 +1075,10 @@ export function Stock(p: { api: Api }) {
               <Action
                 label={
                   mode() === "add"
-                    ? "Add to stock"
+                    ? t("Add to stock")
                     : mode() === "edit"
-                      ? "Save product"
-                      : "Save stock change"
+                      ? t("Save product")
+                      : t("Save stock change")
                 }
                 primary
                 disabled={op.busy()}
@@ -1094,7 +1118,7 @@ export function Stock(p: { api: Api }) {
                   group="productpictures"
                   entity="products"
                   id={Number(id())}
-                  name={selected()?.name ?? "this product"}
+                  name={selected()?.name ?? t("this product")}
                   file={selected()?.picture_file_name}
                   onChange={() => void state.refresh()}
                 />
@@ -1113,7 +1137,11 @@ export function Stock(p: { api: Api }) {
                 </Text>
                 {current() && belowMin(current()!) ? (
                   <Text class="text-sm text-muted-foreground tabular-nums">
-                    {`· below minimum of ${Number(current()!.min_stock_amount)} ${unit(selected()?.qu_id_stock)}`.trim()}
+                    {t(
+                      "· below minimum of %s %s",
+                      Number(current()!.min_stock_amount),
+                      unit(selected()?.qu_id_stock),
+                    ).trim()}
                   </Text>
                 ) : null}
               </View>
@@ -1161,7 +1189,7 @@ export function Stock(p: { api: Api }) {
                 title="In stock"
                 detail={
                   entries.data()?.length
-                    ? `${entries.data()!.length} ${entries.data()!.length === 1 ? "entry" : "entries"}`
+                    ? tn("%s entry", "%s entries", entries.data()!.length, entries.data()!.length)
                     : undefined
                 }
               />
@@ -1172,7 +1200,7 @@ export function Stock(p: { api: Api }) {
               />
               {!entries.loading() && !entries.error() && !entries.data()?.length ? (
                 <View class="py-3 border-b border-border">
-                  <Note>Nothing in stock right now.</Note>
+                  <Note>{t("Nothing in stock right now.")}</Note>
                 </View>
               ) : null}
               <View>
@@ -1194,10 +1222,12 @@ export function Stock(p: { api: Api }) {
                       {labels.label() ? (
                         <Action
                           label="Label"
-                          accessibilityLabel={`Print label for ${entry().amount} ${unit(selected()?.qu_id_stock)} in ${locationName(entry().location_id)}`.replace(
-                            / +/g,
-                            " ",
-                          )}
+                          accessibilityLabel={t(
+                            "Print label for %s %s in %s",
+                            entry().amount,
+                            unit(selected()?.qu_id_stock),
+                            locationName(entry().location_id),
+                          ).replace(/ +/g, " ")}
                           quiet
                           compact
                           disabled={labels.busy()}
@@ -1261,7 +1291,7 @@ export function Stock(p: { api: Api }) {
                   <MergeProduct
                     api={p.api}
                     keepId={Number(id())}
-                    keepName={String(selected()?.name ?? "this product")}
+                    keepName={String(selected()?.name ?? t("this product"))}
                     products={state.data()?.products ?? []}
                     onMerged={async () => {
                       await refreshAll();
@@ -1305,7 +1335,7 @@ export function Stock(p: { api: Api }) {
               </View>
             ) : null}
             <Field
-              label={`Quantity${unit(selected()?.qu_id_stock) ? ` (${unit(selected()?.qu_id_stock)})` : ""}`}
+              label={`${t("Quantity")}${unit(selected()?.qu_id_stock) ? ` (${unit(selected()?.qu_id_stock)})` : ""}`}
               numeric
               value={amount()}
               onChange={(v) => amount.set(v)}
@@ -1338,7 +1368,7 @@ export function Stock(p: { api: Api }) {
                       <Text
                         class={`text-[13px] tabular-nums ${date() === d()[1] ? "font-medium text-foreground" : "text-ink-soft"}`}
                       >
-                        {d()[0]}
+                        {t(d()[0])}
                       </Text>
                     </Button>
                   )}
@@ -1347,9 +1377,14 @@ export function Stock(p: { api: Api }) {
               <Note>
                 {date()
                   ? date() === "2999-12-31"
-                    ? "No due date."
-                    : "Best-before date selected."
-                  : `Uses the product default${selected() ? `: ${selected()?.default_best_before_days ?? 0} days` : "."}`}
+                    ? t("No due date.")
+                    : t("Best-before date selected.")
+                  : selected()
+                    ? t(
+                        "Uses the product default: %s days",
+                        selected()?.default_best_before_days ?? 0,
+                      )
+                    : t("Uses the product default.")}
               </Note>
             </View>
             <Toggle
@@ -1380,8 +1415,8 @@ export function Stock(p: { api: Api }) {
           <Field
             label={
               mode() === "inventory"
-                ? "Actually have"
-                : `Quantity${unit(selected()?.qu_id_stock) ? ` (${unit(selected()?.qu_id_stock)})` : ""}`
+                ? t("Actually have")
+                : `${t("Quantity")}${unit(selected()?.qu_id_stock) ? ` (${unit(selected()?.qu_id_stock)})` : ""}`
             }
             numeric
             value={amount()}
@@ -1402,7 +1437,7 @@ export function Stock(p: { api: Api }) {
         ) : null}
         {["add", "transfer", "edit"].includes(mode()) ? (
           <Choice
-            label={mode() === "transfer" ? "To location" : "Location"}
+            label={mode() === "transfer" ? t("To location") : t("Location")}
             value={location()}
             items={(state.data()?.locations ?? []).map((r) => ({
               value: String(r.id),

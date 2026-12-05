@@ -3,6 +3,7 @@ import { Api, type Row } from "../api";
 import { remote, LoadState } from "../data";
 import { dueSoon } from "../settings";
 import { Action, Heading, Note, Subheading, dueDays } from "../ui";
+import { t } from "../i18n";
 
 /** A large tabular figure over a short muted label; tone only when the figure means trouble. */
 function Figure(p: { value: number; label: string; tone?: "destructive" | "due" }) {
@@ -78,10 +79,10 @@ export function Overview(p: {
         <View class="flex-row items-center min-h-11">
           <Heading
             title="Your household"
-            detail={state.data() ? `${inStock().length} products in stock` : undefined}
+            detail={state.data() ? t("%s products in stock", inStock().length) : undefined}
           />
         </View>
-        <Note>A quick look at your groceries and what needs doing.</Note>
+        <Note>{t("A quick look at your groceries and what needs doing.")}</Note>
       </View>
       <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
       {state.data() ? (
@@ -104,7 +105,11 @@ export function Overview(p: {
                 label={
                   dueSoon("stock") === 0
                     ? "due today"
-                    : `due within ${dueSoon("stock")} ${dueSoon("stock") === 1 ? "day" : "days"}`
+                    : t(
+                        "due within %s %s",
+                        dueSoon("stock"),
+                        dueSoon("stock") === 1 ? "day" : "days",
+                      )
                 }
                 tone="due"
               />
@@ -130,7 +135,11 @@ export function Overview(p: {
             }
           >
             <Note>
-              {`${state.data()!.lists.length} ${state.data()!.lists.length === 1 ? "list" : "lists"} for your next trip. Open a list to add items or start in-store mode.`}
+              {t(
+                "%s %s for your next trip. Open a list to add items or start in-store mode.",
+                state.data()!.lists.length,
+                state.data()!.lists.length === 1 ? "list" : "lists",
+              )}
             </Note>
           </Section>
           <Section
@@ -138,20 +147,23 @@ export function Overview(p: {
             action={<Action label="Plan meals" quiet onPress={() => p.navigate("Meals")} />}
           >
             <Note>
-              {`${state.data()!.recipes.length} recipes. Plan your week, check ingredients, and cook from stock.`}
+              {t(
+                "%s recipes. Plan your week, check ingredients, and cook from stock.",
+                state.data()!.recipes.length,
+              )}
             </Note>
           </Section>
           <Section
             title="Household routines"
             action={<Action label="View chores" quiet onPress={() => p.navigate("Chores")} />}
           >
-            <Note>Keep up with tasks, recurring chores, and batteries.</Note>
+            <Note>{t("Keep up with tasks, recurring chores, and batteries.")}</Note>
           </Section>
           <Section
             title="Journal and reports"
             action={<Action label="Open journal" quiet onPress={() => p.navigate("Journal")} />}
           >
-            <Note>See past bookings, undo mistakes, and check what you spent.</Note>
+            <Note>{t("See past bookings, undo mistakes, and check what you spent.")}</Note>
           </Section>
         </View>
       ) : null}
