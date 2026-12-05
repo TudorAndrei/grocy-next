@@ -2,16 +2,19 @@ import { Image, signal, Text, token, View } from "nsh";
 import { Button } from "nsh/base";
 import { Api, type Row } from "../api";
 import { remote, operations, Feedback, LoadState } from "../data";
-import { PrintResult, printing } from "./Media";
+import { Grocycode, PrintLabel, PrintResult, printing } from "./Media";
+import { flagSetting } from "../settings";
 import iconCheck from "../assets/icons/check.svg";
 import {
   Action,
+  Choice,
   DateField,
   Due,
   Empty,
   Field,
   Heading,
   Icon,
+  Note,
   type IconName,
   Panel,
   Subheading,
@@ -94,13 +97,22 @@ const group = (r: Row) =>
           : dueDays(r.date) == null
             ? "No date"
             : "Later";
+/** Chores track at the scheduled time first when the user swapped the buttons. */
+const atSchedule = (r: Row) =>
+  r.kind === "chores" && flagSetting("chores_overview_swap_tracking_buttons")
+    ? r.next_estimated_execution_time
+    : null;
 export function Household(p: { api: Api }) {
   const completed = signal(false),
     adding = signal(false),
     name = signal(""),
     date = signal(""),
     undo = signal(""),
-    pending = signal("");
+    pending = signal(""),
+    sheet = signal<Row | null>(null),
+    sheetOpen = signal(false),
+    mergeInto = signal(""),
+    merging = signal(false);
   const state = remote(async (s) => {
     const [tasks, chores, batteries] = await Promise.all([
       p.api.request<Row>(
@@ -155,7 +167,7 @@ export function Household(p: { api: Api }) {
     );
     return parts.length ? parts.join(" · ") : "Nothing due today";
   };
-  const complete = (r: Row) => {
+  const track = (r: Row, body: Row = {}, text = "Recorded.") => {
     pending.set(key(r));
     void op
       .run(async () => {
@@ -167,7 +179,7 @@ export function Household(p: { api: Api }) {
             : r.kind === "chores"
               ? "execute"
               : "charge";
-        const result = await p.api.post(`/api/${r.kind}/${r.id}/${action}`);
+        const result = await p.api.post(`/api/${r.kind}/${r.id}/${action}`, body);
         if (op.alive())
           undo.set(
             r.kind === "tasks"
@@ -176,25 +188,47 @@ export function Household(p: { api: Api }) {
                 ? `/api/${r.kind}/${r.kind === "batteries" ? "charge-cycles" : "executions"}/${result.id}/undo`
                 : "",
           );
-      }, "Recorded.")
+      }, text)
       .finally(() => {
         if (op.alive()) pending.set("");
       });
   };
+  const complete = (r: Row) => track(r, atSchedule(r) ? { tracked_time: atSchedule(r) } : {});
+  const chores = () => (state.data() ?? []).filter((r) => r.kind === "chores");
+  const choose = (r: Row) => {
+    mergeInto.set("");
+    merging.set(false);
+    sheet.set(r);
+    sheetOpen.set(true);
+  };
+  const other = () => chores().find((r) => String(r.id) === mergeInto());
   return (
     <View class="gap-5">
       <View class="flex-row justify-between items-center gap-3 min-h-11">
         <Heading title="Chores" detail={detail()} />
-        <Action
-          label="Add task"
-          icon="plus"
-          primary
-          onPress={() => {
-            name.set("");
-            date.set("");
-            adding.set(true);
-          }}
-        />
+        <View class="flex-row items-center gap-2">
+          <Action
+            label="Recalculate assignments"
+            quiet
+            disabled={op.busy()}
+            onPress={() =>
+              void op.run(
+                () => p.api.post("/api/chores/executions/calculate-next-assignments"),
+                "Assignments recalculated.",
+              )
+            }
+          />
+          <Action
+            label="Add task"
+            icon="plus"
+            primary
+            onPress={() => {
+              name.set("");
+              date.set("");
+              adding.set(true);
+            }}
+          />
+        </View>
       </View>
       <LoadState
         loading={state.loading() && !state.data()}
@@ -257,7 +291,9 @@ export function Household(p: { api: Api }) {
                           </Text>
                           <View class="md:hidden flex-row flex-wrap items-center gap-x-2 gap-y-0.5">
                             <Kind kind={r().kind} />
-                            {r().date && !Number(r().done) ? <Due value={r().date} /> : null}
+                            {r().date && !Number(r().done) ? (
+                              <Due value={r().date} soon={r().kind} />
+                            ) : null}
                             {r().place ? (
                               <Text class="text-[13px] text-muted-foreground">{r().place}</Text>
                             ) : null}
@@ -270,7 +306,7 @@ export function Household(p: { api: Api }) {
                           {Number(r().done) ? (
                             <Text class="text-[13px] text-muted-foreground">Completed</Text>
                           ) : r().date ? (
-                            <Due value={r().date} />
+                            <Due value={r().date} soon={r().kind} />
                           ) : (
                             <Text class="text-[13px] text-muted-foreground">No date</Text>
                           )}
@@ -290,6 +326,15 @@ export function Household(p: { api: Api }) {
                             onPress={() =>
                               void labels.printLabel(`/api/${r().kind}/${r().id}/printlabel`)
                             }
+                          />
+                        ) : null}
+                        {r().kind !== "tasks" ? (
+                          <Action
+                            label="Options"
+                            accessibilityLabel={`Options for ${r().name}`}
+                            quiet
+                            compact
+                            onPress={() => choose(r())}
                           />
                         ) : null}
                       </View>
@@ -315,6 +360,118 @@ export function Household(p: { api: Api }) {
           void state.refresh();
         }}
       />
+      <Panel
+        open={sheetOpen()}
+        title={sheet()?.name ?? "Options"}
+        onClose={() => sheetOpen.set(false)}
+        busy={op.busy()}
+        footer={<Feedback error={op.error()} success={op.success()} />}
+      >
+        {sheet() ? (
+          <View class="gap-5">
+            <Note>
+              {sheet()!.kind === "chores"
+                ? sheet()!.place
+                  ? `Assigned to ${sheet()!.place}.`
+                  : "Not assigned to anyone."
+                : sheet()!.place
+                  ? `Used in ${sheet()!.place}.`
+                  : "No place set."}
+            </Note>
+            {sheet()!.kind === "chores" ? (
+              <View class="gap-2">
+                <Action
+                  label={atSchedule(sheet()!) ? "Track now" : "Track at scheduled time"}
+                  disabled={
+                    op.busy() || (!atSchedule(sheet()!) && !sheet()!.next_estimated_execution_time)
+                  }
+                  onPress={() =>
+                    track(
+                      sheet()!,
+                      atSchedule(sheet()!)
+                        ? {}
+                        : { tracked_time: sheet()!.next_estimated_execution_time },
+                    )
+                  }
+                />
+                <Action
+                  label="Skip this time"
+                  disabled={op.busy()}
+                  onPress={() => track(sheet()!, { skipped: true }, "Skipped.")}
+                />
+                <Action
+                  label="Recalculate assignment"
+                  disabled={op.busy()}
+                  onPress={() =>
+                    void op.run(
+                      () =>
+                        p.api.post("/api/chores/executions/calculate-next-assignments", {
+                          chore_id: Number(sheet()!.id),
+                        }),
+                      "Assignment recalculated.",
+                    )
+                  }
+                />
+              </View>
+            ) : null}
+            {sheet()!.kind === "chores" ? (
+              <View class="gap-3">
+                <Choice
+                  label="Merge into"
+                  value={mergeInto()}
+                  items={chores()
+                    .filter((r) => String(r.id) !== String(sheet()!.id))
+                    .map((r) => ({ value: String(r.id), title: r.name }))}
+                  onChange={(v) => {
+                    mergeInto.set(v);
+                    merging.set(false);
+                  }}
+                />
+                {merging() && other() ? (
+                  <View class="rounded-lg bg-danger-soft px-3 py-2.5 gap-2">
+                    <View class="flex-row items-center gap-2">
+                      <Icon name="alert" size={15} tint="destructive" />
+                      <Text role="alert" class="text-sm text-foreground flex-1">
+                        {`Merge ${sheet()!.name} into ${other()!.name}? Its history moves to ${other()!.name} and ${sheet()!.name} is deleted.`}
+                      </Text>
+                    </View>
+                    <View class="flex-row gap-2 justify-end">
+                      <Action label="Keep both" quiet onPress={() => merging.set(false)} />
+                      <Action
+                        label="Confirm merge"
+                        danger
+                        disabled={op.busy()}
+                        onPress={() =>
+                          void op
+                            .run(
+                              () => p.api.post(`/api/chores/${other()!.id}/merge/${sheet()!.id}`),
+                              "Chores merged.",
+                            )
+                            .then((ok) => {
+                              if (ok) sheetOpen.set(false);
+                            })
+                        }
+                      />
+                    </View>
+                  </View>
+                ) : (
+                  <Action
+                    label="Merge chore"
+                    disabled={op.busy() || !mergeInto()}
+                    onPress={() => merging.set(true)}
+                  />
+                )}
+              </View>
+            ) : null}
+            <PrintLabel
+              api={p.api}
+              path={`/api/${sheet()!.kind}/${sheet()!.id}/printlabel`}
+              quiet
+            />
+            <Grocycode api={p.api} path={`/api/v2/${sheet()!.kind}/${sheet()!.id}/grocycode`} />
+          </View>
+        ) : null}
+      </Panel>
       <Panel
         open={adding()}
         title="Add task"
