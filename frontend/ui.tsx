@@ -31,36 +31,11 @@ import iconHouse from "./assets/icons/house.svg";
 import iconScan from "./assets/icons/scan-barcode.svg";
 
 /*
- * Quiet Precision. Colours are theme tokens (frontend/theme.json), used as
- * classes: bg-background, bg-card, text-foreground, text-muted-foreground,
- * border-border, border-input, bg-primary (saffron, used sparingly),
- * text-destructive (expired/overdue only), text-due (due soon), bg-selected.
- * `color` stays for inline styles; it resolves the same tokens.
+ * Quiet Precision. Colours are theme tokens (frontend/theme.json), used as classes:
+ * bg-background, bg-card, text-foreground, text-muted-foreground, border-border,
+ * border-input, bg-primary (saffron, used sparingly), text-destructive (expired and
+ * overdue only), text-due (due soon), bg-selected.
  */
-export const color = {
-  get ink() {
-    return token("foreground");
-  },
-  get muted() {
-    return token("muted-foreground");
-  },
-  get accent() {
-    return token("primary");
-  },
-  get paper() {
-    return token("background");
-  },
-  get line() {
-    return token("border");
-  },
-  get danger() {
-    return token("destructive");
-  },
-  get due() {
-    return token("due");
-  },
-};
-
 const icons = {
   package: iconPackage,
   cart: iconCart,
@@ -413,11 +388,6 @@ export function Subheading(p: { title: Msg; detail?: string }) {
       ) : null}
     </View>
   );
-}
-
-/** A hairline-separated row. Lists sit directly on the page, never in cards. */
-export function Line(p: { children?: JSX.Element }) {
-  return <View class="py-3 border-b border-border gap-2">{p.children}</View>;
 }
 
 /** A bordered surface for one grouped object (the ruler, a review diff). */

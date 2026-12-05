@@ -5,12 +5,12 @@ import type { paths } from "./generated/server";
 /** The client sends Grocy's public contract; all domain decisions stay on the server. */
 export type Row = Record<string, any>;
 /** The extension routes of this server, as the generated OpenAPI document describes them. */
-export type V2Path = Extract<keyof paths, `/api/v2/${string}`>;
+type V2Path = Extract<keyof paths, `/api/v2/${string}`>;
 type V2Method<P extends V2Path> = Extract<keyof paths[P], "get" | "post" | "put" | "delete">;
 type JsonContent<R> = R extends { content: { "application/json": infer B } } ? B : never;
 type Operation<P extends V2Path, M extends keyof paths[P]> = Exclude<paths[P][M], undefined>;
 /** The JSON answer of a v2 route; routes that answer without a body give `null`. */
-export type V2Response<P extends V2Path, M extends V2Method<P> = Extract<V2Method<P>, "get">> =
+type V2Response<P extends V2Path, M extends V2Method<P> = Extract<V2Method<P>, "get">> =
   Operation<P, M> extends { responses: infer R }
     ? R extends { 200: infer Ok }
       ? JsonContent<Ok>
@@ -19,7 +19,7 @@ export type V2Response<P extends V2Path, M extends V2Method<P> = Extract<V2Metho
         : null
     : never;
 /** The JSON body a v2 route accepts. */
-export type V2Body<P extends V2Path, M extends V2Method<P>> =
+type V2Body<P extends V2Path, M extends V2Method<P>> =
   Operation<P, M> extends {
     requestBody: { content: { "application/json": infer B } };
   }

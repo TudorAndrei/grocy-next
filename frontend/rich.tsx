@@ -9,7 +9,7 @@ import { tr, type Msg } from "./i18n";
  * the remaining text is only ever passed to Text, never parsed as markup.
  */
 
-export type Block = {
+type Block = {
   kind: "p" | "h" | "li";
   text: string;
   /** The whole block is bold or italic (h1-h4 are bold). */

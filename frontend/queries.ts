@@ -71,7 +71,7 @@ export const chargeDate = (r: Row) =>
   Number(r.charge_interval_days) > 0 ? r.next_estimated_charge_time : null;
 
 /** Product ids on the server's due-soon, overdue, expired and below-minimum lists. */
-export type Volatile = {
+type Volatile = {
   due: Set<number>;
   overdue: Set<number>;
   expired: Set<number>;

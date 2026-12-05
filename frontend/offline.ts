@@ -90,7 +90,6 @@ export class OfflineQueue {
     this.pending.set(this.entries.length);
   }
 
-  /** Adds one change at the end of the queue and saves it. */
   async enqueue(entry: Omit<Queued, "id">) {
     this.entries = [...this.entries, { ...entry, id: this.nextId++ }];
     this.pending.set(this.entries.length);

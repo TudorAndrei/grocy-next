@@ -190,7 +190,7 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
   void watch(false);
   const timer = setInterval(() => void watch(true), 30000);
   cleanup(() => clearInterval(timer));
-  // Refetch the summaries when the destination changes or any screen saves.
+  // Rail counts refetch on navigation and after any successful save.
   effect(() => {
     page();
     void counts.refresh();

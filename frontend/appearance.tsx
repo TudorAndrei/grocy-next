@@ -3,12 +3,12 @@ import { recall, remember, storageKeys } from "./storage";
 import { Segments } from "./ui";
 
 /* Light, Dark or System. The tokens live in theme.json (`light` and `dark`). */
-export type Appearance = "System" | "Light" | "Dark";
+type Appearance = "System" | "Light" | "Dark";
 const choices: Appearance[] = ["System", "Light", "Dark"];
 export const appearance = signal<Appearance>("System");
 
 /** Maps a stored value to a choice; unknown values mean System. */
-export function readAppearance(value: string | null): Appearance {
+function readAppearance(value: string | null): Appearance {
   return choices.find((c) => c.toLowerCase() === value) ?? "System";
 }
 

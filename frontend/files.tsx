@@ -15,7 +15,7 @@ import { message } from "./errors";
 export function fileKey(name: string): string {
   return btoa(String.fromCharCode(...new TextEncoder().encode(name)));
 }
-export const filePath = (group: string, name: string) => `/api/files/${group}/${fileKey(name)}`;
+const filePath = (group: string, name: string) => `/api/files/${group}/${fileKey(name)}`;
 
 /** A stored name the server accepts, unique, whose encoded form has no path separator. */
 export function storedName(original: string, type: string, fallback: string): string {
@@ -39,7 +39,7 @@ export function storedName(original: string, type: string, fallback: string): st
 /** Photos are scaled down on the device before upload; other files may be up to 50 MB. */
 const photoLimits = { maxDimension: 1600, quality: 0.85 };
 const fileLimit = 50 * 1024 * 1024;
-export type Picked = { name: string; type: string; body: Blob };
+type Picked = { name: string; type: string; body: Blob };
 /** One photo or file from the device; null when the person cancels. */
 export async function pickOne(photo: boolean): Promise<Picked | null> {
   if (photo) {

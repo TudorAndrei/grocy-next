@@ -115,9 +115,7 @@ export function Ruler(p: {
         )}
       </View>
       <View class="relative flex-row" style={{ height: area() + AXIS }}>
-        {/* the axis spans the whole track */}
         <View class="absolute left-0 right-0 h-px bg-input" style={{ bottom: AXIS }} />
-        {/* overdue zone, left of today */}
         <View class="relative" style={{ width: pastWidth() }}>
           {overdue().length ? (
             <View
@@ -169,7 +167,6 @@ export function Ruler(p: {
             )}
           </Each>
         </View>
-        {/* the window: today to today + span */}
         <View
           class={`relative flex-1 min-w-0 ${later().length ? "" : "mr-5"}`}
           onLayout={({ bounds }) => measured.set(bounds.size.width)}
@@ -240,7 +237,6 @@ export function Ruler(p: {
             )}
           </Each>
         </View>
-        {/* everything dated beyond the window */}
         {later().length ? (
           <View
             class={`ml-3 border-l border-dashed border-input justify-end gap-0.5 pb-1.5 ${p.compact ? "w-12 pl-2 items-end" : "w-36 pl-3.5"}`}
