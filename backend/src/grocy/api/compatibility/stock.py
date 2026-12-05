@@ -80,7 +80,7 @@ async def stock_edit_entry(
 
 async def _label_details(stock: StockService, product_id: int) -> dict[str, Any]:
     try:
-        return await stock.product_details(product_id, compatibility=True)
+        return await stock.product_details(product_id)
     except GrocyError as error:
         if error.details is not None:
             raise
@@ -106,7 +106,7 @@ async def stock_product(product_id: str, _actor: CurrentActor, stock: StockSvc) 
     identity = int_argument(
         product_id, "Grocy\\Services\\StockService::GetProductDetails", "productId"
     )
-    return await stock.product_details(identity, compatibility=True)
+    return await stock.product_details(identity)
 
 
 @router.get("/api/stock/products/{product_id}/locations")
@@ -227,7 +227,7 @@ async def stock_transfer(
 async def stock_inventory(
     product_id: str, body: StockInput, actor: AuthenticatedActor, stock: StockSvc
 ) -> list[dict[str, Any]]:
-    details = await stock.product_details(body.record_id, compatibility=True)
+    details = await stock.product_details(body.record_id)
     product = details["product"]
     tare = product["enable_tare_weight_handling"] == 1
     container = float(product["tare_weight"]) if tare else 0.0
@@ -289,7 +289,7 @@ async def stock_merge_products(
 @router.get("/api/stock/products/by-barcode/{barcode}")
 async def stock_product_by_barcode(barcode: str, _actor: CurrentActor, stock: StockSvc) -> dict:
     identity = await stock.products.id_from_barcode(barcode)
-    return await stock.product_details(identity, compatibility=True)
+    return await stock.product_details(identity)
 
 
 @router.post("/api/stock/products/by-barcode/{barcode}/add")

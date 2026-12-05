@@ -22,12 +22,11 @@ from grocy.db.models.nutrition import NutritionProposal, NutritionRevision, Prod
 from grocy.db.models.recipes import Recipe, RecipePosition
 from grocy.db.models.settings import UserfieldDefinition, UserfieldValue
 from grocy.db.models.shopping import ShoppingListItem
-from grocy.db.models.stock import CachedAveragePrice, CachedLastPurchase, StockEntry, StockLog
+from grocy.db.models.stock import CachedLastPurchase, StockEntry, StockLog
 from grocy.db.models.units import QuantityUnitConversion
 from grocy.db.native_schema import SCHEMA
 from grocy.db.types import database_time
 from grocy.domains.printing import automatic_stock_labels_enabled, stock_label
-from grocy.domains.products.barcodes import parse_product_code
 from grocy.domains.products.service import ProductsService
 from grocy.domains.stock.history import StockHistory
 from grocy.domains.units.service import UnitsService
@@ -123,7 +122,7 @@ class StockService:
         if stock_label_type not in {0, 1, 2}:
             stock_label_type = 0
         label_details = (
-            await self.product_details(product_id, compatibility=True)
+            await self.product_details(product_id)
             if stock_label_type > 0 and automatic_stock_labels_enabled()
             else None
         )
@@ -228,8 +227,6 @@ class StockService:
         if stock_entry_id and stock_entry_id != "default":
             entries = [entry for entry in entries if entry.stock_id == stock_entry_id]
         if allow_subproduct_substitution:
-            from grocy.domains.units.service import UnitsService
-
             units = UnitsService(self.session)
             factors = {}
             for entry in entries:
@@ -301,7 +298,7 @@ class StockService:
             raise GrocyError("Product cannot be opened")
         if product.enable_tare_weight_handling:
             raise GrocyError("Cannot open a tare weight product")
-        details = await self.product_details(product_id, compatibility=True)
+        details = await self.product_details(product_id)
         available = Decimal(str(details["stock_amount_aggregated"])) - Decimal(
             str(details["stock_amount_opened_aggregated"])
         )
@@ -451,7 +448,7 @@ class StockService:
         if sum((entry.amount for entry in entries), Decimal("0")) < amount:
             raise GrocyError("insufficient stock at source", code="insufficient_stock")
         label_details = (
-            await self.product_details(product_id, compatibility=True)
+            await self.product_details(product_id)
             if automatic_stock_labels_enabled() and product.auto_reprint_stock_label == 1
             else None
         )
@@ -583,11 +580,11 @@ class StockService:
                 "The new amount cannot equal the current stock amount", code="invalid_amount"
             )
         if delta > 0:
-            details = await self.product_details(product_id)
-            if price is None and details["last_price"] is not None:
-                price = Decimal(str(details["last_price"]))
+            last_price, last_shopping_location_id = await self._last_purchase(product_id)
+            if price is None and last_price is not None:
+                price = Decimal(str(float(last_price)))
             if shopping_location_id is None:
-                shopping_location_id = details["last_shopping_location_id"]
+                shopping_location_id = last_shopping_location_id
             return await self.purchase(
                 actor,
                 product_id,
@@ -672,25 +669,15 @@ class StockService:
             "transaction_type": log.transaction_type,
         }
 
-    async def product_details(self, product_id: int, *, compatibility: bool = False) -> dict:
-        from grocy.db.models.catalog import QuantityUnit
+    async def product_details(self, product_id: int) -> dict:
+        return await self._native_product_details(await self.products.get_active(product_id))
 
-        product = await self.products.get_active(product_id)
-        if compatibility:
-            return await self._native_product_details(product)
-        overview = (
-            (
-                await self.session.execute(
-                    text("SELECT * FROM stock_current WHERE product_id = :product_id"),
-                    {"product_id": product_id},
-                )
-            )
-            .mappings()
-            .first()
+    async def _last_purchase(self, product_id: int) -> tuple[Decimal | None, int | None]:
+        cached = await self.session.scalar(
+            select(CachedLastPurchase).where(CachedLastPurchase.product_id == product_id)
         )
-        amount = Decimal(str(overview["amount"])) if overview else Decimal("0")
-        opened = Decimal(str(overview["amount_opened"])) if overview else Decimal("0")
-        entries = await self._ordered_entries(product_id)
+        if cached is not None:
+            return cached.price, cached.shopping_location_id
         logs = list(
             (
                 await self.session.execute(
@@ -701,118 +688,9 @@ class StockService:
             .all()
         )
         history = StockHistory(logs)
-        last_purchase = await self.session.scalar(
-            select(CachedLastPurchase).where(CachedLastPurchase.product_id == product_id)
-        )
-        if last_purchase is None:
-            last_purchase = history.last.log if history.last else None
-        cached_average = await self.session.scalar(
-            select(CachedAveragePrice).where(CachedAveragePrice.product_id == product_id)
-        )
-        uses = [log for log in logs if log.transaction_type == "consume" and not log.undone]
-        last_price = (
-            last_purchase.price
-            if isinstance(last_purchase, CachedLastPurchase)
-            else history.last_price
-        )
-        average_price = (
-            cached_average.price if cached_average is not None else history.average_price
-        )
-        current_price = entries[0].price if entries and entries[0].price is not None else last_price
-        dates = [e.best_before_date for e in entries if e.best_before_date]
-        units = {}
-        for key, unit_id in [
-            ("quantity_unit_stock", product.qu_id_stock),
-            ("default_quantity_unit_purchase", product.qu_id_purchase),
-            (
-                "default_quantity_unit_consume",
-                product.qu_id_consume or product.qu_id_stock,
-            ),
-            (
-                "quantity_unit_price",
-                product.qu_id_price or product.qu_id_purchase,
-            ),
-        ]:
-            unit = await self.session.get(QuantityUnit, unit_id)
-            units[key] = UnitsService(self.session).serialize_unit(unit) if unit else None
-        location = await self.session.get(Location, product.location_id)
-        loc = {"id": location.id, "name": location.name} if location else None
-        serialized = self.products.serialize(product, stock_amount=amount)
-        purchase_factor = await UnitsService(self.session).convert(
-            Decimal("1"), product.qu_id_purchase, product.qu_id_stock, product_id=product_id
-        )
-        price_factor = await UnitsService(self.session).convert(
-            Decimal("1"),
-            product.qu_id_price or product.qu_id_purchase,
-            product.qu_id_stock,
-            product_id=product_id,
-        )
-        consume_location = (
-            await self.session.get(Location, product.default_consume_location_id)
-            if product.default_consume_location_id
-            else None
-        )
-        product_data = serialized
-        consume_loc = (
-            {"id": consume_location.id, "name": consume_location.name} if consume_location else None
-        )
-        aggregated = overview["is_aggregated_amount"] if overview else 0
-        return {
-            **serialized,
-            "stock_amount": float(amount),
-            "product": product_data,
-            "product_barcodes": [
-                {
-                    "id": barcode.id,
-                    "product_id": product.id,
-                    "barcode": barcode.barcode,
-                    "qu_id": barcode.qu_id,
-                    "amount": float(barcode.amount) if barcode.amount is not None else None,
-                    "note": barcode.note,
-                    "last_price": float(barcode.last_price)
-                    if barcode.last_price is not None
-                    else None,
-                    "shopping_location_id": barcode.shopping_location_id,
-                    "row_created_timestamp": database_time(barcode.row_created_timestamp),
-                }
-                for barcode in product.barcodes
-            ],
-            **units,
-            "stock_amount_opened": float(opened),
-            "stock_amount_aggregated": overview["amount_aggregated"] if overview else 0,
-            "stock_value": overview["value"] if overview else 0,
-            "stock_amount_opened_aggregated": overview["amount_opened_aggregated"]
-            if overview
-            else 0,
-            "is_aggregated_amount": bool(aggregated),
-            "last_purchased": last_purchase.purchased_date.isoformat()
-            if last_purchase and last_purchase.purchased_date
-            else None,
-            "last_used": max((log.used_date for log in uses if log.used_date), default=None),
-            "last_price": float(last_price) if last_price is not None else None,
-            "avg_price": float(average_price) if average_price is not None else None,
-            "current_price": float(current_price) if current_price is not None else None,
-            "oldest_price": float(current_price) if current_price is not None else None,
-            "last_shopping_location_id": last_purchase.shopping_location_id
-            if last_purchase
-            else None,
-            "default_shopping_location_id": product.shopping_location_id,
-            "next_due_date": min(dates).isoformat() if dates else None,
-            "location": loc,
-            "default_location": loc,
-            "has_childs": len(await self.products.child_ids(product_id)) > 1,
-            "default_consume_location": consume_loc,
-            "qu_conversion_factor_purchase_to_stock": float(purchase_factor),
-            "qu_conversion_factor_price_to_stock": float(price_factor),
-            "average_shelf_life_days": history.average_shelf_life,
-            "spoil_rate_percent": (
-                100
-                * sum(abs(log.amount) for log in uses if log.spoiled)
-                / sum(abs(log.amount) for log in uses)
-                if uses and sum(abs(log.amount) for log in uses)
-                else 0
-            ),
-        }
+        if history.last is None:
+            return None, None
+        return history.last_price, history.last.shopping_location_id
 
     async def _native_product_details(self, product: Product) -> dict[str, Any]:
         details = await self._details_row("uihelper_product_details", product.id)
@@ -916,12 +794,6 @@ class StockService:
             .first()
         )
         return dict(row) if row is not None else None
-
-    async def get_entry(self, entry_id: int) -> dict | None:
-        entry = await self.session.get(StockEntry, entry_id)
-        if entry is None:
-            return None
-        return self._serialize_entry(entry)
 
     async def edit_entry(
         self, entry_id: int, *, actor: Actor | None = None, **fields: Any
@@ -1156,79 +1028,6 @@ class StockService:
                     message.split(":", 1)[-1].strip(), status_code=400, code=None
                 ) from error
             raise
-
-    async def product_by_barcode(self, barcode: str) -> dict:
-        product = await self.products.get_by_barcode(barcode)
-        return await self.product_details(product.id)
-
-    async def purchase_by_barcode(
-        self,
-        actor: Actor,
-        barcode: str,
-        amount: Decimal,
-        **kwargs: Any,
-    ) -> list[dict]:
-        product = await self.products.get_by_barcode(barcode)
-        return await self.purchase(actor, product.id, amount, **kwargs)
-
-    async def consume_by_barcode(
-        self,
-        actor: Actor,
-        barcode: str,
-        amount: Decimal,
-        **kwargs: Any,
-    ) -> list[dict]:
-        product = await self.products.get_by_barcode(barcode)
-        code = parse_product_code(barcode)
-        if code and code[1]:
-            kwargs["stock_entry_id"] = code[1]
-        return await self.consume(actor, product.id, amount, **kwargs)
-
-    async def open_by_barcode(
-        self,
-        actor: Actor,
-        barcode: str,
-        amount: Decimal = Decimal("1"),
-        **kwargs: Any,
-    ) -> list[dict]:
-        product = await self.products.get_by_barcode(barcode)
-        code = parse_product_code(barcode)
-        if code and code[1]:
-            kwargs["stock_entry_id"] = code[1]
-        return await self.open(actor, product.id, amount, **kwargs)
-
-    async def transfer_by_barcode(
-        self,
-        actor: Actor,
-        barcode: str,
-        amount: Decimal,
-        location_id_from: int,
-        location_id_to: int,
-        **kwargs: Any,
-    ) -> list[dict]:
-        product = await self.products.get_by_barcode(barcode)
-        code = parse_product_code(barcode)
-        if code and code[1]:
-            kwargs["stock_entry_id"] = code[1]
-        return await self.transfer(
-            actor, product.id, amount, location_id_from, location_id_to, **kwargs
-        )
-
-    async def inventory_by_barcode(
-        self,
-        actor: Actor,
-        barcode: str,
-        new_amount: Decimal,
-        **kwargs: Any,
-    ) -> list[dict]:
-        product = await self.products.get_by_barcode(barcode)
-        return await self.inventory(actor, product.id, new_amount, **kwargs)
-
-    async def get_booking(self, booking_id: int) -> dict:
-        log = await self.session.get(StockLog, booking_id)
-        if log is None:
-            raise GrocyError(f"Booking {booking_id} not found")
-        return self._serialize_log(log)
 
     async def get_transaction(self, transaction_id: str) -> list[dict]:
         stmt = select(StockLog).where(StockLog.transaction_id == transaction_id)

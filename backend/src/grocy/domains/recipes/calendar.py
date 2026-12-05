@@ -50,7 +50,7 @@ async def mealplan_calendar(session: AsyncSession, parameters: dict[Any, Any]) -
                 "Grocy\\Services\\StockService::GetProductDetails",
                 "productId",
             )
-            product_details = await stock.product_details(identity, compatibility=True)
+            product_details = await stock.product_details(identity)
         events.append(
             {
                 "id": entry["id"],
