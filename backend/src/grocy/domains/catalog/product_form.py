@@ -6,7 +6,6 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.core.errors import NotFoundError
-from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.domains.catalog.custom_data import custom_data_fields
 from grocy.domains.catalog.objects import GenericObjectsService
 from grocy.domains.system.service import SystemService
@@ -16,7 +15,6 @@ from grocy.domains.users.service import UsersService
 async def native_product_editor(
     session: AsyncSession, row: str, user_id: int, accept_language: str
 ) -> dict[str, Any]:
-    await configure_compatibility_queries(session)
 
     async def rows(
         statement: str, parameters: dict[str, Any] | None = None

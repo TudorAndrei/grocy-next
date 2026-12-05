@@ -6,7 +6,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.php import loose_equals
 from grocy.core.errors import NotFoundError
-from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.domains.catalog.objects import GenericObjectsService
 from grocy.domains.stock.journal import JournalChoice
 
@@ -51,7 +50,6 @@ async def entry_editor(session: AsyncSession, entry_id: int | str) -> dict:
     # StockEntryEditForm passes its route argument straight to LessQL/PDO. Keep
     # raw aliases such as "02" and "2e0" for SQLite's column-affinity comparison;
     # the typed modern route still supplies an int.
-    await configure_compatibility_queries(session)
     result = await session.execute(
         text(
             "SELECT s.*,p.name AS product_name,q.name AS qu_name FROM stock s "
@@ -85,7 +83,6 @@ async def entry_editor(session: AsyncSession, entry_id: int | str) -> dict:
 
 
 async def entries_view(session: AsyncSession) -> EntriesView:
-    await configure_compatibility_queries(session)
     # The template resolves display names against active lists. An inactive
     # reference keeps its stock row but has no display name or filter choice.
     result = await session.execute(

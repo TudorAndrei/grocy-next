@@ -6,9 +6,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.compatibility.sqlite_functions import register_sqlite_functions
 from grocy.compatibility.values import encode_value
-from grocy.db.compatibility_views import configure_compatibility_queries
 
 
 class NativeStatements:
@@ -16,19 +14,13 @@ class NativeStatements:
         self.session = session
         self.transaction = False
 
-    def _register_functions(self, connection: Connection) -> None:
-        database: Any = connection.connection.dbapi_connection
-        register_sqlite_functions(database)
-
     async def execute(self, step: dict[str, Any]) -> dict[str, Any]:
         context = step["context"]
         action, table = context["action"], context["table"]
         try:
             if action in {"begin", "commit", "rollback"}:
                 return await self._change_transaction(action)
-            await configure_compatibility_queries(self.session)
             connection = await self.session.connection()
-            await connection.run_sync(self._register_functions)
             if table == "products" and action == "delete":
                 before = (
                     (await connection.exec_driver_sql(context["before_query"])).mappings().all()

@@ -20,7 +20,6 @@ from grocy.compatibility.php import (
 from grocy.compatibility.rows import save_rows
 from grocy.core.actor import Actor
 from grocy.core.errors import GrocyError
-from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.domains.stock.legacy_consume import LegacyStockConsumption
 from grocy.domains.stock.service import StockService
 
@@ -45,7 +44,6 @@ class LegacyRecipesService:
         self.stock = StockService(session)
 
     async def _rows(self, statement: str, **parameters: Any) -> list[dict[str, Any]]:
-        await configure_compatibility_queries(self.session)
         result = await self.session.execute(text(statement), parameters)
         return [dict(row) for row in result.mappings()]
 

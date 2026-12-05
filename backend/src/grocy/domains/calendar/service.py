@@ -21,7 +21,6 @@ from grocy.compatibility.php import (
 from grocy.core.config import get_settings
 from grocy.core.time import server_timezone
 from grocy.core.urls import construct_url
-from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.db.models.users import ApiKey
 from grocy.domains.calendar.ical import calendar
 from grocy.domains.system.service import SystemService, localization
@@ -97,7 +96,6 @@ class CalendarService:
     ) -> list[dict[str, Any]]:
         settings = get_settings()
         translate = _translator(locale)
-        await configure_compatibility_queries(self.session)
         events: list[dict[str, Any]] = []
         products = await self._rows("SELECT * FROM `products`")
         if settings.feature_enabled("STOCK_BEST_BEFORE_DATE_TRACKING"):

@@ -7,7 +7,6 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.php import empty, loose_equals, numeric_value, php_date, php_string
-from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.domains.household.service import HouseholdService
 from grocy.domains.users.service import UsersService
 
@@ -36,7 +35,6 @@ def _due_type(due: Any, now: datetime, days: Any) -> str:
 async def task_overview(
     session: AsyncSession, user_id: int, parameters: dict[Any, Any]
 ) -> dict[str, Any]:
-    await configure_compatibility_queries(session)
     include_done = "include_done" in parameters and parameters["include_done"] is not None
     statement = (
         "SELECT * FROM tasks ORDER BY name COLLATE NOCASE"

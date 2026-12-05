@@ -7,7 +7,6 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.php import is_iso_date
-from grocy.db.compatibility_views import configure_compatibility_queries
 
 Grouping = Literal["product", "productgroup", "store"]
 
@@ -38,7 +37,6 @@ async def spendings_view(
     group_by: str | None,
     product_group: str | None,
 ) -> SpendingsView:
-    await configure_compatibility_queries(session)
     grouping: Grouping = "product"
     if group_by in {"productgroup", "store"}:
         grouping = "productgroup" if group_by == "productgroup" else "store"

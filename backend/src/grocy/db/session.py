@@ -1,3 +1,4 @@
+import sqlite3
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -17,9 +18,9 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.pool import Pool, StaticPool
 
-from grocy.compatibility.sqlite_functions import register_sqlite_functions
 from grocy.core.config import Settings, get_settings
 from grocy.db.change_signal import ChangeTrackedSession, install_change_signal
+from grocy.db.query_functions import register_query_functions, track_statements
 from grocy.db.session_info import begin_write
 
 MIGRATIONS = Path(__file__).with_name("migrations")
@@ -58,10 +59,14 @@ def _native_text(value: bytes) -> str | bytes | None:
         return value
 
 
-def _configure_connection(dbapi_connection: Any, _record: Any) -> None:
-    register_sqlite_functions(dbapi_connection)
+def _configure_connection(dbapi_connection: Any, record: Any) -> None:
+    driver = getattr(dbapi_connection, "driver_connection", dbapi_connection)
+    database: sqlite3.Connection = (
+        driver if isinstance(driver, sqlite3.Connection) else driver._conn
+    )
+    register_query_functions(dbapi_connection, database, record)
     # Grocy uses PDO::NULL_EMPTY_STRING when it reads SQLite text.
-    getattr(dbapi_connection, "driver_connection", dbapi_connection).text_factory = _native_text
+    database.text_factory = _native_text
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA foreign_keys=ON")
     cursor.close()
@@ -70,6 +75,7 @@ def _configure_connection(dbapi_connection: Any, _record: Any) -> None:
 def configure_engine(engine: Engine) -> None:
     """Prepare each new SQLite connection of an engine like an application connection."""
     event.listen(engine, "connect", _configure_connection)
+    track_statements(engine)
 
 
 def build_engine(settings: Settings, *, poolclass: type[Pool] | None = None) -> AsyncEngine:

@@ -9,7 +9,6 @@ from pathlib import Path
 
 from sqlalchemy import Date, DateTime, Text, create_engine, literal
 
-from grocy.db.compatibility_views import register_compatibility_functions
 from grocy.db.imports.validate import validate_grocy_sqlite
 from grocy.db.migrations.pinned.grocy_4_5_0 import (
     SCHEMA,
@@ -59,7 +58,6 @@ def import_grocy_sqlite(source: str | Path, destination: str | Path) -> dict:
 
         Base.metadata.create_all(engine)
         with closing(sqlite3.connect(snapshot)) as source_db, engine.begin() as conn:
-            register_compatibility_functions(conn)
             install_compatibility_views(conn)
             source_db.row_factory = sqlite3.Row
             conn.exec_driver_sql("PRAGMA defer_foreign_keys=ON")

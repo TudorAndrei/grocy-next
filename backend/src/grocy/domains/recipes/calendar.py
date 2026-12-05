@@ -14,7 +14,6 @@ from grocy.compatibility.php import (
     php_string,
 )
 from grocy.compatibility.sanitizer import render_html
-from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.domains.stock.service import StockService
 
 
@@ -32,7 +31,6 @@ async def mealplan_calendar(session: AsyncSession, parameters: dict[Any, Any]) -
     # native DATE modifiers, which deliberately result in an empty range.
     bindings = {"start": start, "before": f"-{days} days", "after": f"+{days} days"}
     timespan = "day BETWEEN DATE(:start,:before) AND DATE(:start,:after)"
-    await configure_compatibility_queries(session)
 
     async def rows(statement: str, values: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         result = await session.execute(text(statement), values or {})

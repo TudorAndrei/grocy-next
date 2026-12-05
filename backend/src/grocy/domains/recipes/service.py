@@ -9,7 +9,6 @@ from sqlalchemy.orm import selectinload
 
 from grocy.core.actor import Actor
 from grocy.core.errors import GrocyError, NotFoundError
-from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.db.models.mealplan import MealPlanEntry
 from grocy.db.models.recipes import Recipe, RecipeNesting, RecipePosition
 from grocy.db.models.shopping import ShoppingListItem
@@ -106,7 +105,6 @@ class RecipesService:
         recipe = await self.get(recipe_id)
         scale = self._scale(recipe, servings)
         positions = await self._stock_positions(recipe, scale)
-        await configure_compatibility_queries(self.session)
         row = (
             (
                 await self.session.execute(

@@ -30,7 +30,6 @@ from grocy.compatibility.php import (
 )
 from grocy.core.actor import Actor
 from grocy.core.errors import GrocyError
-from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.db.models.base import Base
 from grocy.db.models.household import Battery, BatteryChargeCycle, Chore, ChoreLog, Task
 from grocy.domains.stock.legacy_consume import LegacyStockConsumption
@@ -97,7 +96,6 @@ class HouseholdService:
     async def journal(
         self, kind: Literal["chore", "battery"], parameters: dict[Any, Any]
     ) -> dict[str, Any]:
-        await configure_compatibility_queries(self.session)
         chore = kind == "chore"
         months = parameters.get("months")
         if not isinstance(months, str) or filter_int(months) is None:
@@ -160,7 +158,6 @@ class HouseholdService:
         return result.first() is not None
 
     async def current_chores(self, parameters: dict[Any, Any]) -> list[dict[str, Any]]:
-        await configure_compatibility_queries(self.session)
         if filtered(parameters):
             return await query_rows(self.session, "chores_current", parameters)
         users = await self.users()
@@ -177,7 +174,6 @@ class HouseholdService:
         chore = await self._row("SELECT * FROM `chores` WHERE `id` = ?", identifier)
         if chore is None:
             raise GrocyError("Chore does not exist", code=None)
-        await configure_compatibility_queries(self.session)
         users = await self.users()
         completed = "chore_id = ? AND undone = 0 AND skipped = 0"
         last_tracked = await self._value(
@@ -236,7 +232,6 @@ class HouseholdService:
             tracked_time = tracked_time[:10] + " 00:00:00"
         if truthy(skipped) and loose_equals(chore["period_type"], "manually"):
             raise GrocyError("Chores without a schedule can't be skipped", code=None)
-        await configure_compatibility_queries(self.session)
         current = await self._row(
             "SELECT * FROM `chores_current` WHERE (chore_id = ?)", pdo_parameter(chore["id"])
         )
@@ -403,7 +398,6 @@ class HouseholdService:
         await self.session.commit()
 
     async def current_tasks(self, parameters: dict[Any, Any]) -> list[dict[str, Any]]:
-        await configure_compatibility_queries(self.session)
         if filtered(parameters):
             return await query_rows(self.session, "tasks_current", parameters)
         users = await self.users()
@@ -428,7 +422,6 @@ class HouseholdService:
         await self._update_row(Task, task, done=0, done_timestamp=None)
 
     async def current_batteries(self, parameters: dict[Any, Any]) -> list[dict[str, Any]]:
-        await configure_compatibility_queries(self.session)
         if filtered(parameters):
             return await query_rows(self.session, "batteries_current", parameters)
         batteries = await self._rows(
@@ -444,7 +437,6 @@ class HouseholdService:
         battery = await self._row("SELECT * FROM `batteries` WHERE `id` = ?", identifier)
         if battery is None:
             raise GrocyError("Battery does not exist", code=None)
-        await configure_compatibility_queries(self.session)
         cycles = "battery_id = ? AND undone = 0"
         return {
             "battery": battery,

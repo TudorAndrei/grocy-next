@@ -6,7 +6,6 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.lessql import query_parameters
-from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.domains.catalog.custom_data import custom_data_fields
 from grocy.domains.system.service import SystemService
 from grocy.domains.users.service import UsersService
@@ -15,7 +14,6 @@ from grocy.domains.users.service import UsersService
 async def products_master_context(
     session: AsyncSession, user_id: int, raw_query: bytes, accept_language: str
 ) -> dict[str, Any]:
-    await configure_compatibility_queries(session)
     query = query_parameters(raw_query)
     filters = []
     if query.get("include_disabled") is None:

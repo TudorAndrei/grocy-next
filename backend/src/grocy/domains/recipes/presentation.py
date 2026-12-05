@@ -10,7 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from grocy.compatibility.php import empty, find, loose_equals
 from grocy.compatibility.sanitizer import render_html
 from grocy.core.errors import NotFoundError
-from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.domains.catalog.custom_data import custom_data_fields
 
 
@@ -76,7 +75,6 @@ class RecipeListItem(BaseModel):
 
 
 async def recipe_overview(session: AsyncSession) -> list[RecipeListItem]:
-    await configure_compatibility_queries(session)
     rows = await session.execute(
         text(
             "SELECT r.id, r.name, r.picture_file_name, r.desired_servings, "
@@ -122,7 +120,6 @@ async def recipe_overview(session: AsyncSession) -> list[RecipeListItem]:
 
 
 async def recipe_view(session: AsyncSession, recipe_id: int) -> RecipeView:
-    await configure_compatibility_queries(session)
 
     async def rows(statement: str, **parameters: Any) -> list[dict[str, Any]]:
         return [

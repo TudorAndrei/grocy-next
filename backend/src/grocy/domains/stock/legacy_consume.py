@@ -14,7 +14,6 @@ from grocy.compatibility.input import database_error
 from grocy.compatibility.php import loose_equals, pdo_parameter, truthy
 from grocy.core.actor import Actor
 from grocy.core.errors import GrocyError
-from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.db.native_schema import SCHEMA
 from grocy.domains.users.service import UsersService
 
@@ -31,7 +30,6 @@ class LegacyStockConsumption:
         self.autocommit = autocommit
 
     async def _rows(self, sql: str, **parameters: Any) -> list[dict[str, Any]]:
-        await configure_compatibility_queries(self.session)
         result = await self.session.execute(text(sql), parameters)
         return [dict(row) for row in result.mappings()]
 
