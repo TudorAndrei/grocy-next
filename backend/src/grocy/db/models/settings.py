@@ -1,10 +1,11 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from grocy.db.grocy_checks import native_checks
 from grocy.db.models.base import Base, TimestampMixin
+from grocy.db.native_columns import native_datetime
 
 
 class UserSetting(Base, TimestampMixin):
@@ -19,7 +20,7 @@ class UserSetting(Base, TimestampMixin):
     key: Mapped[str] = mapped_column(String(255), nullable=False)
     value: Mapped[str | None] = mapped_column(Text)
     row_updated_timestamp: Mapped[datetime | None] = mapped_column(
-        DateTime, server_default=func.datetime("now", "localtime")
+        native_datetime(), server_default=text("datetime('now', 'localtime')")
     )
 
 
@@ -51,11 +52,15 @@ class UserfieldDefinition(Base, TimestampMixin):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     caption: Mapped[str] = mapped_column(String(255), nullable=False)
     type: Mapped[str] = mapped_column(String(64), nullable=False, default="text")
-    input_required: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    input_required: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
     default_value: Mapped[str | None] = mapped_column(Text)
-    show_as_column_in_tables: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    show_as_column_in_tables: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
     config: Mapped[str | None] = mapped_column(Text)
-    sort_number: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    sort_number: Mapped[int] = mapped_column(Integer, nullable=True, default=0)
 
 
 class UserEntity(Base, TimestampMixin):
@@ -65,7 +70,9 @@ class UserEntity(Base, TimestampMixin):
     name: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     caption: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
-    show_in_sidebar_menu: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    show_in_sidebar_menu: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default=text("1")
+    )
     icon_css_class: Mapped[str | None] = mapped_column(String(255))
 
 

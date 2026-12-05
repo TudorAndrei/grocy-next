@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from sqlalchemy import ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import ForeignKey, Integer, Numeric, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from grocy.db.models.base import Base, TimestampMixin
@@ -22,9 +22,11 @@ class ShoppingListItem(Base, TimestampMixin):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"))
     note: Mapped[str | None] = mapped_column(Text)
-    amount: Mapped[Decimal] = mapped_column(Numeric(15, 6), nullable=False, default=Decimal("0"))
-    shopping_list_id: Mapped[int] = mapped_column(
-        ForeignKey("shopping_lists.id"), nullable=False, default=1
+    amount: Mapped[Decimal] = mapped_column(
+        Numeric(15, 6), nullable=False, default=Decimal("0"), server_default=text("0")
     )
-    done: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    shopping_list_id: Mapped[int] = mapped_column(
+        ForeignKey("shopping_lists.id"), nullable=True, default=1, server_default=text("1")
+    )
+    done: Mapped[int] = mapped_column(Integer, nullable=True, default=0, server_default=text("0"))
     qu_id: Mapped[int | None] = mapped_column(ForeignKey("quantity_units.id"))
