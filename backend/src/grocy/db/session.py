@@ -1,4 +1,4 @@
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -97,12 +97,6 @@ async def configure_sqlite(engine: AsyncEngine, settings: Settings) -> None:
         if settings.database_wal and ":memory:" not in settings.active_database_url():
             await conn.exec_driver_sql("PRAGMA journal_mode=WAL")
         await conn.exec_driver_sql(f"PRAGMA busy_timeout={settings.database_busy_timeout_ms}")
-
-
-async def session_scope() -> AsyncIterator[AsyncSession]:
-    factory = get_session_factory()
-    async with factory() as session:
-        yield session
 
 
 @asynccontextmanager

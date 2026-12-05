@@ -13,8 +13,8 @@ from grocy.core.actor import Actor
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.db.models.shopping import ShoppingList, ShoppingListItem
+from grocy.domains.content_editor import editor_document
 from grocy.domains.products.service import ProductsService
-from grocy.domains.shopping.notes import notes_editor
 
 
 def native_list_selection(raw_query: bytes) -> tuple[Any, str | None]:
@@ -37,6 +37,10 @@ def native_list_selection(raw_query: bytes) -> tuple[Any, str | None]:
     else:
         binding = pdo_parameter(selected)
     return selected, binding
+
+
+def notes_editor(description: str, locale: str) -> str:
+    return editor_document(description, locale, label="Notes", channel="grocy-shopping-notes")
 
 
 class ShoppingService:

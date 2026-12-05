@@ -19,8 +19,8 @@ from grocy.core.auth import AuthenticatedActor, CurrentActor
 from grocy.core.deps import DbSession, ShoppingSvc
 from grocy.core.errors import NotFoundError
 from grocy.db.models.shopping import ShoppingList
-from grocy.domains.shopping.notes import notes_editor
 from grocy.domains.shopping.paper import ShoppingPaper
+from grocy.domains.shopping.service import notes_editor
 from grocy.domains.system.service import SystemService
 
 router = APIRouter(tags=["shopping"])

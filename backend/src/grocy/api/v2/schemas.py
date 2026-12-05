@@ -23,11 +23,6 @@ class IdName(BaseModel):
     name: str
 
 
-class IdLabel(BaseModel):
-    id: int
-    name: str | None
-
-
 class QuantityUnit(BaseModel):
     id: int
     name: str

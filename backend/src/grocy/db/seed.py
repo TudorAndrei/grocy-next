@@ -28,7 +28,7 @@ async def has_ever_had_users(session: AsyncSession) -> bool:
     return False
 
 
-async def seed_if_empty(session: AsyncSession, *, api_key: str = "dev-key") -> None:
+async def seed_if_empty(session: AsyncSession, *, api_key: str) -> None:
     if await has_ever_had_users(session):
         return
 

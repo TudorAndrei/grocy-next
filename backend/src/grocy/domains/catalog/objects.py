@@ -36,9 +36,18 @@ from grocy.db.models.stock import StockEntry, StockLog
 from grocy.db.models.units import QuantityUnitConversion
 from grocy.db.models.users import ApiKey
 from grocy.db.native_schema import SCHEMA
-from grocy.domains.catalog.views import VIEW_ENTITIES
 from grocy.domains.recipes.service import RecipesService
 
+# Calculated entities exposed by the Grocy 4.5.0 object API.
+VIEW_ENTITIES = {
+    "stock_current_locations",
+    "products_last_purchased",
+    "products_average_price",
+    "quantity_unit_conversions_resolved",
+    "recipes_pos_resolved",
+    "product_barcodes_view",
+    "permission_hierarchy",
+}
 READ_ONLY_ENTITIES = VIEW_ENTITIES | {"stock_log", "stock", "chores_log", "battery_charge_cycles"}
 
 ENTITY_MODELS: dict[str, type[Base]] = {
