@@ -181,15 +181,12 @@ def test_upgrade_keeps_a_complete_saved_graph_and_new_id_allocation(tmp_path: Pa
             product_qu_id=2,
             section_id=section,
         )
-        nutrition = old.put(
-            "/api/v2/products/1/nutrition",
-            json={
-                "expected_revision": 0,
-                "basis": {"quantity": 100, "unit": "g"},
-                "nutrients": {"energy_kcal": 100},
-            },
-        )
-        assert nutrition.status_code == 200, nutrition.text
+        # The saved schema predates the micronutrient columns, so write the row directly.
+        with sqlite3.connect(database) as saved:
+            saved.execute(
+                "INSERT INTO product_nutrition(product_id,revision,is_current,basis_quantity,"
+                "basis_unit,energy_kcal) VALUES (1,1,1,100,'g',100)"
+            )
     with sqlite3.connect(database) as connection:
         connection.execute("INSERT INTO saved_product_reference VALUES (1)")
         # Store legacy stock before the native permission views exist.

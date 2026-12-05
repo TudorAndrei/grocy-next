@@ -245,3 +245,79 @@ def test_meal_plan_totals_validate_range_and_permissions(
     assert client.get(url + window, headers=user_headers([STOCK])).status_code == 403
     allowed = user_headers([RECIPES_MEALPLAN, STOCK])
     assert client.get(url + window, headers=allowed).status_code == 200
+
+
+def _record(
+    client: TestClient,
+    headers: dict[str, str],
+    product_id: int,
+    nutrients: dict[str, str],
+    allergens: dict[str, str] | None,
+    unit: str = "g",
+) -> None:
+    body: dict = {
+        "basis": {"quantity": "100", "unit": unit},
+        "nutrients": nutrients,
+        "source": {"type": "manual"},
+    }
+    if allergens is not None:
+        body["allergens"] = allergens
+    response = client.put(f"/api/v2/products/{product_id}/nutrition", headers=headers, json=body)
+    assert response.status_code == 200, response.text
+
+
+def test_totals_sum_micronutrients_and_union_allergens(
+    client: TestClient, api_headers: dict[str, str], kitchen: dict[str, int]
+) -> None:
+    oats, milk, yogurt = kitchen["Rolled Oats"], kitchen["Whole Milk"], kitchen["Greek Yogurt"]
+    _record(
+        client,
+        api_headers,
+        oats,
+        {"energy_kcal": "370", "iron_mg": "4.0"},
+        {"gluten": "contains", "milk": "may_contain", "eggs": "free", "fish": "free"},
+    )
+    _record(
+        client,
+        api_headers,
+        milk,
+        {"energy_kcal": "64", "calcium_mg": "120"},
+        {"milk": "contains", "eggs": "free"},
+        unit="ml",
+    )
+    recipe = kitchen["recipe:Yogurt Bowl"]
+    result = client.get(f"/api/v2/recipes/{recipe}/nutrition", headers=api_headers).json()
+    rows = _by_product(result)
+    # 50 g of oats at 4 mg of iron per 100 g.
+    assert Decimal(result["totals"]["iron_mg"]) == Decimal("2")
+    assert Decimal(rows[milk]["nutrients"]["calcium_mg"]) > 0
+    assert result["totals"]["zinc_mg"] is None
+    assert result["incomplete_nutrients"]["iron_mg"] == [milk]
+    assert "zinc_mg" not in result["incomplete_nutrients"]
+    # `contains` wins over `may_contain`; `free` needs every ingredient to say so.
+    assert result["allergens"] == {"gluten": "contains", "milk": "contains"}
+    assert yogurt in result["unknown_allergen_product_ids"]
+    assert milk not in result["unknown_allergen_product_ids"]
+    assert yogurt in result["incomplete_allergens"]["eggs"]
+    assert "milk" not in result["incomplete_allergens"]
+
+    _record(client, api_headers, yogurt, {"energy_kcal": "60"}, {"eggs": "free"})
+    _record(client, api_headers, oats, {"energy_kcal": "370"}, None)
+    again = client.get(f"/api/v2/recipes/{recipe}/nutrition", headers=api_headers).json()
+    assert again["allergens"] == {"milk": "contains"}
+    assert again["unknown_allergen_product_ids"] == [oats]
+    assert again["incomplete_allergens"]["eggs"] == [oats]
+
+    today = date.today().isoformat()
+    added = client.post(
+        "/api/objects/meal_plan",
+        headers=api_headers,
+        json={"day": today, "type": "recipe", "recipe_id": recipe, "recipe_servings": 1},
+    )
+    assert added.status_code < 300, added.text
+    plan = client.get(
+        f"/api/v2/meal-plan/nutrition?start={today}&end={today}", headers=api_headers
+    ).json()
+    assert plan["allergens"] == {"milk": "contains"}
+    assert plan["days"][0]["allergens"] == {"milk": "contains"}
+    assert plan["unknown_allergen_product_ids"] == [oats]

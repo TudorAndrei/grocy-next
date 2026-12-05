@@ -5,6 +5,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
+from pydantic import TypeAdapter
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,6 +19,9 @@ from grocy.db.models.nutrition import (
     ProductNutrition,
 )
 from grocy.domains.nutrition.schemas import (
+    NUTRIENT_FIELDS,
+    Allergen,
+    AllergenStatus,
     BasisUnit,
     Nutrients,
     NutritionProposalView,
@@ -38,17 +42,18 @@ def _decimal_default(value: Any) -> Any:
 
 
 def _nutrients_from_row(row: ProductNutrition) -> Nutrients:
-    return Nutrients(
-        energy_kj=row.energy_kj,
-        energy_kcal=row.energy_kcal,
-        protein_g=row.protein_g,
-        carbohydrates_g=row.carbohydrates_g,
-        sugars_g=row.sugars_g,
-        fat_g=row.fat_g,
-        saturated_fat_g=row.saturated_fat_g,
-        fiber_g=row.fiber_g,
-        salt_g=row.salt_g,
-    )
+    return Nutrients(**{name: getattr(row, name) for name in NUTRIENT_FIELDS})
+
+
+_ALLERGENS = TypeAdapter(dict[Allergen, AllergenStatus])
+
+
+def _allergens_from_json(raw: str | None) -> dict[Allergen, AllergenStatus]:
+    return _ALLERGENS.validate_json(raw) if raw else {}
+
+
+def _allergens_to_json(allergens: dict[Allergen, AllergenStatus]) -> str | None:
+    return _ALLERGENS.dump_json(allergens).decode() if allergens else None
 
 
 def _record_from_row(row: ProductNutrition) -> NutritionRecord:
@@ -68,6 +73,7 @@ def _record_from_row(row: ProductNutrition) -> NutritionRecord:
         serving_size_quantity=row.serving_size_quantity,
         serving_size_unit=row.serving_size_unit,
         nutrients=_nutrients_from_row(row),
+        allergens=_allergens_from_json(row.allergens_json),
         source=source,
         updated_by=row.updated_by,
     )
@@ -180,6 +186,7 @@ class NutritionService:
             basis_quantity=payload.basis.quantity,
             basis_unit=payload.basis.unit,
             nutrients=payload.nutrients,
+            allergens=payload.allergens,
             source=payload.source,
             note=payload.note,
             expected_revision=payload.expected_revision,
@@ -224,6 +231,7 @@ class NutritionService:
             basis_quantity=body.basis.quantity,
             basis_unit=body.basis.unit,
             nutrients=body.nutrients,
+            allergens=body.allergens,
             source=body.source,
             note=body.note,
             expected_revision=body.expected_revision,
@@ -250,6 +258,7 @@ class NutritionService:
                     basis_quantity=row.basis_quantity,
                     basis_unit=BasisUnit(row.basis_unit),
                     nutrients=nutrients,
+                    allergens=_allergens_from_json(row.allergens_json),
                     origin=row.origin,
                     review_status=row.review_status,
                     change_summary=row.change_summary,
@@ -279,6 +288,7 @@ class NutritionService:
             basis_quantity=row.basis_quantity,
             basis_unit=BasisUnit(row.basis_unit),
             nutrients=nutrients,
+            allergens=_allergens_from_json(row.allergens_json),
             source=NutritionSource(
                 type=SourceType.MANUAL,
                 note=f"restored from revision {revision}",
@@ -297,6 +307,7 @@ class NutritionService:
         basis_quantity: Decimal,
         basis_unit: BasisUnit,
         nutrients: Nutrients,
+        allergens: dict[Allergen, AllergenStatus],
         source: NutritionSource,
         note: str | None,
         expected_revision: int | None,
@@ -329,15 +340,8 @@ class NutritionService:
             is_current=1,
             basis_quantity=basis_quantity,
             basis_unit=basis_unit.value,
-            energy_kj=values["energy_kj"],
-            energy_kcal=values["energy_kcal"],
-            protein_g=values["protein_g"],
-            carbohydrates_g=values["carbohydrates_g"],
-            sugars_g=values["sugars_g"],
-            fat_g=values["fat_g"],
-            saturated_fat_g=values["saturated_fat_g"],
-            fiber_g=values["fiber_g"],
-            salt_g=values["salt_g"],
+            **values,
+            allergens_json=_allergens_to_json(allergens),
             source_type=source.type.value,
             source_barcode=source.barcode,
             source_note=note or source.note,
@@ -366,6 +370,7 @@ class NutritionService:
             basis_quantity=basis_quantity,
             basis_unit=basis_unit.value,
             nutrients_json=json.dumps(values, default=_decimal_default),
+            allergens_json=_allergens_to_json(allergens),
             origin=origin,
             review_status="committed",
             change_summary=note,

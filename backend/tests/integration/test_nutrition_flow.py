@@ -240,3 +240,88 @@ def test_native_product_merge_with_nutrition_keeps_core_behavior(client, api_hea
     assert client.get(f"/api/stock/products/{keep}").json()["stock_amount"] == 3
     assert client.get(f"/api/objects/products/{remove}").status_code == 404
     assert client.get(f"/api/v2/products/{keep}/nutrition").json() == before
+
+
+EXTENDED = {
+    "monounsaturated_fat_g": "1.5",
+    "sodium_mg": "40",
+    "vitamin_d_ug": "2.5",
+    "iron_mg": "1.2",
+    "iodine_ug": "30",
+}
+
+
+def _body(**extra: object) -> dict:
+    return {
+        "basis": {"quantity": "100", "unit": "g"},
+        "nutrients": {"energy_kcal": "97", "fat_g": "5", **EXTENDED},
+        "allergens": {"milk": "contains", "nuts": "may_contain", "gluten": "free"},
+        "source": {"type": "manual"},
+        **extra,
+    }
+
+
+def test_micronutrients_and_allergens_round_trip_through_upsert_and_restore(
+    client: TestClient, api_headers: dict[str, str]
+) -> None:
+    url = "/api/v2/products/1/nutrition"
+    first = client.put(url, headers=api_headers, json=_body())
+    assert first.status_code == 200, first.text
+    record = first.json()
+    assert Decimal(record["nutrients"]["iron_mg"]) == Decimal("1.2")
+    assert record["nutrients"]["zinc_mg"] is None
+    assert record["allergens"] == {"milk": "contains", "nuts": "may_contain", "gluten": "free"}
+    assert client.get(url, headers=api_headers).json()["allergens"] == record["allergens"]
+
+    second = client.put(
+        url,
+        headers=api_headers,
+        json={
+            "basis": {"quantity": "100", "unit": "g"},
+            "nutrients": {"energy_kcal": "50"},
+            "allergens": {"eggs": "contains", "fish": None},
+        },
+    )
+    assert second.json()["allergens"] == {"eggs": "contains"}
+    assert second.json()["nutrients"]["iron_mg"] is None
+
+    revisions = client.get(f"{url}/revisions", headers=api_headers).json()
+    assert [r["allergens"] for r in revisions] == [{"eggs": "contains"}, record["allergens"]]
+    assert Decimal(revisions[1]["nutrients"]["vitamin_d_ug"]) == Decimal("2.5")
+
+    restored = client.post(f"{url}/revisions/1/restore", headers=api_headers)
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["revision"] == 3
+    assert restored.json()["allergens"] == record["allergens"]
+    assert Decimal(restored.json()["nutrients"]["iodine_ug"]) == Decimal("30")
+
+
+def test_micronutrients_and_allergens_follow_the_proposal_workflow(
+    client: TestClient, api_headers: dict[str, str]
+) -> None:
+    body = {"product_id": 1, **_body(), "origin": "mcp"}
+    proposal = client.post("/api/v2/nutrition/proposals", headers=api_headers, json=body).json()
+    assert proposal["payload"]["allergens"]["milk"] == "contains"
+    assert Decimal(proposal["payload"]["nutrients"]["sodium_mg"]) == Decimal("40")
+    other = client.post("/api/v2/nutrition/proposals", headers=api_headers, json=body).json()
+    client.post(f"/api/v2/nutrition/proposals/{other['id']}/reject", headers=api_headers)
+    assert client.get("/api/v2/products/1/nutrition", headers=api_headers).status_code == 404
+
+    approved = client.post(
+        f"/api/v2/nutrition/proposals/{proposal['id']}/approve", headers=api_headers
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["allergens"]["nuts"] == "may_contain"
+    assert Decimal(approved.json()["nutrients"]["monounsaturated_fat_g"]) == Decimal("1.5")
+
+
+def test_unknown_allergen_and_status_are_rejected(
+    client: TestClient, api_headers: dict[str, str]
+) -> None:
+    url = "/api/v2/products/1/nutrition"
+    for allergens in ({"kale": "contains"}, {"milk": "maybe"}):
+        response = client.put(url, headers=api_headers, json=_body(allergens=allergens))
+        assert response.status_code == 422
+    negative = _body()
+    negative["nutrients"]["iron_mg"] = "-1"
+    assert client.put(url, headers=api_headers, json=negative).status_code == 422

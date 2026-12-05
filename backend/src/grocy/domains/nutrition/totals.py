@@ -20,7 +20,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.db.models.catalog import Product, QuantityUnit
 from grocy.db.models.mealplan import MealPlanEntry
-from grocy.domains.nutrition.schemas import NUTRIENT_FIELDS, BasisUnit
+from grocy.domains.nutrition.schemas import (
+    CORE_NUTRIENT_FIELDS,
+    EXTENDED_NUTRIENT_FIELDS,
+    NUTRIENT_FIELDS,
+    Allergen,
+    AllergenStatus,
+    BasisUnit,
+)
 from grocy.domains.nutrition.service import NutritionService
 from grocy.domains.recipes.service import RecipesService
 from grocy.domains.units.service import UnitsService
@@ -33,6 +40,7 @@ _UNIT_NAMES = {
 _PLACES = Decimal("0.000001")
 
 Totals = dict[str, Decimal | None]
+AllergenMap = dict[Allergen, AllergenStatus]
 
 
 class IngredientStatus(StrEnum):
@@ -53,6 +61,7 @@ class IngredientNutrition(BaseModel):
     converted_amount: Decimal | None = None
     nutrients: Totals = {}
     missing_nutrients: list[str] = []
+    allergens: AllergenMap = {}
 
 
 class NutritionTotals(BaseModel):
@@ -64,6 +73,9 @@ class NutritionTotals(BaseModel):
     missing_nutrition_product_ids: list[int]
     missing_conversion_product_ids: list[int]
     incomplete_nutrients: dict[str, list[int]]
+    allergens: AllergenMap = {}
+    unknown_allergen_product_ids: list[int] = []
+    incomplete_allergens: dict[Allergen, list[int]] = {}
 
 
 class RecipeNutrition(NutritionTotals):
@@ -90,6 +102,8 @@ class MealPlanDayNutrition(BaseModel):
     totals: Totals
     complete: bool
     entry_ids: list[int]
+    allergens: AllergenMap = {}
+    unknown_allergen_product_ids: list[int] = []
 
 
 class MealPlanNutrition(BaseModel):
@@ -99,6 +113,8 @@ class MealPlanNutrition(BaseModel):
     complete: bool
     days: list[MealPlanDayNutrition]
     entries: list[MealNutrition]
+    allergens: AllergenMap = {}
+    unknown_allergen_product_ids: list[int] = []
 
 
 def _quantize(values: Totals) -> Totals:
@@ -114,6 +130,26 @@ def sum_totals(parts: list[Totals]) -> Totals:
             if value is not None:
                 result[name] = (result[name] or Decimal("0")) + value
     return result
+
+
+def merge_status(statuses: list[AllergenStatus | None]) -> AllergenStatus | None:
+    """Merge the statuses of one allergen; None (unknown) blocks only the `free` result."""
+    if AllergenStatus.CONTAINS in statuses:
+        return AllergenStatus.CONTAINS
+    if AllergenStatus.MAY_CONTAIN in statuses:
+        return AllergenStatus.MAY_CONTAIN
+    if statuses and all(status == AllergenStatus.FREE for status in statuses):
+        return AllergenStatus.FREE
+    return None
+
+
+def merge_allergens(parts: list[AllergenMap]) -> AllergenMap:
+    merged: AllergenMap = {}
+    for allergen in Allergen:
+        status = merge_status([part.get(allergen) for part in parts])
+        if status is not None:
+            merged[allergen] = status
+    return merged
 
 
 class NutritionTotalsService:
@@ -176,7 +212,11 @@ class NutritionTotalsService:
             target = await self._basis_unit_id(record.basis_unit)
             target_name = f"a '{record.basis_unit.value}' quantity unit"
         base = base.model_copy(
-            update={"basis_unit": record.basis_unit, "basis_quantity": record.basis_quantity}
+            update={
+                "basis_unit": record.basis_unit,
+                "basis_quantity": record.basis_quantity,
+                "allergens": record.allergens,
+            }
         )
         if target is None:
             return base.model_copy(
@@ -198,7 +238,7 @@ class NutritionTotalsService:
         missing: list[str] = []
         for name, value in record.nutrients.as_dict().items():
             nutrients[name] = None if value is None else value * factor
-            if value is None:
+            if value is None and name in CORE_NUTRIENT_FIELDS:
                 missing.append(name)
         return base.model_copy(
             update={
@@ -217,6 +257,23 @@ class NutritionTotalsService:
         for row in usable:
             for name in row.missing_nutrients:
                 incomplete.setdefault(name, []).append(row.product_id)
+        # An optional nutrient nobody supplies is a null total, not a gap in the data.
+        for name in EXTENDED_NUTRIENT_FIELDS:
+            if totals[name] is None:
+                continue
+            lacking = [row.product_id for row in usable if row.nutrients.get(name) is None]
+            if lacking:
+                incomplete[name] = lacking
+        # Allergen data needs no unit conversion. A product without a record has none: unknown.
+        allergens = merge_allergens([row.allergens for row in ingredients])
+        incomplete_allergens: dict[Allergen, list[int]] = {}
+        for allergen in Allergen:
+            if allergens.get(allergen) == AllergenStatus.CONTAINS:
+                continue
+            unknown = [row.product_id for row in ingredients if allergen not in row.allergens]
+            if unknown:
+                incomplete_allergens[allergen] = unknown
+        unknown_ids = sorted({row.product_id for row in ingredients if not row.allergens})
         return NutritionTotals(
             servings=servings,
             totals=_quantize(totals),
@@ -232,6 +289,9 @@ class NutritionTotalsService:
                 {r.product_id for r in ingredients if r.status == IngredientStatus.NO_CONVERSION}
             ),
             incomplete_nutrients=incomplete,
+            allergens=allergens,
+            unknown_allergen_product_ids=unknown_ids,
+            incomplete_allergens=incomplete_allergens,
         )
 
     async def _recipe_totals(self, recipe_id: int, servings: Decimal | None) -> RecipeNutrition:
@@ -279,6 +339,8 @@ class NutritionTotalsService:
                     totals=self._sum_meals(same),
                     complete=all(m.complete for m in same),
                     entry_ids=[m.entry_id for m in same],
+                    allergens=self._meal_allergens(same),
+                    unknown_allergen_product_ids=self._unknown_allergens(same),
                 )
             )
         return MealPlanNutrition(
@@ -288,11 +350,28 @@ class NutritionTotalsService:
             complete=all(m.complete for m in meals),
             days=days,
             entries=meals,
+            allergens=self._meal_allergens(meals),
+            unknown_allergen_product_ids=self._unknown_allergens(meals),
         )
 
     @staticmethod
     def _sum_meals(meals: list[MealNutrition]) -> Totals:
         return _quantize(sum_totals([m.nutrition.totals for m in meals if m.nutrition]))
+
+    @staticmethod
+    def _meal_allergens(meals: list[MealNutrition]) -> AllergenMap:
+        return merge_allergens([m.nutrition.allergens for m in meals if m.nutrition])
+
+    @staticmethod
+    def _unknown_allergens(meals: list[MealNutrition]) -> list[int]:
+        return sorted(
+            {
+                product_id
+                for m in meals
+                if m.nutrition
+                for product_id in m.nutrition.unknown_allergen_product_ids
+            }
+        )
 
     async def _meal(self, entry: MealPlanEntry) -> MealNutrition:
         meal = MealNutrition(

@@ -1,9 +1,9 @@
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 
 
 class BasisUnit(StrEnum):
@@ -26,7 +26,7 @@ class ProposalStatus(StrEnum):
     CONFLICT = "conflict"
 
 
-NUTRIENT_FIELDS = (
+CORE_NUTRIENT_FIELDS = (
     "energy_kj",
     "energy_kcal",
     "protein_g",
@@ -37,6 +37,83 @@ NUTRIENT_FIELDS = (
     "fiber_g",
     "salt_g",
 )
+
+# Optional label items and the EU 1169/2011 Annex XIII vitamins and minerals.
+EXTENDED_NUTRIENT_FIELDS = (
+    "monounsaturated_fat_g",
+    "polyunsaturated_fat_g",
+    "trans_fat_g",
+    "cholesterol_mg",
+    "sodium_mg",
+    "polyols_g",
+    "starch_g",
+    "added_sugars_g",
+    "vitamin_a_ug",
+    "vitamin_d_ug",
+    "vitamin_e_mg",
+    "vitamin_k_ug",
+    "vitamin_c_mg",
+    "thiamin_mg",
+    "riboflavin_mg",
+    "niacin_mg",
+    "vitamin_b6_mg",
+    "folate_ug",
+    "vitamin_b12_ug",
+    "biotin_ug",
+    "pantothenic_acid_mg",
+    "potassium_mg",
+    "chloride_mg",
+    "calcium_mg",
+    "phosphorus_mg",
+    "magnesium_mg",
+    "iron_mg",
+    "zinc_mg",
+    "copper_mg",
+    "manganese_mg",
+    "fluoride_mg",
+    "selenium_ug",
+    "chromium_ug",
+    "molybdenum_ug",
+    "iodine_ug",
+)
+
+NUTRIENT_FIELDS = CORE_NUTRIENT_FIELDS + EXTENDED_NUTRIENT_FIELDS
+
+
+class Allergen(StrEnum):
+    GLUTEN = "gluten"
+    CRUSTACEANS = "crustaceans"
+    EGGS = "eggs"
+    FISH = "fish"
+    PEANUTS = "peanuts"
+    SOYBEANS = "soybeans"
+    MILK = "milk"
+    NUTS = "nuts"
+    CELERY = "celery"
+    MUSTARD = "mustard"
+    SESAME = "sesame"
+    SULPHITES = "sulphites"
+    LUPIN = "lupin"
+    MOLLUSCS = "molluscs"
+
+
+class AllergenStatus(StrEnum):
+    CONTAINS = "contains"
+    MAY_CONTAIN = "may_contain"
+    FREE = "free"
+
+
+def drop_unknown_allergens(value: Any) -> Any:
+    """An allergen with no status is unknown, so a null value is the same as an absent key."""
+    if isinstance(value, dict):
+        return {k: v for k, v in value.items() if v is not None}
+    return value
+
+
+Allergens = Annotated[
+    dict[Allergen, AllergenStatus],
+    BeforeValidator(drop_unknown_allergens),
+]
 
 
 class NutritionBasis(BaseModel):
@@ -64,6 +141,41 @@ class Nutrients(BaseModel):
     saturated_fat_g: Decimal | None = None
     fiber_g: Decimal | None = None
     salt_g: Decimal | None = None
+    monounsaturated_fat_g: Decimal | None = None
+    polyunsaturated_fat_g: Decimal | None = None
+    trans_fat_g: Decimal | None = None
+    cholesterol_mg: Decimal | None = None
+    sodium_mg: Decimal | None = None
+    polyols_g: Decimal | None = None
+    starch_g: Decimal | None = None
+    added_sugars_g: Decimal | None = None
+    vitamin_a_ug: Decimal | None = None
+    vitamin_d_ug: Decimal | None = None
+    vitamin_e_mg: Decimal | None = None
+    vitamin_k_ug: Decimal | None = None
+    vitamin_c_mg: Decimal | None = None
+    thiamin_mg: Decimal | None = None
+    riboflavin_mg: Decimal | None = None
+    niacin_mg: Decimal | None = None
+    vitamin_b6_mg: Decimal | None = None
+    folate_ug: Decimal | None = None
+    vitamin_b12_ug: Decimal | None = None
+    biotin_ug: Decimal | None = None
+    pantothenic_acid_mg: Decimal | None = None
+    potassium_mg: Decimal | None = None
+    chloride_mg: Decimal | None = None
+    calcium_mg: Decimal | None = None
+    phosphorus_mg: Decimal | None = None
+    magnesium_mg: Decimal | None = None
+    iron_mg: Decimal | None = None
+    zinc_mg: Decimal | None = None
+    copper_mg: Decimal | None = None
+    manganese_mg: Decimal | None = None
+    fluoride_mg: Decimal | None = None
+    selenium_ug: Decimal | None = None
+    chromium_ug: Decimal | None = None
+    molybdenum_ug: Decimal | None = None
+    iodine_ug: Decimal | None = None
 
     @field_validator("*", mode="before")
     @classmethod
@@ -108,6 +220,7 @@ class NutritionRecord(BaseModel):
     serving_size_quantity: Decimal | None = None
     serving_size_unit: str | None = None
     nutrients: Nutrients
+    allergens: Allergens = Field(default_factory=dict)
     source: NutritionSource | None = None
     updated_by: int | None = None
 
@@ -118,6 +231,7 @@ class NutritionProposeRequest(BaseModel):
     barcode: str | None = None
     basis: NutritionBasis
     nutrients: Nutrients
+    allergens: Allergens = Field(default_factory=dict)
     source: NutritionSource = Field(default_factory=NutritionSource)
     note: str | None = None
     origin: str = "mcp"
@@ -128,6 +242,7 @@ class NutritionUpsertRequest(BaseModel):
     barcode: str | None = None
     basis: NutritionBasis
     nutrients: Nutrients
+    allergens: Allergens = Field(default_factory=dict)
     source: NutritionSource = Field(default_factory=lambda: NutritionSource(type=SourceType.MANUAL))
     note: str | None = None
     origin: str = "web"
@@ -152,6 +267,7 @@ class NutritionRevisionView(BaseModel):
     basis_quantity: Decimal
     basis_unit: BasisUnit
     nutrients: Nutrients
+    allergens: Allergens = Field(default_factory=dict)
     origin: str
     review_status: str
     change_summary: str | None
