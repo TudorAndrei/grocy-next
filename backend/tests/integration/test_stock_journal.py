@@ -273,3 +273,49 @@ def test_journal_summary_groups_all_dates_and_refreshes_after_undo(client, api_h
         "purchase": 2.125,
         "consume": -0.75,
     }
+
+
+def test_transaction_undo_restores_a_fractional_consume_remainder(client, api_headers):
+    client.headers.update(api_headers)
+
+    def create(table, **values):
+        response = client.post(f"/api/objects/{table}", json=values)
+        response.raise_for_status()
+        return int(response.json()["created_object_id"])
+
+    unit = create("quantity_units", name="Precise undo unit")
+    location = create("locations", name="Precise undo location")
+    product = create(
+        "products",
+        name="Precise undo product",
+        location_id=location,
+        qu_id_stock=unit,
+        qu_id_purchase=unit,
+    )
+    for amount, due in [(2.5, "2999-01-01"), (3.5, "2999-01-02")]:
+        client.post(
+            f"/api/stock/products/{product}/add",
+            json={
+                "amount": amount,
+                "best_before_date": due,
+            },
+        ).raise_for_status()
+
+    response = client.post(
+        f"/api/stock/products/{product}/consume",
+        json={
+            "amount": 2.5000000000001,
+            "allow_subproduct_substitution": True,
+        },
+    )
+    response.raise_for_status()
+    bookings = response.json()
+    # Captured from the legacy API: the second lot contributes a tiny remainder.
+    assert [row["amount"] for row in bookings] == [-2.5, -9.9920072216264e-14]
+    response = client.post(f"/api/stock/transactions/{bookings[0]['transaction_id']}/undo")
+    assert response.status_code == 204, response.text
+    current = client.get(f"/api/stock/products/{product}")
+    current.raise_for_status()
+    assert current.json()["stock_amount"] == 6
+    rows = client.get(f"/api/stock/transactions/{bookings[0]['transaction_id']}").json()
+    assert [row["undone"] for row in rows] == [1, 1]

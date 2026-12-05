@@ -1256,6 +1256,11 @@ class StockService:
 
     async def _undo_single(self, actor: Actor, log: StockLog) -> None:
         _ = actor
+        # SQLite REAL history must keep amounts below the ORM's six-decimal scale.
+        saved_amount = await self.session.scalar(
+            text("SELECT amount FROM stock_log WHERE id=:id"), {"id": log.id}
+        )
+        amount = Decimal(str(saved_amount))
         snapshot = {}
         details = json.loads(log.undo_data) if log.undo_data else {}
         snapshot = details.get("before", {})
@@ -1276,7 +1281,7 @@ class StockService:
                 entry = await self.session.get(StockEntry, log.stock_row_id)
                 if entry is None:
                     raise GrocyError("Stock entry no longer exists", code="dependent_booking")
-                entry.amount = log.amount
+                entry.amount = amount
                 entry.price = log.price
                 entry.best_before_date = log.best_before_date
                 entry.purchased_date = log.purchased_date
@@ -1285,7 +1290,7 @@ class StockService:
                 entry.open = int(log.opened_date is not None)
                 entry.note = log.note
         elif log.transaction_type == "purchase" or (
-            log.transaction_type == "inventory-correction" and log.amount > 0
+            log.transaction_type == "inventory-correction" and amount > 0
         ):
             entries = (
                 await self.session.scalars(
@@ -1295,11 +1300,11 @@ class StockService:
             # Grocy 4.5.0 removes the full compacted entry for this stock ID.
             for entry in entries:
                 await self.session.delete(entry)
-        elif log.transaction_type in {"consume", "inventory-correction"} and log.amount < 0:
+        elif log.transaction_type in {"consume", "inventory-correction"} and amount < 0:
             self.session.add(
                 StockEntry(
                     product_id=log.product_id,
-                    amount=-log.amount,
+                    amount=-amount,
                     stock_id=log.stock_id,
                     best_before_date=log.best_before_date,
                     purchased_date=log.purchased_date,
@@ -1315,7 +1320,7 @@ class StockService:
                 select(StockEntry)
                 .where(
                     StockEntry.stock_id == log.stock_id,
-                    StockEntry.amount == log.amount,
+                    StockEntry.amount == amount,
                     StockEntry.purchased_date == log.purchased_date,
                 )
                 .order_by(StockEntry.id)
@@ -1337,7 +1342,7 @@ class StockService:
             )
             if entry is None:
                 raise GrocyError("Stock entry no longer exists", code="dependent_booking")
-            entry.amount -= log.amount
+            entry.amount -= amount
             if entry.amount == 0:
                 await self.session.delete(entry)
         elif log.transaction_type == "transfer_from":
@@ -1351,13 +1356,13 @@ class StockService:
                 .limit(1)
             )
             if entry is not None:
-                entry.amount -= log.amount
+                entry.amount -= amount
             else:
                 product = await self.products.get(log.product_id)
                 self.session.add(
                     StockEntry(
                         product_id=log.product_id,
-                        amount=-log.amount,
+                        amount=-amount,
                         stock_id=log.stock_id,
                         best_before_date=log.best_before_date,
                         purchased_date=log.purchased_date,
@@ -1370,14 +1375,14 @@ class StockService:
         elif log.transaction_type == "transfer":
             # Read stock history created by earlier Grocy Next releases.
             entry = await self.session.get(StockEntry, log.stock_row_id)
-            if entry is None or entry.amount < abs(log.amount):
+            if entry is None or entry.amount < abs(amount):
                 raise GrocyError("Undo later stock changes first", code="dependent_booking")
-            entry.amount -= abs(log.amount)
+            entry.amount -= abs(amount)
             if entry.amount == 0:
                 await self.session.delete(entry)
             if not snapshot:
                 snapshot = {"location_id": int((log.note or "from:0").split(":", 1)[1])}
-            await self._restore_amount(log, snapshot, abs(log.amount))
+            await self._restore_amount(log, snapshot, abs(amount))
         else:
             raise GrocyError("This booking cannot be undone")
         log.undone = 1
