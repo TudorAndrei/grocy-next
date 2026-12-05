@@ -13,13 +13,13 @@ from grocy.core.actor import Actor
 from grocy.core.errors import ConflictError, GrocyError, NotFoundError
 from grocy.db.models.catalog import Product
 from grocy.db.models.nutrition import (
+    NUTRIENT_FIELDS,
     NutritionEvidence,
     NutritionProposal,
     NutritionRevision,
     ProductNutrition,
 )
 from grocy.domains.nutrition.schemas import (
-    NUTRIENT_FIELDS,
     Allergen,
     AllergenStatus,
     BasisUnit,

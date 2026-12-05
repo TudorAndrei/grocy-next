@@ -20,10 +20,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.db.models.catalog import Product, QuantityUnit
 from grocy.db.models.mealplan import MealPlanEntry
-from grocy.domains.nutrition.schemas import (
+from grocy.db.models.nutrition import (
     CORE_NUTRIENT_FIELDS,
     EXTENDED_NUTRIENT_FIELDS,
     NUTRIENT_FIELDS,
+)
+from grocy.domains.nutrition.schemas import (
     Allergen,
     AllergenStatus,
     BasisUnit,
