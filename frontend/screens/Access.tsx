@@ -372,13 +372,11 @@ function Permissions(p: {
 }) {
   const chosen = signal<number[]>([]);
   const state = remote(async (s) => {
-    const context = await p.api.request<Row>(
-      `/api/v2/users/${p.user.id}/permissions-context`,
-      "GET",
-      undefined,
-      s,
-    );
-    const rows = (context.permissions ?? []) as Row[];
+    const context = await p.api.v2("/api/v2/users/{user_id}/permissions-context", {
+      params: { user_id: p.user.id },
+      signal: s,
+    });
+    const rows = context.permissions;
     const byId = new Map<number, Row>(rows.map((r) => [Number(r.permission_id), r]));
     // Stored grants are the granted permissions whose parent is not granted too.
     chosen.set(
@@ -486,7 +484,7 @@ function expiry(value: unknown): string {
 function Keys(p: { api: Api }) {
   const state = remote(async (s) => {
     const [keys, users, me] = await Promise.all([
-      p.api.request<Row[]>("/api/v2/api-keys", "GET", undefined, s),
+      p.api.v2("/api/v2/api-keys", { signal: s }),
       p.api.request<Row[]>("/api/users", "GET", undefined, s),
       p.api.request<Row[] | Row>("/api/user", "GET", undefined, s).catch(() => null),
     ]);
@@ -519,12 +517,15 @@ function Keys(p: { api: Api }) {
       if (!owner()) throw new Error(t("Choose who the key belongs to."));
       if (expires() && expires() < dateISO())
         throw new Error(t("Choose an expiry date that is today or later."));
-      const result = await p.api.post("/api/v2/api-keys", {
-        user_id: Number(owner()),
-        description: description().trim() || null,
-        ...(expires() ? { expires: `${expires()}T23:59:59` } : {}),
+      const result = await p.api.v2("/api/v2/api-keys", {
+        method: "post",
+        body: {
+          user_id: Number(owner()),
+          description: description().trim() || null,
+          ...(expires() ? { expires: `${expires()}T23:59:59` } : {}),
+        },
       });
-      created.set(String((result as Row).api_key));
+      created.set(result.api_key);
     }, "Key created.");
   }
   async function copy() {
@@ -660,7 +661,10 @@ function Keys(p: { api: Api }) {
                   onKeep={() => deleting.set(null)}
                   onConfirm={() =>
                     void op.run(async () => {
-                      await p.api.request(`/api/v2/api-keys/${k().id}`, "DELETE");
+                      await p.api.v2("/api/v2/api-keys/{key_id}", {
+                        method: "delete",
+                        params: { key_id: k().id },
+                      });
                       deleting.set(null);
                     }, "Key deleted.")
                   }

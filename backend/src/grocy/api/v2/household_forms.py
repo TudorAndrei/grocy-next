@@ -1,11 +1,13 @@
 """Limited editor context for household forms; native mutation APIs stay unchanged."""
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Literal
 
 from fastapi import APIRouter
+from pydantic import BaseModel
 from sqlalchemy import text
 
+from grocy.api.v2.schemas import IdName, Row, UserChoice
 from grocy.compatibility.php import php_date
 from grocy.core.auth import AuthenticatedActor
 from grocy.core.deps import DbSession, HouseholdSvc
@@ -15,13 +17,40 @@ from grocy.domains.catalog.objects import GenericObjectsService
 router = APIRouter(tags=["household"])
 
 
+class ChoreFormRecord(Row):
+    """A `chores` row with its custom values under `userfields`."""
+
+    id: int
+    name: str
+
+
+class ChoreFormProduct(BaseModel):
+    id: int
+    name: str
+    stock_unit_name: str | None
+
+
+class ChoreEditor(BaseModel):
+    chore: ChoreFormRecord | None
+    has_history: bool
+    initial_start_date: str
+    users: list[UserChoice]
+    products: list[ChoreFormProduct]
+
+
+class TaskFormContext(BaseModel):
+    users: list[UserChoice]
+    categories: list[IdName]
+    current_user_id: int
+
+
 @router.get("/chores/{chore_id}/editor")
 async def chore_editor(
     chore_id: int | Literal["new"],
     _actor: AuthenticatedActor,
     session: DbSession,
     household: HouseholdSvc,
-) -> dict[str, Any]:
+) -> ChoreEditor:
     objects = GenericObjectsService(session)
     chore = None if chore_id == "new" else await objects.read_objects("chores", str(chore_id))
     history = False
@@ -49,27 +78,31 @@ async def chore_editor(
             "LEFT JOIN quantity_units q ON q.id=p.qu_id_stock ORDER BY p.name COLLATE NOCASE"
         )
     )
-    return {
-        "chore": chore,
-        "has_history": history,
-        "initial_start_date": initial_start_date,
-        "users": [
-            {name: user[name] for name in ("id", "username", "display_name")}
-            for user in await household.users()
-        ],
-        "products": [dict(row) for row in products.mappings()],
-    }
+    return ChoreEditor.model_validate(
+        {
+            "chore": chore,
+            "has_history": history,
+            "initial_start_date": initial_start_date,
+            "users": [
+                {name: user[name] for name in ("id", "username", "display_name")}
+                for user in await household.users()
+            ],
+            "products": [dict(row) for row in products.mappings()],
+        }
+    )
 
 
 @router.get("/tasks/form-context")
 async def task_form_context(
     actor: AuthenticatedActor, session: DbSession, household: HouseholdSvc
-) -> dict[str, Any]:
+) -> TaskFormContext:
     categories = await session.execute(
         text("SELECT id,name FROM task_categories WHERE active=1 ORDER BY name COLLATE NOCASE")
     )
-    return {
-        "users": await household.tracking_users(),
-        "categories": [dict(row) for row in categories.mappings()],
-        "current_user_id": actor.user_id,
-    }
+    return TaskFormContext.model_validate(
+        {
+            "users": await household.tracking_users(),
+            "categories": [dict(row) for row in categories.mappings()],
+            "current_user_id": actor.user_id,
+        }
+    )

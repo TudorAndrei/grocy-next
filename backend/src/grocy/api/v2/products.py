@@ -1,11 +1,21 @@
 """The pinned product list and form choices."""
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 from sqlalchemy import text
 
+from grocy.api.v2.schemas import (
+    IdName,
+    NamedRow,
+    ProductRow,
+    QuantityUnitRow,
+    Row,
+    SqlValue,
+    UserField,
+    UserFieldValue,
+)
 from grocy.core.auth import AuthenticatedActor
 from grocy.core.deps import DbSession
 from grocy.core.errors import NotFoundError
@@ -16,24 +26,94 @@ from grocy.domains.catalog.product_master import products_master_context
 router = APIRouter(tags=["products"])
 
 
+class ProductListItem(BaseModel):
+    id: int
+    name: str
+    active: int
+    picture_file_name: str | None
+    location_id: int | None
+    min_stock_amount: SqlValue
+    qu_id_purchase: int
+    qu_id_stock: int
+    product_group_id: int | None
+    shopping_location_id: int | None
+
+
+class ProductsContext(BaseModel):
+    products: list[ProductListItem]
+    locations: list[IdName]
+    quantity_units: list[IdName]
+    product_groups: list[IdName]
+    shopping_locations: list[IdName]
+    userfields: list[UserField]
+    userfield_values: list[UserFieldValue]
+    # The user settings and the client configuration are open-ended key maps.
+    user_settings: dict[str, Any]
+    config: dict[str, Any]
+    locale: str
+
+
+class ProductRecord(Row):
+    """A `products` row; an edited product also carries its custom values under `userfields`."""
+
+    id: int
+    name: str
+    userfields: dict[str, Any] | None = None
+
+
+class NativeEditorReferences(BaseModel):
+    locations: list[NamedRow]
+    quantity_units: list[QuantityUnitRow]
+    shopping_locations: list[NamedRow]
+    product_groups: list[NamedRow]
+    products: list[ProductRow]
+
+
+class NativeEditorConversion(BaseModel):
+    from_qu_id: int
+    to_qu_id: int
+    factor: SqlValue
+
+
+class NativeEditorOptions(BaseModel):
+    references: dict[str, list[int]]
+    parent_disabled: bool
+    conversions: list[NativeEditorConversion]
+
+
+class NativeProductEditor(BaseModel):
+    mode: Literal["edit", "create"]
+    product: ProductRecord | None
+    references: NativeEditorReferences
+    options: NativeEditorOptions
+    fields: list[UserField]
+    user_settings: dict[str, Any]
+    config: dict[str, Any]
+    locale: str
+
+
 @router.get("/products/context")
 async def products_context(
     request: Request, actor: AuthenticatedActor, session: DbSession
-) -> dict[str, Any]:
-    return await products_master_context(
-        session,
-        actor.user_id,
-        request.scope.get("query_string", b""),
-        ",".join(request.headers.getlist("accept-language")),
+) -> ProductsContext:
+    return ProductsContext.model_validate(
+        await products_master_context(
+            session,
+            actor.user_id,
+            request.scope.get("query_string", b""),
+            ",".join(request.headers.getlist("accept-language")),
+        )
     )
 
 
 @router.get("/products/native-editor")
 async def get_native_product_editor(
     row: str, request: Request, actor: AuthenticatedActor, session: DbSession
-) -> dict[str, Any]:
-    return await native_product_editor(
-        session, row, actor.user_id, ",".join(request.headers.getlist("accept-language"))
+) -> NativeProductEditor:
+    return NativeProductEditor.model_validate(
+        await native_product_editor(
+            session, row, actor.user_id, ",".join(request.headers.getlist("accept-language"))
+        )
     )
 
 

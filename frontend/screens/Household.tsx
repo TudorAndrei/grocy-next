@@ -116,14 +116,12 @@ export function Household(p: { api: Api }) {
     merging = signal(false);
   const state = remote(async (s) => {
     const [tasks, chores, batteries] = await Promise.all([
-      p.api.request<Row>(
-        `/api/v2/tasks/overview${completed() ? "?include_done=1" : ""}`,
-        "GET",
-        undefined,
-        s,
-      ),
-      p.api.request<Row>("/api/v2/chores/overview", "GET", undefined, s),
-      p.api.request<Row>("/api/v2/batteries/overview", "GET", undefined, s),
+      p.api.v2("/api/v2/tasks/overview", {
+        search: completed() ? "?include_done=1" : "",
+        signal: s,
+      }),
+      p.api.v2("/api/v2/chores/overview", { signal: s }),
+      p.api.v2("/api/v2/batteries/overview", { signal: s }),
     ]);
     const users: Row[] = chores.users ?? [];
     return [

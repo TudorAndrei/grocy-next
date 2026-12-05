@@ -28,6 +28,10 @@ class FormattedContent(BaseModel):
     html: str
 
 
+class FormattedDescription(BaseModel):
+    html: str
+
+
 class EditorDraft(BaseModel):
     html: str
     paste: bool = False
@@ -75,9 +79,9 @@ async def formatted_description(
     object_id: int,
     _actor: AuthenticatedActor,
     session: DbSession,
-) -> dict[str, str]:
+) -> FormattedDescription:
     model = Product if entity == "products" else Recipe if entity == "recipes" else Equipment
     row = await session.get(model, object_id)
     if row is None:
         raise NotFoundError("Record not found")
-    return {"html": render_html(row.description or "")}
+    return FormattedDescription(html=render_html(row.description or ""))

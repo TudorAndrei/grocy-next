@@ -27,23 +27,36 @@ class CreateKey(BaseModel):
     expires: datetime | None = None
 
 
+class ApiKeyRow(BaseModel):
+    id: int
+    user_id: int
+    description: str | None
+    expires: str | None
+
+
+class CreatedKey(BaseModel):
+    id: int
+    api_key: str
+    user_id: int
+
+
 @router.get("/api-keys")
-async def list_keys(actor: CurrentActor, session: DbSession) -> list[dict]:
+async def list_keys(actor: CurrentActor, session: DbSession) -> list[ApiKeyRow]:
     actor.require("ADMIN")
     rows = (await session.execute(select(ApiKey).order_by(ApiKey.id))).scalars().all()
     return [
-        {
-            "id": row.id,
-            "user_id": row.user_id,
-            "description": row.description,
-            "expires": row.expires.isoformat() if row.expires else None,
-        }
+        ApiKeyRow(
+            id=row.id,
+            user_id=row.user_id,
+            description=row.description,
+            expires=row.expires.isoformat() if row.expires else None,
+        )
         for row in rows
     ]
 
 
 @router.post("/api-keys")
-async def create_key(body: CreateKey, actor: CurrentActor, session: DbSession) -> dict:
+async def create_key(body: CreateKey, actor: CurrentActor, session: DbSession) -> CreatedKey:
     actor.require("ADMIN")
     if await session.get(User, body.user_id) is None:
         raise NotFoundError("User not found")
@@ -61,7 +74,7 @@ async def create_key(body: CreateKey, actor: CurrentActor, session: DbSession) -
     )
     session.add(row)
     await session.commit()
-    return {"id": row.id, "api_key": row.api_key, "user_id": row.user_id}
+    return CreatedKey(id=row.id, api_key=row.api_key, user_id=row.user_id)
 
 
 @router.delete("/api-keys/{key_id}")

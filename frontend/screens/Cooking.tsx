@@ -84,8 +84,8 @@ export function Meals(p: { api: Api }) {
     meal = signal<Row | null>(null);
   const state = remote(async (s) => {
     const [calendar, recipes, fulfillment] = await Promise.all([
-      p.api.request<Row>(`/api/v2/meal-plan/calendar?start=${start()}`, "GET", undefined, s),
-      p.api.request<Row[]>("/api/v2/recipes/overview", "GET", undefined, s),
+      p.api.v2("/api/v2/meal-plan/calendar", { search: `?start=${start()}`, signal: s }),
+      p.api.v2("/api/v2/recipes/overview", { signal: s }),
       // Without it the list still shows the overview's own counts.
       p.api.request<Row[]>("/api/recipes/fulfillment", "GET", undefined, s).catch(() => []),
     ]);
@@ -105,7 +105,9 @@ export function Meals(p: { api: Api }) {
   }
   async function view(id: number, entry: Row | null = null) {
     await op.run(async () => {
-      const value = await p.api.request<Row>(`/api/v2/recipes/${id}/view`);
+      const value = await p.api.v2("/api/v2/recipes/{recipe_id}/view", {
+        params: { recipe_id: id },
+      });
       if (op.alive()) {
         detail.set(value);
         meal.set(entry);

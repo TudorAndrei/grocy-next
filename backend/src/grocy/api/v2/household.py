@@ -1,9 +1,9 @@
 """Authenticated native household page reads with limited presentation fields."""
 
-from typing import Any
-
 from fastapi import APIRouter, Request
+from pydantic import BaseModel
 
+from grocy.api.v2.schemas import Row, SqlValue, UserChoice
 from grocy.compatibility.lessql import query_parameters
 from grocy.core.auth import AuthenticatedActor
 from grocy.core.deps import HouseholdSvc
@@ -11,22 +11,51 @@ from grocy.core.deps import HouseholdSvc
 router = APIRouter(tags=["household"])
 
 
+class JournalEntry(Row):
+    """A `chores_log` or `battery_charge_cycles` row with its record and custom values."""
+
+    id: int
+    tracked_time: SqlValue
+    record_id: SqlValue
+    record_name: str | None
+    track_date_only: SqlValue
+    custom_values: dict[str, SqlValue]
+
+
+class JournalRecord(BaseModel):
+    id: int
+    name: str
+    track_date_only: SqlValue
+
+
+class HouseholdJournal(BaseModel):
+    rows: list[JournalEntry]
+    records: list[JournalRecord]
+    users: list[UserChoice]
+    months: str
+    selected_id: int | None
+
+
 @router.get("/chores/tracking/users")
 async def chore_tracking_users(
     _actor: AuthenticatedActor, household: HouseholdSvc
-) -> list[dict[str, Any]]:
-    return await household.tracking_users()
+) -> list[UserChoice]:
+    return [UserChoice.model_validate(row) for row in await household.tracking_users()]
 
 
 @router.get("/chores/journal")
 async def chore_journal(
     request: Request, _actor: AuthenticatedActor, household: HouseholdSvc
-) -> dict[str, Any]:
-    return await household.journal("chore", query_parameters(request.scope["query_string"]))
+) -> HouseholdJournal:
+    return HouseholdJournal.model_validate(
+        await household.journal("chore", query_parameters(request.scope["query_string"]))
+    )
 
 
 @router.get("/batteries/journal")
 async def battery_journal(
     request: Request, _actor: AuthenticatedActor, household: HouseholdSvc
-) -> dict[str, Any]:
-    return await household.journal("battery", query_parameters(request.scope["query_string"]))
+) -> HouseholdJournal:
+    return HouseholdJournal.model_validate(
+        await household.journal("battery", query_parameters(request.scope["query_string"]))
+    )
