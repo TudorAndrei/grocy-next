@@ -14,7 +14,6 @@ from grocy import __version__
 from grocy.api.compatibility import router as compatibility_router
 from grocy.api.v2 import router as v2_router
 from grocy.api.v2.setup import setup_token
-from grocy.compatibility.files import NativeFiles
 from grocy.compatibility.http_request import NativeHttpRequests
 from grocy.compatibility.input import database_error
 from grocy.compatibility.php import php_error
@@ -63,11 +62,9 @@ async def lifespan(_app: FastAPI | None) -> AsyncGenerator[None]:
                 await session.commit()
     runtime = PythonRuntime()
     purifier = None
-    files = None
     http = None
     if settings.use_native_php:
         purifier = InputPurifier(settings.php_executable)
-        files = NativeFiles(settings.php_executable)
         http = NativeHttpRequests(settings.php_executable, settings.datapath.resolve())
         await purifier.start()
     else:
@@ -75,15 +72,12 @@ async def lifespan(_app: FastAPI | None) -> AsyncGenerator[None]:
     try:
         if _app is not None:
             _app.state.input_purifier = purifier or runtime
-            _app.state.native_files = files
             _app.state.native_http = http
             _app.state.use_native_php = settings.use_native_php
         yield
     finally:
         if http is not None:
             await http.close()
-        if files is not None:
-            await files.close()
         if purifier is not None:
             await purifier.close()
         else:
