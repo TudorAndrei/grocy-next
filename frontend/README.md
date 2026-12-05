@@ -232,9 +232,13 @@ checker before packaging.
 ## Generated API types
 
 The client includes `generated/server.d.ts`, generated from FastAPI's OpenAPI 3.1
-document with pinned `openapi-typescript@7.13.0`. The nutrition screen uses these
-schemas for proposals, current records and revisions. They are type-only imports:
-NSH erases them from both the web bundle and native QuickJS bytecode.
+document with pinned `openapi-typescript@7.13.0`. The `/api/v2` extension routes
+have request and response models, so the screens call them through the typed
+`api.v2(route, { method, params, search, body, signal })` helper in `api.ts`. Its
+types come from the generated `paths`; the route, the path parameters and the
+answer are checked at build time. The nutrition screen uses the `components`
+schemas directly. They are type-only imports: NSH erases them from both the web
+bundle and native QuickJS bytecode, and `v2` sends the same request as `request`.
 
 After installing the backend dependencies and Node.js 22 or newer (with npm), run:
 
@@ -250,11 +254,16 @@ client still has no Node runtime or npm runtime dependencies. Normal client buil
 use the checked-in declarations and do not run the generator. Do not hand-edit
 generated declarations.
 
-These declarations reflect the schema's current limits: several compatibility
-routes parse bodies manually, and many responses are generic dictionaries. They
-cannot yet replace every `Row` or provide fully typed request methods. The pinned
-Grocy specification also has references that its runtime fills in; use the
-server's `/api/openapi/specification` for that resolved compatibility document.
+The compatibility routes (`/api/objects`, `/api/stock` and the other Grocy routes)
+keep the pinned Grocy contract and are not part of these declarations' typed
+surface, so those calls keep the generic `Row` type. Some v2 answers stay open
+on purpose: user settings and configuration maps, values of user-defined fields,
+database rows whose columns follow the Grocy schema (they list the fields the
+client reads and allow others), and the result of `POST /api/v2/mcp/call`, which
+each MCP tool defines. The v2 routes that stream files or return HTML, images or
+no body have no JSON schema. The pinned Grocy specification also has references
+that its runtime fills in; use the server's `/api/openapi/specification` for that
+resolved compatibility document.
 
 ## Android development on a USB phone
 

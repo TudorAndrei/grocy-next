@@ -2948,11 +2948,105 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** About */
+        About: {
+            system_info: components["schemas"]["SystemInfo"];
+            changelog: components["schemas"]["Changelog"];
+        };
+        /** AddedShoppingItem */
+        AddedShoppingItem: {
+            /** Id */
+            id: number;
+            /** Product Id */
+            product_id: number | null;
+            /** Amount */
+            amount: number;
+            /** Note */
+            note: string | null;
+            /** Done */
+            done: boolean;
+            /** Qu Id */
+            qu_id: number | null;
+        };
+        /**
+         * ApiKeyRecord
+         * @description An `api_keys` row.
+         */
+        ApiKeyRecord: {
+            /** Id */
+            id: number;
+            /** Api Key */
+            api_key: string;
+            /** User Id */
+            user_id: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** ApiKeyRow */
+        ApiKeyRow: {
+            /** Id */
+            id: number;
+            /** User Id */
+            user_id: number;
+            /** Description */
+            description: string | null;
+            /** Expires */
+            expires: string | null;
+        };
+        /** ApiKeysContext */
+        ApiKeysContext: {
+            /** Keys */
+            keys: components["schemas"]["ApiKeyRecord"][];
+            /** Users */
+            users: components["schemas"]["UserRow"][];
+            /** Selected Key Id */
+            selected_key_id: number | string;
+        };
+        /**
+         * BarcodeRow
+         * @description A `product_barcodes_comma_separated` row.
+         */
+        BarcodeRow: {
+            /** Product Id */
+            product_id: number;
+            /** Barcodes */
+            barcodes: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * BasisUnit
          * @enum {string}
          */
         BasisUnit: "g" | "ml" | "serving";
+        /** BatteryOverview */
+        BatteryOverview: {
+            /** Rows */
+            rows: components["schemas"]["BatteryOverviewRow"][];
+            /** Next X Days */
+            next_x_days: number;
+        };
+        /** BatteryOverviewRow */
+        BatteryOverviewRow: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Used In */
+            used_in: string | null;
+            /** Charge Interval Days */
+            charge_interval_days: number;
+            /** Last Tracked Time */
+            last_tracked_time: string | number | boolean | null;
+            /** Next Estimated Charge Time */
+            next_estimated_charge_time: string | number | boolean | null;
+            /** Due Type */
+            due_type: string;
+            /** Custom Values */
+            custom_values: {
+                [key: string]: string | number | boolean | null;
+            };
+        };
         /** Body_upload_evidence_api_v2_products__product_id__nutrition_evidence_post */
         Body_upload_evidence_api_v2_products__product_id__nutrition_evidence_post: {
             /** File */
@@ -2964,6 +3058,205 @@ export interface components {
             /** Notes */
             notes?: string | null;
         };
+        /** BookingEditor */
+        BookingEditor: {
+            /** Barcode Lookup Plugin Name */
+            barcode_lookup_plugin_name: string;
+            /** Products */
+            products: components["schemas"]["ProductChoice"][];
+            /** Locations */
+            locations: components["schemas"]["LocationChoice"][];
+            /** Stores */
+            stores: components["schemas"]["IdName"][];
+            /** Units */
+            units: components["schemas"]["QuantityUnit"][];
+            /** Barcodes */
+            barcodes: components["schemas"]["ProductBarcodes"][];
+            /** Conversions */
+            conversions: components["schemas"]["UnitConversion"][];
+            /** Fields */
+            fields: components["schemas"]["FieldDefinition"][];
+        };
+        /** CalendarContext */
+        CalendarContext: {
+            /** Events */
+            events: components["schemas"]["CalendarEvent"][];
+            /** User Settings */
+            user_settings: {
+                [key: string]: unknown;
+            };
+            /** Config */
+            config: {
+                [key: string]: unknown;
+            };
+            /** Locale */
+            locale: string;
+        };
+        /**
+         * CalendarEvent
+         * @description `allDay` is set for chores, `description` for recipes, `link` and `color` in the context.
+         */
+        CalendarEvent: {
+            /** Title */
+            title: string;
+            /** Start */
+            start: string | number | boolean | null;
+            /** Date Format */
+            date_format: string;
+            /** Allday */
+            allDay?: boolean | null;
+            /** Description */
+            description?: string | null;
+            /** Link */
+            link?: string | null;
+            /** Color */
+            color?: string | number | boolean | null;
+        };
+        /** Changelog */
+        Changelog: {
+            /** Newest Release Number */
+            newest_release_number: number;
+            /** Changelog Items */
+            changelog_items: components["schemas"]["ChangelogItem"][];
+        };
+        /** ChangelogItem */
+        ChangelogItem: {
+            /** Version */
+            version: string;
+            /** Release Date */
+            release_date: string;
+            /** Release Number */
+            release_number: number;
+            /** Body Html */
+            body_html: string;
+        };
+        /** ChoreCard */
+        ChoreCard: {
+            chore: components["schemas"]["ChoreRecord"];
+            /** Last Tracked */
+            last_tracked: string | number | boolean | null;
+            /** Tracked Count */
+            tracked_count: string | number | boolean | null;
+            last_done_by: components["schemas"]["UserRow"] | null;
+            /** Next Estimated Execution Time */
+            next_estimated_execution_time: string | number | boolean | null;
+            next_execution_assigned_user: components["schemas"]["UserRow"] | null;
+            /** Average Execution Frequency Hours */
+            average_execution_frequency_hours: string | number | boolean | null;
+            /** Description Html */
+            description_html: string;
+        };
+        /** ChoreEditor */
+        ChoreEditor: {
+            chore: components["schemas"]["ChoreFormRecord"] | null;
+            /** Has History */
+            has_history: boolean;
+            /** Initial Start Date */
+            initial_start_date: string;
+            /** Users */
+            users: components["schemas"]["UserChoice"][];
+            /** Products */
+            products: components["schemas"]["ChoreFormProduct"][];
+        };
+        /** ChoreFormProduct */
+        ChoreFormProduct: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Stock Unit Name */
+            stock_unit_name: string | null;
+        };
+        /**
+         * ChoreFormRecord
+         * @description A `chores` row with its custom values under `userfields`.
+         */
+        ChoreFormRecord: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** ChoreOverview */
+        ChoreOverview: {
+            /** Rows */
+            rows: components["schemas"]["ChoreOverviewRow"][];
+            /** Users */
+            users: components["schemas"]["UserChoice"][];
+            /** Next X Days */
+            next_x_days: number;
+            /** Current User Id */
+            current_user_id: number;
+        };
+        /**
+         * ChoreOverviewRow
+         * @description A `chores_current` row with the chore's name, period type and custom values.
+         */
+        ChoreOverviewRow: {
+            /** Chore Id */
+            chore_id: number;
+            /** Name */
+            name: string | null;
+            /** Period Type */
+            period_type: string | null;
+            /** Due Type */
+            due_type: string;
+            /** Custom Values */
+            custom_values: {
+                [key: string]: string | number | boolean | null;
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ChoreRecord
+         * @description A `chores` row.
+         */
+        ChoreRecord: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** ConsumeEditor */
+        ConsumeEditor: {
+            /** Barcode Lookup Plugin Name */
+            barcode_lookup_plugin_name: string;
+            /** Products */
+            products: components["schemas"]["ProductChoice"][];
+            /** Locations */
+            locations: components["schemas"]["LocationChoice"][];
+            /** Units */
+            units: components["schemas"]["QuantityUnit"][];
+            /** Barcodes */
+            barcodes: components["schemas"]["ProductBarcodes"][];
+            /** Conversions */
+            conversions: components["schemas"]["UnitConversion"][];
+            /** Recipes */
+            recipes: components["schemas"]["IdName"][];
+        };
+        /**
+         * ConversionRow
+         * @description A `cache__quantity_unit_conversions_resolved` row.
+         */
+        ConversionRow: {
+            /** Product Id */
+            product_id: number | null;
+            /** From Qu Id */
+            from_qu_id: number | null;
+            /** To Qu Id */
+            to_qu_id: number | null;
+            /** Factor */
+            factor: string | number | boolean | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** CreateKey */
         CreateKey: {
             /** User Id */
@@ -2972,6 +3265,27 @@ export interface components {
             description?: string | null;
             /** Expires */
             expires?: string | null;
+        };
+        /** CreatedApiKey */
+        CreatedApiKey: {
+            /** Id */
+            id: number;
+        };
+        /** CreatedKey */
+        CreatedKey: {
+            /** Id */
+            id: number;
+            /** Api Key */
+            api_key: string;
+            /** User Id */
+            user_id: number;
+        };
+        /** CustomDataCatalog */
+        CustomDataCatalog: {
+            /** Entities */
+            entities: string[];
+            /** Field Types */
+            field_types: string[];
         };
         /** DownloadLink */
         DownloadLink: {
@@ -3065,10 +3379,32 @@ export interface components {
                 [key: string]: string | null;
             };
         };
+        /** FieldDefinition */
+        FieldDefinition: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Caption */
+            caption: string;
+            /** Type */
+            type: string;
+            /** Input Required */
+            input_required: string | number | boolean | null;
+            /** Default Value */
+            default_value: string | number | boolean | null;
+            /** Config */
+            config: string | number | boolean | null;
+        };
         /** FormattedContent */
         FormattedContent: {
             /** Id */
             id: number;
+            /** Html */
+            html: string;
+        };
+        /** FormattedDescription */
+        FormattedDescription: {
             /** Html */
             html: string;
         };
@@ -3085,6 +3421,41 @@ export interface components {
             version: string;
             /** Service */
             service: string;
+        };
+        /** HouseholdJournal */
+        HouseholdJournal: {
+            /** Rows */
+            rows: components["schemas"]["JournalEntry"][];
+            /** Records */
+            records: components["schemas"]["JournalRecord"][];
+            /** Users */
+            users: components["schemas"]["UserChoice"][];
+            /** Months */
+            months: string;
+            /** Selected Id */
+            selected_id: number | null;
+        };
+        /** IdName */
+        IdName: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /** IngredientEditor */
+        IngredientEditor: {
+            recipe: components["schemas"]["RecipeRow"];
+            position: components["schemas"]["RecipePositionRow"] | null;
+            /** Products */
+            products: components["schemas"]["ProductRow"][];
+            /** Barcodes */
+            barcodes: components["schemas"]["BarcodeRow"][];
+            /** Units */
+            units: components["schemas"]["QuantityUnitRow"][];
+            /** Conversions */
+            conversions: components["schemas"]["ConversionRow"][];
+            /** Barcode Lookup Plugin Name */
+            barcode_lookup_plugin_name: string;
         };
         /** IngredientNutrition */
         IngredientNutrition: {
@@ -3128,6 +3499,37 @@ export interface components {
             id: number;
             /** Name */
             name: string | null;
+        };
+        /**
+         * JournalEntry
+         * @description A `chores_log` or `battery_charge_cycles` row with its record and custom values.
+         */
+        JournalEntry: {
+            /** Id */
+            id: number;
+            /** Tracked Time */
+            tracked_time: string | number | boolean | null;
+            /** Record Id */
+            record_id: string | number | boolean | null;
+            /** Record Name */
+            record_name: string | null;
+            /** Track Date Only */
+            track_date_only: string | number | boolean | null;
+            /** Custom Values */
+            custom_values: {
+                [key: string]: string | number | boolean | null;
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        /** JournalRecord */
+        JournalRecord: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Track Date Only */
+            track_date_only: string | number | boolean | null;
         };
         /** JournalRow */
         JournalRow: {
@@ -3213,6 +3615,28 @@ export interface components {
             /** Transaction Types */
             transaction_types: string[];
         };
+        /** LocalizationCatalog */
+        LocalizationCatalog: {
+            /** Domain */
+            domain: string;
+            /** Plural-Forms */
+            "plural-forms": string | null;
+            /** Messages */
+            messages: {
+                [key: string]: {
+                    [key: string]: string[];
+                };
+            };
+        };
+        /** LocationChoice */
+        LocationChoice: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Is Freezer */
+            is_freezer: number;
+        };
         /** LocationSheetLocation */
         LocationSheetLocation: {
             /** Id */
@@ -3259,6 +3683,15 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** LoginContext */
+        LoginContext: {
+            /** Login Url */
+            login_url: string;
+            /** Logout Url */
+            logout_url: string;
+            /** Browser Session Supplied */
+            browser_session_supplied: boolean;
+        };
         /** McpCallRequest */
         McpCallRequest: {
             /** Tool */
@@ -3267,6 +3700,20 @@ export interface components {
             arguments?: {
                 [key: string]: unknown;
             };
+        };
+        /** McpTools */
+        McpTools: {
+            /** Tools */
+            tools: string[];
+        };
+        /** MealConsumption */
+        MealConsumption: {
+            /** Entry Id */
+            entry_id: number;
+            /** Done */
+            done: boolean;
+            /** Result */
+            result: components["schemas"]["RecipeConsumption"] | components["schemas"]["StockBooking"][] | components["schemas"]["MealWithoutStock"];
         };
         /** MealNutrition */
         MealNutrition: {
@@ -3295,6 +3742,32 @@ export interface components {
             note?: string | null;
             nutrition?: components["schemas"]["NutritionTotals"] | null;
         };
+        /** MealPlanCalendar */
+        MealPlanCalendar: {
+            /** Start */
+            start: string;
+            /** Days */
+            days: string | number | boolean | null;
+            /** Events */
+            events: components["schemas"]["MealPlanEvent"][];
+            /** Recipes */
+            recipes: components["schemas"]["RecipeRow"][];
+            /** Internal Recipes */
+            internal_recipes: components["schemas"]["RecipeRow"][];
+            /** Recipes Resolved */
+            recipes_resolved: components["schemas"]["Row"][];
+            /** Products */
+            products: components["schemas"]["ProductRow"][];
+            /** Units */
+            units: components["schemas"]["QuantityUnitRow"][];
+            /** Conversions */
+            conversions: components["schemas"]["ConversionRow"][];
+            /** Sections */
+            sections: components["schemas"]["MealPlanSectionRow"][];
+            /** Used Sections */
+            used_sections: components["schemas"]["MealPlanSectionRow"][];
+            week_recipe: components["schemas"]["RecipeRow"] | null;
+        };
         /** MealPlanDayNutrition */
         MealPlanDayNutrition: {
             /**
@@ -3310,6 +3783,41 @@ export interface components {
             complete: boolean;
             /** Entry Ids */
             entry_ids: number[];
+        };
+        /**
+         * MealPlanEntryRow
+         * @description A `meal_plan` row.
+         */
+        MealPlanEntryRow: {
+            /** Id */
+            id: number;
+            /** Day */
+            day: string;
+            /** Type */
+            type: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** MealPlanEvent */
+        MealPlanEvent: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Start */
+            start: string;
+            /** Date Format */
+            date_format: string;
+            /** Type */
+            type: string;
+            recipe: components["schemas"]["RecipeRow"] | null;
+            entry: components["schemas"]["MealPlanEntryRow"];
+            /** Note Html */
+            note_html: string;
+            /** Product Details */
+            product_details: {
+                [key: string]: unknown;
+            } | null;
         };
         /** MealPlanNutrition */
         MealPlanNutrition: {
@@ -3334,6 +3842,33 @@ export interface components {
             /** Entries */
             entries: components["schemas"]["MealNutrition"][];
         };
+        /** MealPlanSectionEditor */
+        MealPlanSectionEditor: {
+            section: components["schemas"]["MealPlanSectionRow"] | null;
+        };
+        /**
+         * MealPlanSectionRow
+         * @description A `meal_plan_sections` row.
+         */
+        MealPlanSectionRow: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string | number | boolean | null;
+            /** Sort Number */
+            sort_number: string | number | boolean | null;
+            /** Time Info */
+            time_info: string | number | boolean | null;
+            /** Time Hms */
+            time_hms: string | number | boolean | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** MealPlanSections */
+        MealPlanSections: {
+            /** Rows */
+            rows: components["schemas"]["MealPlanSectionRow"][];
+        };
         /** MealShoppingBody */
         MealShoppingBody: {
             /**
@@ -3342,12 +3877,115 @@ export interface components {
              */
             shopping_list_id: number;
         };
+        /** MealShoppingResult */
+        MealShoppingResult: {
+            /** Recipe Id */
+            recipe_id: number;
+            /** Added */
+            added: components["schemas"]["MissingIngredient"][];
+        };
+        /** MealWithoutStock */
+        MealWithoutStock: {
+            /** Bookings */
+            bookings: components["schemas"]["StockBooking"][];
+        };
+        /** MissingIngredient */
+        MissingIngredient: {
+            /** Product Id */
+            product_id: number;
+            /** Amount */
+            amount: number;
+        };
         /** MissingRecipeIngredient */
         MissingRecipeIngredient: {
             /** Product Id */
             product_id: number;
             /** Product Name */
             product_name: string;
+        };
+        /**
+         * NamedRow
+         * @description A row of a table with an `id` and a `name`.
+         */
+        NamedRow: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** NativeEditorConversion */
+        NativeEditorConversion: {
+            /** From Qu Id */
+            from_qu_id: number;
+            /** To Qu Id */
+            to_qu_id: number;
+            /** Factor */
+            factor: string | number | boolean | null;
+        };
+        /** NativeEditorOptions */
+        NativeEditorOptions: {
+            /** References */
+            references: {
+                [key: string]: number[];
+            };
+            /** Parent Disabled */
+            parent_disabled: boolean;
+            /** Conversions */
+            conversions: components["schemas"]["NativeEditorConversion"][];
+        };
+        /** NativeEditorReferences */
+        NativeEditorReferences: {
+            /** Locations */
+            locations: components["schemas"]["NamedRow"][];
+            /** Quantity Units */
+            quantity_units: components["schemas"]["QuantityUnitRow"][];
+            /** Shopping Locations */
+            shopping_locations: components["schemas"]["NamedRow"][];
+            /** Product Groups */
+            product_groups: components["schemas"]["NamedRow"][];
+            /** Products */
+            products: components["schemas"]["ProductRow"][];
+        };
+        /** NativeProductEditor */
+        NativeProductEditor: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "edit" | "create";
+            product: components["schemas"]["ProductRecord"] | null;
+            references: components["schemas"]["NativeEditorReferences"];
+            options: components["schemas"]["NativeEditorOptions"];
+            /** Fields */
+            fields: components["schemas"]["UserField"][];
+            /** User Settings */
+            user_settings: {
+                [key: string]: unknown;
+            };
+            /** Config */
+            config: {
+                [key: string]: unknown;
+            };
+            /** Locale */
+            locale: string;
+        };
+        /** NativeShoppingContext */
+        NativeShoppingContext: {
+            /** List Id */
+            list_id: unknown;
+            list: components["schemas"]["ShoppingListSummary"] | null;
+            /** Items */
+            items: components["schemas"]["ShoppingItemView"][];
+            /** Lists */
+            lists: components["schemas"]["ShoppingListSummary"][];
+            /** Products */
+            products: components["schemas"]["ProductChoice"][];
+            /** Units */
+            units: components["schemas"]["QuantityUnit"][];
+            /** Notes Document */
+            notes_document: string;
         };
         /** Nutrients */
         "Nutrients-Input": {
@@ -3602,18 +4240,64 @@ export interface components {
              */
             origin: string;
         };
+        /**
+         * OverviewRow
+         * @description A `uihelper_stock_current_overview` row; its other view columns pass through.
+         */
+        OverviewRow: {
+            /** Id */
+            id: number;
+            /** Product Id */
+            product_id: number;
+            /** Product Name */
+            product_name: string;
+            /** Number Text */
+            number_text: {
+                [key: string]: string;
+            };
+            /** Unit Label */
+            unit_label: string;
+            /** Unit Label Aggregated */
+            unit_label_aggregated: string;
+            /** Product Description */
+            product_description: string;
+            /** Product Values */
+            product_values: {
+                [key: string]: string | null;
+            };
+            /** Location Names */
+            location_names: (string | null)[];
+        } & {
+            [key: string]: unknown;
+        };
         /** OverviewView */
         OverviewView: {
             /** Rows */
-            rows: {
-                [key: string]: unknown;
-            }[];
+            rows: components["schemas"]["OverviewRow"][];
             /** Locations */
             locations: components["schemas"]["JournalChoice"][];
             /** Product Groups */
             product_groups: components["schemas"]["JournalChoice"][];
             /** Show Shopping Icon */
             show_shopping_icon: boolean;
+        };
+        /** ProductBarcodes */
+        ProductBarcodes: {
+            /** Product Id */
+            product_id: number;
+            /** Barcodes */
+            barcodes: string | null;
+        };
+        /** ProductChoice */
+        ProductChoice: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Qu Id Stock */
+            qu_id_stock: number;
+            /** Qu Id Purchase */
+            qu_id_purchase: number;
         };
         /** ProductFormConversion */
         ProductFormConversion: {
@@ -3635,11 +4319,112 @@ export interface components {
             /** Conversions */
             conversions: components["schemas"]["ProductFormConversion"][];
         };
+        /** ProductListItem */
+        ProductListItem: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Active */
+            active: number;
+            /** Picture File Name */
+            picture_file_name: string | null;
+            /** Location Id */
+            location_id: number | null;
+            /** Min Stock Amount */
+            min_stock_amount: string | number | boolean | null;
+            /** Qu Id Purchase */
+            qu_id_purchase: number;
+            /** Qu Id Stock */
+            qu_id_stock: number;
+            /** Product Group Id */
+            product_group_id: number | null;
+            /** Shopping Location Id */
+            shopping_location_id: number | null;
+        };
+        /**
+         * ProductRecord
+         * @description A `products` row; an edited product also carries its custom values under `userfields`.
+         */
+        ProductRecord: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Userfields */
+            userfields?: {
+                [key: string]: unknown;
+            } | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ProductRow
+         * @description A `products` row.
+         */
+        ProductRow: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** ProductsContext */
+        ProductsContext: {
+            /** Products */
+            products: components["schemas"]["ProductListItem"][];
+            /** Locations */
+            locations: components["schemas"]["IdName"][];
+            /** Quantity Units */
+            quantity_units: components["schemas"]["IdName"][];
+            /** Product Groups */
+            product_groups: components["schemas"]["IdName"][];
+            /** Shopping Locations */
+            shopping_locations: components["schemas"]["IdName"][];
+            /** Userfields */
+            userfields: components["schemas"]["UserField"][];
+            /** Userfield Values */
+            userfield_values: components["schemas"]["UserFieldValue"][];
+            /** User Settings */
+            user_settings: {
+                [key: string]: unknown;
+            };
+            /** Config */
+            config: {
+                [key: string]: unknown;
+            };
+            /** Locale */
+            locale: string;
+        };
         /**
          * ProposalStatus
          * @enum {string}
          */
         ProposalStatus: "pending" | "approved" | "rejected" | "expired" | "conflict";
+        /** QuantityUnit */
+        QuantityUnit: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Name Plural */
+            name_plural: string | null;
+            /** Plural Forms */
+            plural_forms: string | null;
+        };
+        /**
+         * QuantityUnitRow
+         * @description A `quantity_units` row.
+         */
+        QuantityUnitRow: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        } & {
+            [key: string]: unknown;
+        };
         /** RecipeCard */
         RecipeCard: {
             /** Id */
@@ -3663,6 +4448,15 @@ export interface components {
             /** Ingredients */
             ingredients: components["schemas"]["RecipeIngredient"][];
         };
+        /** RecipeConsumption */
+        RecipeConsumption: {
+            /** Recipe Id */
+            recipe_id: number;
+            /** Servings */
+            servings: number;
+            /** Bookings */
+            bookings: components["schemas"]["StockBooking"][][];
+        };
         /** RecipeCreateBody */
         RecipeCreateBody: {
             /** Name */
@@ -3678,6 +4472,41 @@ export interface components {
             positions?: {
                 [key: string]: unknown;
             }[];
+        };
+        /** RecipeEditor */
+        RecipeEditor: {
+            recipe: components["schemas"]["RecipeRow"] | null;
+            /** Positions */
+            positions: components["schemas"]["RecipeEditorPosition"][];
+            /** Nestings */
+            nestings: components["schemas"]["Row"][];
+            /** Recipes */
+            recipes: components["schemas"]["RecipeRow"][];
+            /** Products */
+            products: components["schemas"]["ProductRow"][];
+            /** Units */
+            units: components["schemas"]["QuantityUnitRow"][];
+            /** Conversions */
+            conversions: components["schemas"]["ConversionRow"][];
+            /** Fields */
+            fields: components["schemas"]["UserField"][];
+            /** Values */
+            values: {
+                [key: string]: unknown;
+            };
+        };
+        /** RecipeEditorPosition */
+        RecipeEditorPosition: {
+            /** Id */
+            id: number;
+            /** Recipe Id */
+            recipe_id: number;
+            /** Product Id */
+            product_id: number;
+            /** Note Html */
+            note_html: string;
+        } & {
+            [key: string]: unknown;
         };
         /** RecipeIngredient */
         RecipeIngredient: {
@@ -3775,6 +4604,34 @@ export interface components {
             /** Recipe Name */
             recipe_name: string;
         };
+        /**
+         * RecipePositionRow
+         * @description A `recipes_pos` row.
+         */
+        RecipePositionRow: {
+            /** Id */
+            id: number;
+            /** Recipe Id */
+            recipe_id: number;
+            /** Product Id */
+            product_id: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * RecipeRow
+         * @description A `recipes` row.
+         */
+        RecipeRow: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Type */
+            type: string;
+        } & {
+            [key: string]: unknown;
+        };
         /** RecipeShoppingBody */
         RecipeShoppingBody: {
             /** Excludedproductids */
@@ -3832,6 +4689,22 @@ export interface components {
             /** Plural Forms */
             plural_forms: string | null;
         };
+        /**
+         * Row
+         * @description A table or view row; extra columns pass through unchanged.
+         */
+        Row: {
+            [key: string]: unknown;
+        };
+        /** SessionGrant */
+        SessionGrant: {
+            /** User Id */
+            user_id: number;
+            /** Username */
+            username: string;
+            /** Api Key */
+            api_key: string;
+        };
         /** SetupBody */
         SetupBody: {
             /** Setup Token */
@@ -3844,6 +4717,11 @@ export interface components {
             first_name?: string | null;
             /** Last Name */
             last_name?: string | null;
+        };
+        /** SetupStatus */
+        SetupStatus: {
+            /** Needs Setup */
+            needs_setup: boolean;
         };
         /** ShoppingAddBody */
         ShoppingAddBody: {
@@ -3864,12 +4742,112 @@ export interface components {
             /** Qu Id */
             qu_id?: number | null;
         };
+        /** ShoppingItemEditor */
+        ShoppingItemEditor: {
+            item: components["schemas"]["ShoppingItemRecord"] | null;
+            /** Barcode Lookup Plugin Name */
+            barcode_lookup_plugin_name: string;
+            /** Lists */
+            lists: components["schemas"]["ShoppingListSummary"][];
+            /** Products */
+            products: components["schemas"]["ProductChoice"][];
+            /** Units */
+            units: components["schemas"]["QuantityUnit"][];
+            /** Barcodes */
+            barcodes: components["schemas"]["ProductBarcodes"][];
+            /** Conversions */
+            conversions: components["schemas"]["UnitConversion"][];
+            /** Fields */
+            fields: components["schemas"]["FieldDefinition"][];
+            /** Values */
+            values: {
+                [key: string]: unknown;
+            };
+        };
+        /** ShoppingItemRecord */
+        ShoppingItemRecord: {
+            /** Id */
+            id: number;
+            /** Shopping List Id */
+            shopping_list_id: number;
+            /** Product Id */
+            product_id: number | null;
+            /** Amount */
+            amount: number;
+            /** Qu Id */
+            qu_id: number | null;
+            /** Note */
+            note: string | null;
+        };
+        /** ShoppingItemView */
+        ShoppingItemView: {
+            /** Id */
+            id: number;
+            /** Product Id */
+            product_id: number | null;
+            /** Amount */
+            amount: number;
+            /** Stock Amount */
+            stock_amount: number;
+            /** Display Factor */
+            display_factor: number;
+            /** Note */
+            note: string | null;
+            /** Done */
+            done: boolean;
+            /** Qu Id */
+            qu_id: number | null;
+        };
+        /** ShoppingListEditor */
+        ShoppingListEditor: {
+            list: components["schemas"]["IdName"] | null;
+            /** Fields */
+            fields: components["schemas"]["FieldDefinition"][];
+            /** Values */
+            values: {
+                [key: string]: unknown;
+            };
+        };
+        /** ShoppingListSummary */
+        ShoppingListSummary: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string | null;
+            /** Item Count */
+            item_count: number;
+        };
+        /** ShoppingListView */
+        ShoppingListView: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string | null;
+            /** Items */
+            items: components["schemas"]["ShoppingItemView"][];
+        };
         /** ShoppingNotesDraft */
         ShoppingNotesDraft: {
             /** Html */
             html: string;
             /** Visible */
             visible: boolean;
+        };
+        /** ShoppingPurchase */
+        ShoppingPurchase: {
+            /** Purchased */
+            purchased: boolean;
+            /** Bookings */
+            bookings: components["schemas"]["StockBooking"][];
+        };
+        /** ShoppingSettingsContext */
+        ShoppingSettingsContext: {
+            /** Shopping Lists */
+            shopping_lists: components["schemas"]["IdName"][];
         };
         /**
          * SourceType
@@ -3908,6 +4886,301 @@ export interface components {
             /** Product Groups */
             product_groups: components["schemas"]["SpendingGroup"][];
         };
+        /**
+         * StockBooking
+         * @description A `stock_log` booking; the serialized columns follow the table.
+         */
+        StockBooking: {
+            /** Id */
+            id: number;
+            /** Product Id */
+            product_id: number;
+            /** Transaction Type */
+            transaction_type: string;
+            /** Transaction Id */
+            transaction_id: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** StockEntryEditor */
+        StockEntryEditor: {
+            entry: components["schemas"]["StockEntryRecord"];
+            /** Locations */
+            locations: components["schemas"]["IdName"][];
+            /** Stores */
+            stores: components["schemas"]["IdName"][];
+            /** Fields */
+            fields: components["schemas"]["FieldDefinition"][];
+            /** Values */
+            values: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * StockEntryRecord
+         * @description A `stock` row with the product and stock unit names.
+         */
+        StockEntryRecord: {
+            /** Id */
+            id: number;
+            /** Stock Id */
+            stock_id: string;
+            /** Product Id */
+            product_id: number;
+            /** Product Name */
+            product_name: string;
+            /** Qu Name */
+            qu_name: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** StockSettingsContext */
+        StockSettingsContext: {
+            /** Locations */
+            locations: components["schemas"]["IdName"][];
+            /** Quantity Units */
+            quantity_units: components["schemas"]["IdName"][];
+            /** Product Groups */
+            product_groups: components["schemas"]["IdName"][];
+        };
+        /** SystemInfo */
+        SystemInfo: {
+            /** Grocy Version */
+            grocy_version: string | number | boolean | {
+                [key: string]: string;
+            } | null;
+            /** Php Version */
+            php_version: string;
+            /** Python Version */
+            python_version: string;
+            /** Sqlite Version */
+            sqlite_version: string;
+            /** Db Version */
+            db_version: string | number | boolean | null;
+            /** Os */
+            os: string;
+            /** Client */
+            client: string;
+            /** Server Version */
+            server_version: string;
+        };
+        /** TaskFormContext */
+        TaskFormContext: {
+            /** Users */
+            users: components["schemas"]["UserChoice"][];
+            /** Categories */
+            categories: components["schemas"]["IdName"][];
+            /** Current User Id */
+            current_user_id: number;
+        };
+        /** TaskOverview */
+        TaskOverview: {
+            /** Rows */
+            rows: components["schemas"]["TaskRow"][];
+            /** Categories */
+            categories: components["schemas"]["IdName"][];
+            /** Next Days */
+            next_days: string | number | boolean | null;
+            /** Include Done */
+            include_done: boolean;
+        };
+        /** TaskRow */
+        TaskRow: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Due Date */
+            due_date: string | null;
+            /** Done */
+            done: string | number | boolean | null;
+            /** Due Type */
+            due_type: string;
+            /** Category Id */
+            category_id: string | number | boolean | null;
+            /** Has Category */
+            has_category: boolean;
+            /** Category Name */
+            category_name: string | null;
+            /** Assigned To User Id */
+            assigned_to_user_id: string | number | boolean | null;
+            /** Assigned Name */
+            assigned_name: string | null;
+            /** Custom Values */
+            custom_values: {
+                [key: string]: string | number | boolean | null;
+            };
+        };
+        /** TransferEditor */
+        TransferEditor: {
+            /** Barcode Lookup Plugin Name */
+            barcode_lookup_plugin_name: string;
+            /** Products */
+            products: components["schemas"]["ProductChoice"][];
+            /** Locations */
+            locations: components["schemas"]["LocationChoice"][];
+            /** Units */
+            units: components["schemas"]["QuantityUnit"][];
+            /** Barcodes */
+            barcodes: components["schemas"]["ProductBarcodes"][];
+            /** Conversions */
+            conversions: components["schemas"]["UnitConversion"][];
+        };
+        /** UnitConversion */
+        UnitConversion: {
+            /** Product Id */
+            product_id: number | null;
+            /** From Qu Id */
+            from_qu_id: number | null;
+            /** To Qu Id */
+            to_qu_id: number | null;
+            /** Factor */
+            factor: string | number | boolean | null;
+            /** To Qu Name */
+            to_qu_name: string | null;
+            /** To Qu Name Plural */
+            to_qu_name_plural: string | null;
+        };
+        /** UserChoice */
+        UserChoice: {
+            /** Id */
+            id: number;
+            /** Username */
+            username: string;
+            /** Display Name */
+            display_name: string;
+        };
+        /** UserEntity */
+        UserEntity: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Caption */
+            caption: string | null;
+            /** Description */
+            description: string | null;
+            /** Show In Sidebar Menu */
+            show_in_sidebar_menu: string | number | boolean | null;
+            /** Icon Css Class */
+            icon_css_class: string | null;
+        };
+        /**
+         * UserField
+         * @description A `userfields` row.
+         */
+        UserField: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Caption */
+            caption: string;
+            /** Type */
+            type: string;
+            /** Entity */
+            entity: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** UserFieldValue */
+        UserFieldValue: {
+            /** Object Id */
+            object_id: string | number | boolean | null;
+            /** Name */
+            name: string;
+            /** Value */
+            value: string | number | boolean | null;
+        };
+        /** UserFormContext */
+        UserFormContext: {
+            user: components["schemas"]["UserRow"] | null;
+            /** Fields */
+            fields: components["schemas"]["UserField"][];
+            /** Values */
+            values: {
+                [key: string]: unknown;
+            };
+            /** Current User Id */
+            current_user_id: number;
+            /** Externally Managed Authentication */
+            externally_managed_authentication: boolean;
+            /** Password Controls */
+            password_controls: boolean;
+            /** Hidden Password */
+            hidden_password: boolean;
+        };
+        /** UserObject */
+        UserObject: {
+            /** Id */
+            id: number;
+            /** Userentity Id */
+            userentity_id: number;
+            /** Values */
+            values: {
+                [key: string]: string | number | boolean | null;
+            };
+        };
+        /** UserObjectsContext */
+        UserObjectsContext: {
+            userentity: components["schemas"]["UserEntity"];
+            /** Fields */
+            fields: components["schemas"]["UserField"][];
+            /** Rows */
+            rows: components["schemas"]["UserObject"][];
+        };
+        /** UserPermission */
+        UserPermission: {
+            /** Id */
+            id: number;
+            /** User Id */
+            user_id: number;
+            /** Permission Name */
+            permission_name: string;
+            /** Permission Id */
+            permission_id: number;
+            /** Has Permission */
+            has_permission: string | number | boolean | null;
+            /** Parent */
+            parent: string | number | boolean | null;
+        };
+        /** UserPermissionsContext */
+        UserPermissionsContext: {
+            user: components["schemas"]["UserRow"];
+            /** Permissions */
+            permissions: components["schemas"]["UserPermission"][];
+            /** Current User Id */
+            current_user_id: number;
+        };
+        /**
+         * UserRow
+         * @description A `users_dto` row.
+         */
+        UserRow: {
+            /** Id */
+            id: number;
+            /** Username */
+            username: string;
+            /** Display Name */
+            display_name: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** UsersOverview */
+        UsersOverview: {
+            /** Users */
+            users: components["schemas"]["UserRow"][];
+            /** Fields */
+            fields: components["schemas"]["UserField"][];
+            /** Values */
+            values: components["schemas"]["UserFieldValue"][];
+            /** Current User Id */
+            current_user_id: number;
+            /** Externally Managed Authentication */
+            externally_managed_authentication: boolean;
+            /** Show Permissions */
+            show_permissions: boolean;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -3920,6 +5193,16 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** WebLocalization */
+        WebLocalization: {
+            /** Locale */
+            locale: string;
+            /** Direction */
+            direction: string;
+            /** Languages */
+            languages: string[];
+            catalog: components["schemas"]["LocalizationCatalog"];
         };
     };
     responses: never;
@@ -7525,9 +8808,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["ShoppingListSummary"][];
                 };
             };
             /** @description Validation Error */
@@ -7558,9 +8839,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["NativeShoppingContext"];
                 };
             };
             /** @description Validation Error */
@@ -7667,9 +8946,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ShoppingListEditor"];
                 };
             };
             /** @description Validation Error */
@@ -7702,9 +8979,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ShoppingItemEditor"];
                 };
             };
             /** @description Validation Error */
@@ -7848,9 +9123,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ShoppingListView"];
                 };
             };
             /** @description Validation Error */
@@ -7885,9 +9158,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AddedShoppingItem"];
                 };
             };
             /** @description Validation Error */
@@ -7921,9 +9192,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ShoppingPurchase"];
                 };
             };
             /** @description Validation Error */
@@ -7954,9 +9223,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string[];
-                    };
+                    "application/json": components["schemas"]["McpTools"];
                 };
             };
             /** @description Validation Error */
@@ -8055,9 +9322,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["ApiKeyRow"][];
                 };
             };
             /** @description Validation Error */
@@ -8092,9 +9357,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["CreatedKey"];
                 };
             };
             /** @description Validation Error */
@@ -8160,9 +9423,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["MealConsumption"];
                 };
             };
             /** @description Validation Error */
@@ -8199,9 +9460,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["MealShoppingResult"];
                 };
             };
             /** @description Validation Error */
@@ -8232,9 +9491,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["MealPlanCalendar"];
                 };
             };
             /** @description Validation Error */
@@ -8265,11 +9522,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: {
-                            [key: string]: unknown;
-                        }[];
-                    };
+                    "application/json": components["schemas"]["MealPlanSections"];
                 };
             };
             /** @description Validation Error */
@@ -8302,9 +9555,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["MealPlanSectionEditor"];
                 };
             };
             /** @description Validation Error */
@@ -8472,9 +9723,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["BatteryOverview"];
                 };
             };
             /** @description Validation Error */
@@ -8505,9 +9754,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ChoreOverview"];
                 };
             };
             /** @description Validation Error */
@@ -8540,9 +9787,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ChoreCard"];
                 };
             };
             /** @description Validation Error */
@@ -8573,9 +9818,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["TaskOverview"];
                 };
             };
             /** @description Validation Error */
@@ -8606,9 +9849,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["UsersOverview"];
                 };
             };
             /** @description Validation Error */
@@ -8641,9 +9882,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["UserFormContext"];
                 };
             };
             /** @description Validation Error */
@@ -8676,9 +9915,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["UserPermissionsContext"];
                 };
             };
             /** @description Validation Error */
@@ -8709,9 +9946,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ApiKeysContext"];
                 };
             };
             /** @description Validation Error */
@@ -8742,9 +9977,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: number;
-                    };
+                    "application/json": components["schemas"]["CreatedApiKey"];
                 };
             };
             /** @description Validation Error */
@@ -8775,9 +10008,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["UserChoice"][];
                 };
             };
             /** @description Validation Error */
@@ -8808,9 +10039,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["HouseholdJournal"];
                 };
             };
             /** @description Validation Error */
@@ -8841,9 +10070,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["HouseholdJournal"];
                 };
             };
             /** @description Validation Error */
@@ -8876,9 +10103,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ChoreEditor"];
                 };
             };
             /** @description Validation Error */
@@ -8909,9 +10134,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["TaskFormContext"];
                 };
             };
             /** @description Validation Error */
@@ -9010,11 +10233,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: {
-                            [key: string]: unknown;
-                        }[];
-                    };
+                    "application/json": components["schemas"]["StockSettingsContext"];
                 };
             };
             /** @description Validation Error */
@@ -9045,11 +10264,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: {
-                            [key: string]: unknown;
-                        }[];
-                    };
+                    "application/json": components["schemas"]["ShoppingSettingsContext"];
                 };
             };
             /** @description Validation Error */
@@ -9078,9 +10293,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: boolean;
-                    };
+                    "application/json": components["schemas"]["SetupStatus"];
                 };
             };
         };
@@ -9104,9 +10317,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["SessionGrant"];
                 };
             };
             /** @description Validation Error */
@@ -9139,9 +10350,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["SessionGrant"];
                 };
             };
             /** @description Validation Error */
@@ -9201,9 +10410,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["CalendarEvent"][];
                 };
             };
             /** @description Validation Error */
@@ -9234,9 +10441,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["CalendarContext"];
                 };
             };
             /** @description Validation Error */
@@ -9505,9 +10710,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["FormattedDescription"];
                 };
             };
             /** @description Validation Error */
@@ -9538,9 +10741,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string[];
-                    };
+                    "application/json": components["schemas"]["CustomDataCatalog"];
                 };
             };
             /** @description Validation Error */
@@ -9573,9 +10774,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["UserObjectsContext"];
                 };
             };
             /** @description Validation Error */
@@ -9606,9 +10805,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["UserField"][];
                 };
             };
             /** @description Validation Error */
@@ -9641,9 +10838,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["RecipeEditor"];
                 };
             };
             /** @description Validation Error */
@@ -9677,9 +10872,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["IngredientEditor"];
                 };
             };
             /** @description Validation Error */
@@ -9807,9 +11000,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["WebLocalization"];
                 };
             };
             /** @description Validation Error */
@@ -9840,9 +11031,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ProductsContext"];
                 };
             };
             /** @description Validation Error */
@@ -9875,9 +11064,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["NativeProductEditor"];
                 };
             };
             /** @description Validation Error */
@@ -10074,9 +11261,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ConsumeEditor"];
                 };
             };
             /** @description Validation Error */
@@ -10107,9 +11292,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["BookingEditor"];
                 };
             };
             /** @description Validation Error */
@@ -10140,9 +11323,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["BookingEditor"];
                 };
             };
             /** @description Validation Error */
@@ -10173,9 +11354,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["TransferEditor"];
                 };
             };
             /** @description Validation Error */
@@ -10243,9 +11422,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["StockEntryEditor"];
                 };
             };
             /** @description Validation Error */
@@ -10278,9 +11455,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["StockEntryEditor"];
                 };
             };
             /** @description Validation Error */
@@ -10376,9 +11551,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["About"];
                 };
             };
             /** @description Validation Error */
@@ -10407,9 +11580,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string | boolean;
-                    };
+                    "application/json": components["schemas"]["LoginContext"];
                 };
             };
         };

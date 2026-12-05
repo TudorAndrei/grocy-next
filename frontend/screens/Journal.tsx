@@ -184,12 +184,10 @@ function StockJournal(p: { api: Api }) {
     shown = signal(PAGE),
     confirming = signal<number | null>(null);
   const state = remote((s) =>
-    p.api.request<Row>(
-      `/api/v2/stock/journal${query({ months: months(), product: product() })}`,
-      "GET",
-      undefined,
-      s,
-    ),
+    p.api.v2("/api/v2/stock/journal", {
+      search: query({ months: months(), product: product() }),
+      signal: s,
+    }),
   );
   const op = operations(state.refresh);
   const reload = () => {
@@ -334,12 +332,10 @@ function Summary(p: { api: Api }) {
     type = signal("all"),
     shown = signal(PAGE);
   const state = remote((s) =>
-    p.api.request<Row>(
-      `/api/v2/stock/journal/summary${query({ product_id: product(), transaction_type: type() })}`,
-      "GET",
-      undefined,
-      s,
-    ),
+    p.api.v2("/api/v2/stock/journal/summary", {
+      search: query({ product_id: product(), transaction_type: type() }),
+      signal: s,
+    }),
   );
   const reload = () => {
     shown.set(PAGE);
@@ -449,17 +445,15 @@ function Spending(p: { api: Api }) {
   const invalid = () => Boolean(start() && end() && start() > end());
   const state = remote(async (s) => {
     const [report, config] = await Promise.all([
-      p.api.request<Row>(
-        `/api/v2/stock/reports/spendings${query({
+      p.api.v2("/api/v2/stock/reports/spendings", {
+        search: query({
           start_date: start(),
           end_date: end(),
           group_by: group(),
           product_group: group() === "product" ? productGroup() : "",
-        })}`,
-        "GET",
-        undefined,
-        s,
-      ),
+        }),
+        signal: s,
+      }),
       p.api.request<Row>("/api/system/config", "GET", undefined, s).catch(() => ({}) as Row),
     ]);
     return { report, currency: String(config.CURRENCY ?? "") };
@@ -615,12 +609,10 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
     shown = signal(PAGE),
     confirming = signal<number | null>(null);
   const state = remote((s) =>
-    p.api.request<Row>(
-      `/api/v2/${chore ? "chores" : "batteries"}/journal${query({ months: months(), [p.kind]: record() })}`,
-      "GET",
-      undefined,
-      s,
-    ),
+    p.api.v2(chore ? "/api/v2/chores/journal" : "/api/v2/batteries/journal", {
+      search: query({ months: months(), [p.kind]: record() }),
+      signal: s,
+    }),
   );
   const op = operations(state.refresh);
   const reload = () => {

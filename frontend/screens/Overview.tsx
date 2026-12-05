@@ -44,8 +44,8 @@ export function Overview(p: {
 }) {
   const state = remote(async (s) => {
     const [stock, lists, recipes, volatile] = await Promise.all([
-      p.api.request<Row>("/api/v2/stock/overview", "GET", undefined, s),
-      p.api.request<Row[]>("/api/v2/shopping-lists", "GET", undefined, s),
+      p.api.v2("/api/v2/stock/overview", { signal: s }),
+      p.api.v2("/api/v2/shopping-lists", { signal: s }),
       p.api.request<Row[]>("/api/objects/recipes", "GET", undefined, s),
       // The server's lists decide the counts; without them the dates on screen do.
       p.api

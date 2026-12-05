@@ -70,13 +70,13 @@ export function CustomData(p: { api: Api }) {
   const tab = signal("Records");
   const state = remote(async (s): Promise<Catalog> => {
     const [catalog, userentities, fields] = await Promise.all([
-      p.api.request<Row>("/api/v2/custom-data/catalog", "GET", undefined, s),
+      p.api.v2("/api/v2/custom-data/catalog", { signal: s }),
       p.api.request<Row[]>("/api/objects/userentities", "GET", undefined, s),
       p.api.request<Row[]>("/api/v2/custom-data/fields", "GET", undefined, s),
     ]);
     return {
-      entities: (catalog.entities ?? []) as string[],
-      fieldTypes: (catalog.field_types ?? []) as string[],
+      entities: catalog.entities,
+      fieldTypes: catalog.field_types,
       userentities,
       fields,
     };
@@ -612,12 +612,7 @@ function RecordsTab(p: { api: Api; catalog: () => Catalog; openEntities: () => v
 function Records(p: { api: Api; name: string }) {
   const namespace = `userentity-${p.name}`;
   const state = remote((s) =>
-    p.api.request<Row>(
-      `/api/v2/custom-data/userobjects/${encodeURIComponent(p.name)}`,
-      "GET",
-      undefined,
-      s,
-    ),
+    p.api.v2("/api/v2/custom-data/userobjects/{name}", { params: { name: p.name }, signal: s }),
   );
   const editing = signal(false),
     id = signal<number | undefined>(undefined),

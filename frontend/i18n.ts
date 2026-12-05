@@ -198,7 +198,6 @@ export function languageName(code: string): string {
   return own || code;
 }
 
-type Localization = { locale?: string; languages?: string[]; catalog?: Catalog };
 /**
  * Loads the catalog for `wanted` (a saved user setting) or the server's choice (the request's
  * language, then the server default). Any failure leaves English text.
@@ -206,12 +205,7 @@ type Localization = { locale?: string; languages?: string[]; catalog?: Catalog }
 export async function loadLocalization(api: Api, wanted?: string, abort?: AbortSignal) {
   try {
     const query = wanted ? `?locale=${encodeURIComponent(wanted)}` : "";
-    const found = await api.request<Localization>(
-      `/api/v2/localization${query}`,
-      "GET",
-      undefined,
-      abort,
-    );
+    const found = await api.v2("/api/v2/localization", { search: query, signal: abort });
     if (abort?.aborted || !found || typeof found !== "object") return;
     if (Array.isArray(found.languages)) languages.set(found.languages.map(String));
     setCatalog(found.catalog ?? null, String(found.locale ?? wanted ?? "en"));

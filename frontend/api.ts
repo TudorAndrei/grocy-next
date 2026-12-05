@@ -14,8 +14,30 @@ import {
   waitsForCreate,
 } from "./offline";
 import { t } from "./i18n";
+import type { paths } from "./generated/server";
 /** The client sends Grocy's public contract; all domain decisions stay on the server. */
 export type Row = Record<string, any>;
+/** The extension routes of this server, as the generated OpenAPI document describes them. */
+export type V2Path = Extract<keyof paths, `/api/v2/${string}`>;
+type V2Method<P extends V2Path> = Extract<keyof paths[P], "get" | "post" | "put" | "delete">;
+type JsonContent<R> = R extends { content: { "application/json": infer B } } ? B : never;
+type Operation<P extends V2Path, M extends keyof paths[P]> = Exclude<paths[P][M], undefined>;
+/** The JSON answer of a v2 route; routes that answer without a body give `null`. */
+export type V2Response<P extends V2Path, M extends V2Method<P> = Extract<V2Method<P>, "get">> =
+  Operation<P, M> extends { responses: infer R }
+    ? R extends { 200: infer Ok }
+      ? JsonContent<Ok>
+      : R extends { 201: infer Created }
+        ? JsonContent<Created>
+        : null
+    : never;
+/** The JSON body a v2 route accepts. */
+export type V2Body<P extends V2Path, M extends V2Method<P>> =
+  Operation<P, M> extends {
+    requestBody: { content: { "application/json": infer B } };
+  }
+    ? B
+    : never;
 export class Api {
   readonly base: string;
   constructor(
@@ -161,7 +183,7 @@ export class Api {
    * after a minute. The key itself never appears in an address.
    */
   async downloadUrl(path: string): Promise<string> {
-    const link = await this.post("/api/v2/download-links", { path });
+    const link = await this.v2("/api/v2/download-links", { method: "post", body: { path } });
     if (typeof link?.url !== "string") throw new Error(t("The server returned no download link."));
     return `${this.base}${link.url}`;
   }
@@ -213,6 +235,31 @@ export class Api {
   }
   post(path: string, body: unknown = {}) {
     return this.request(path, "POST", body);
+  }
+  /**
+   * A typed request to an extension route: `route` is the OpenAPI path template, `params`
+   * fill its `{name}` placeholders and `search` is a ready query string ("?a=1" or "").
+   * The request itself is the same one `request` sends.
+   */
+  v2<P extends V2Path, M extends V2Method<P> = Extract<V2Method<P>, "get">>(
+    route: P,
+    options: {
+      method?: M;
+      params?: Record<string, string | number>;
+      search?: string;
+      body?: V2Body<P, M>;
+      signal?: AbortSignal;
+    } = {},
+  ): Promise<V2Response<P, M>> {
+    const path = route.replace(/\{(\w+)\}/g, (_, name: string) =>
+      encodeURIComponent(String(options.params?.[name])),
+    );
+    return this.request<V2Response<P, M>>(
+      `${path}${options.search ?? ""}`,
+      (options.method ?? "get").toUpperCase(),
+      options.body,
+      options.signal,
+    );
   }
 }
 export function message(error: unknown): string {

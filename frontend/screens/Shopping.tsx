@@ -55,14 +55,17 @@ export function Shopping(p: { api: Api }) {
     transactions = signal<string[]>([]);
   const state = remote(async (s) => {
     const [lists, products, units] = await Promise.all([
-      p.api.request<Row[]>("/api/v2/shopping-lists", "GET", undefined, s),
+      p.api.v2("/api/v2/shopping-lists", { signal: s }),
       p.api.request<Row[]>("/api/objects/products", "GET", undefined, s),
       p.api.request<Row[]>("/api/objects/quantity_units", "GET", undefined, s),
     ]);
     const id = lists.some((r) => String(r.id) === list()) ? list() : String(lists[0]?.id ?? "");
     if (!s.aborted) list.set(id);
     const result = id
-      ? await p.api.request<Row>(`/api/v2/shopping-lists/${id}`, "GET", undefined, s)
+      ? await p.api.v2("/api/v2/shopping-lists/{shopping_list_id}", {
+          params: { shopping_list_id: id },
+          signal: s,
+        })
       : { items: [] };
     return { lists, products, units, items: result.items as Row[] };
   });
@@ -141,11 +144,12 @@ export function Shopping(p: { api: Api }) {
       for (const item of basket) {
         if (!op.alive()) break;
         try {
-          const result = await p.api.post(
-            `/api/v2/shopping-lists/${list()}/items/${item.id}/purchase`,
+          const result = await p.api.v2(
+            "/api/v2/shopping-lists/{shopping_list_id}/items/{item_id}/purchase",
+            { method: "post", params: { shopping_list_id: list(), item_id: item.id } },
           );
           count++;
-          for (const booking of result.bookings ?? [])
+          for (const booking of result.bookings)
             if (booking.transaction_id && !ids.includes(booking.transaction_id))
               ids.push(booking.transaction_id);
         } catch (e) {

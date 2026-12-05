@@ -146,13 +146,16 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
   /** What is waiting to be acted on: items left on the default list, chores overdue or due today. */
   const counts = remote(async (s) => {
     const [lists, tasks, chores, batteries] = await Promise.all([
-      p.api.request<Row[]>("/api/v2/shopping-lists", "GET", undefined, s),
-      p.api.request<Row>("/api/v2/tasks/overview", "GET", undefined, s),
-      p.api.request<Row>("/api/v2/chores/overview", "GET", undefined, s),
-      p.api.request<Row>("/api/v2/batteries/overview", "GET", undefined, s),
+      p.api.v2("/api/v2/shopping-lists", { signal: s }),
+      p.api.v2("/api/v2/tasks/overview", { signal: s }),
+      p.api.v2("/api/v2/chores/overview", { signal: s }),
+      p.api.v2("/api/v2/batteries/overview", { signal: s }),
     ]);
     const list = lists[0]
-      ? await p.api.request<Row>(`/api/v2/shopping-lists/${lists[0].id}`, "GET", undefined, s)
+      ? await p.api.v2("/api/v2/shopping-lists/{shopping_list_id}", {
+          params: { shopping_list_id: lists[0].id },
+          signal: s,
+        })
       : { items: [] };
     return {
       Shopping: (list.items as Row[]).filter((r) => !r.done).length,

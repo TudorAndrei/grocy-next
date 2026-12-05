@@ -176,7 +176,7 @@ const group = (title: string, count: number) => (
 export function Stock(p: { api: Api }) {
   const state = remote(async (s) => {
     const [overview, products, locations, units] = await Promise.all([
-      p.api.request<Row>("/api/v2/stock/overview", "GET", undefined, s),
+      p.api.v2("/api/v2/stock/overview", { signal: s }),
       p.api.request<Row[]>("/api/objects/products", "GET", undefined, s),
       p.api.request<Row[]>("/api/objects/locations", "GET", undefined, s),
       p.api.request<Row[]>("/api/objects/quantity_units", "GET", undefined, s),
