@@ -15,7 +15,8 @@ test("all products remain findable, never-due dates stay hidden, and disconnect 
   await app.press("Disconnect");
   expect(app.texts()).toContain("Connect your household");
   expect(app.value("API key")).toBe("");
-  expect(app.storage()).toEqual({ "grocy.server": server });
+  expect(app.storage()["grocy.server"]).toBe(server);
+  expect(Object.values(app.storage()).join("")).not.toContain("dev-key");
 });
 test("invalid key gives a recoverable connection error", async () => {
   const app = await open("./App.tsx", {

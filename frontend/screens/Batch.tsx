@@ -1,6 +1,7 @@
 import { signal, Text, View } from "nsh";
 import { Api, positive, type Row } from "../api";
 import { remote, operations, Feedback, LoadState } from "../data";
+import { ScanButton } from "../scanner";
 import {
   Action,
   Choice,
@@ -38,7 +39,8 @@ export function Batch(p: { api: Api; initialMode?: string }) {
     location = signal(""),
     spoiled = signal(false),
     history = signal<Booking[]>([]),
-    lookup = signal(false);
+    lookup = signal(false),
+    scanProblem = signal("");
   const state = remote(async (s) => {
     const [products, units, locations] = await Promise.all([
       p.api.request<Row[]>("/api/objects/products", "GET", undefined, s),
@@ -145,6 +147,14 @@ export function Batch(p: { api: Api; initialMode?: string }) {
                   autoFocus
                 />
               </View>
+              <ScanButton
+                disabled={op.busy()}
+                onProblem={(m) => scanProblem.set(m)}
+                onScan={(code) => {
+                  barcode.set(code);
+                  void findBarcode();
+                }}
+              />
               <Action
                 label={lookup() ? "Looking up…" : "Look up barcode"}
                 icon="scan"
@@ -152,6 +162,7 @@ export function Batch(p: { api: Api; initialMode?: string }) {
                 onPress={() => void findBarcode()}
               />
             </View>
+            {scanProblem() ? <Note error>{scanProblem()}</Note> : null}
             <View class="gap-1.5">
               <Choice
                 label="Batch product"

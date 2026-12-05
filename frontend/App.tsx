@@ -3,6 +3,8 @@ import { Button } from "nsh/base";
 import { Api, message, type Row } from "./api";
 import { changes, remote } from "./data";
 import { Action, Count, dueDays, Field, Heading, Icon, Note, Tabs, type IconName } from "./ui";
+import { AppearanceChoice, restoreAppearance } from "./appearance";
+import { OfflineIndicator } from "./OfflineIndicator";
 import { Nutrition } from "./screens/Nutrition";
 import { Stock } from "./screens/Stock";
 import { Shopping } from "./screens/Shopping";
@@ -20,6 +22,7 @@ function App() {
     key = signal(""),
     error = signal(""),
     connecting = signal(false);
+  restoreAppearance();
   void Storage.getItem("grocy.server")
     .then((value) => {
       if (value && !client()) server.set(value);
@@ -277,7 +280,12 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
                 ) : null}
                 {page() === "Batch" ? <Batch api={p.api} initialMode={batchMode()} /> : null}
                 {page() === "Stock" ? <Stock api={p.api} /> : null}
-                {page() === "Shopping" ? <Shopping api={p.api} /> : null}
+                {page() === "Shopping" ? (
+                  <View class="gap-3">
+                    <OfflineIndicator api={p.api} />
+                    <Shopping api={p.api} />
+                  </View>
+                ) : null}
                 {page() === "Meals" ? <Meals api={p.api} /> : null}
                 {page() === "Chores" ? <Household api={p.api} /> : null}
                 {page() === "Journal" ? <Journal api={p.api} /> : null}
@@ -320,6 +328,7 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
                         )
                       }
                     </Each>
+                    <AppearanceChoice />
                   </View>
                 ) : null}
               </View>

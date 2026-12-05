@@ -31,6 +31,34 @@
       "saffron-soft": "#fdf3d6",
       "selected": "#f1f1ef",
       "rail": "#f6f6f4"
+    },
+    "dark": {
+      "background": "#0c0d0e",
+      "foreground": "#f4f4f2",
+      "card": "#151617",
+      "card-foreground": "#f4f4f2",
+      "popover": "#151617",
+      "popover-foreground": "#f4f4f2",
+      "primary": "#e8a100",
+      "primary-foreground": "#1a1300",
+      "secondary": "#1f2123",
+      "secondary-foreground": "#f4f4f2",
+      "muted": "#1f2123",
+      "muted-foreground": "#a0a4a9",
+      "accent": "#1f2123",
+      "accent-foreground": "#f4f4f2",
+      "destructive": "#ff7a66",
+      "border": "#26282b",
+      "input": "#62666b",
+      "ring": "#e8a100",
+      "ink-soft": "#cfd1d4",
+      "faint": "#6b6f74",
+      "due": "#f2b84b",
+      "due-mark": "#e8a100",
+      "danger-soft": "#3a1814",
+      "saffron-soft": "#2c2308",
+      "selected": "#1f2123",
+      "rail": "#101112"
     }
   }
 }
