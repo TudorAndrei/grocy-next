@@ -3,8 +3,7 @@
 from alembic import op
 from sqlalchemy import CheckConstraint, Integer, inspect
 
-from grocy.db.grocy_references import GROCY_450_REFERENCES
-from grocy.db.reference_triggers import install_reference_triggers
+from grocy.db.migrations.pinned.grocy_4_5_0 import REFERENCES, install_reference_triggers
 
 revision = "20261015_0016"
 down_revision = "20261015_0015"
@@ -23,7 +22,7 @@ def upgrade() -> None:
         bind.exec_driver_sql("SELECT name,sql FROM sqlite_master WHERE type='table'").all()
     )
     changes = {}
-    for table, references in GROCY_450_REFERENCES.items():
+    for table, references in REFERENCES.items():
         if table not in schema:
             continue
         keys = []

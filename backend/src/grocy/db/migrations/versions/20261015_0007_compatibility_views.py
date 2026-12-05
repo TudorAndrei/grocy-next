@@ -2,7 +2,7 @@
 
 from alembic import op
 
-from grocy.db.compatibility_views import install_compatibility_views
+from grocy.db.migrations.pinned.grocy_4_5_0 import install_compatibility_views
 
 revision = "20261015_0007"
 down_revision = "20261015_0006"

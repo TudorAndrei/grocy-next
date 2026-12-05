@@ -6,7 +6,7 @@ from pathlib import Path
 
 from alembic import op
 
-from grocy.db.models.users import ImportedApiKey
+from grocy.db.migrations.pinned import project_models
 
 revision = "20261016_0023"
 down_revision = "20261015_0022"
@@ -16,7 +16,7 @@ depends_on = None
 
 def upgrade() -> None:
     bind = op.get_bind()
-    ImportedApiKey.metadata.tables["grocy_imported_api_keys"].create(bind, checkfirst=True)
+    project_models.create_missing_tables(bind, ["grocy_imported_api_keys"])
     filename = bind.engine.url.database
     if filename and filename != ":memory:":
         database = Path(filename).resolve()

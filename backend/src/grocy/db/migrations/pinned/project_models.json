@@ -1,0 +1,640 @@
+{
+ "comment": "DDL that the project models produced at revision 20261111_0027 (source commit 52caaeb). Revisions 0001, 0002, 0003, and 0023 replay it.",
+ "now": "'@NOW@'",
+ "tables": {
+  "locations": [
+   "\nCREATE TABLE locations (\n\tactive INTEGER DEFAULT 1 NOT NULL, \n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tname VARCHAR(255) NOT NULL, \n\tdescription TEXT, \n\tis_freezer INTEGER DEFAULT 0 NOT NULL, \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tCHECK (active IN (0, 1)), \n\tUNIQUE (name)\n)\n\n"
+  ],
+  "quantity_units": [
+   "\nCREATE TABLE quantity_units (\n\tactive INTEGER DEFAULT 1 NOT NULL, \n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tname VARCHAR(255) NOT NULL, \n\tdescription TEXT, \n\tname_plural VARCHAR(255), \n\tplural_forms TEXT, \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tCHECK (active IN (0, 1)), \n\tUNIQUE (name)\n)\n\n"
+  ],
+  "product_groups": [
+   "\nCREATE TABLE product_groups (\n\tactive INTEGER DEFAULT 1 NOT NULL, \n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tname VARCHAR(255) NOT NULL, \n\tdescription TEXT, \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tCHECK (active IN (0, 1)), \n\tUNIQUE (name)\n)\n\n"
+  ],
+  "shopping_locations": [
+   "\nCREATE TABLE shopping_locations (\n\tactive INTEGER DEFAULT 1 NOT NULL, \n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tname VARCHAR(255) NOT NULL, \n\tdescription TEXT, \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tCHECK (active IN (0, 1)), \n\tUNIQUE (name)\n)\n\n"
+  ],
+  "equipment": [
+   "\nCREATE TABLE equipment (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tname VARCHAR(255) NOT NULL, \n\tdescription TEXT, \n\tinstruction_manual_file_name VARCHAR(255), \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tUNIQUE (name)\n)\n\n"
+  ],
+  "task_categories": [
+   "\nCREATE TABLE task_categories (\n\tactive INTEGER DEFAULT 1 NOT NULL, \n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tname VARCHAR(255) NOT NULL, \n\tdescription TEXT, \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tCHECK (active IN (0, 1)), \n\tUNIQUE (name)\n)\n\n"
+  ],
+  "batteries": [
+   "\nCREATE TABLE batteries (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tname VARCHAR(255) NOT NULL, \n\tdescription TEXT, \n\tused_in VARCHAR(255), \n\tcharge_interval_days INTEGER DEFAULT 0 NOT NULL, \n\tactive INTEGER DEFAULT 1 NOT NULL, \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tCHECK (active IN (0, 1)), \n\tUNIQUE (name)\n)\n\n",
+   "CREATE INDEX ix_batteries_performance1 ON batteries (id, active)"
+  ],
+  "meal_plan_sections": [
+   "\nCREATE TABLE meal_plan_sections (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tname VARCHAR(255) NOT NULL, \n\tsort_number INTEGER, \n\ttime_info VARCHAR(255), \n\ttime_hms VARCHAR(16), \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tUNIQUE (name)\n)\n\n"
+  ],
+  "user_settings": [
+   "\nCREATE TABLE user_settings (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tuser_id INTEGER NOT NULL, \n\t\"key\" VARCHAR(255) NOT NULL, \n\tvalue TEXT, \n\trow_updated_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tCONSTRAINT uq_user_setting UNIQUE (user_id, \"key\")\n)\n\n"
+  ],
+  "userfield_values": [
+   "\nCREATE TABLE userfield_values (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tfield_id INTEGER NOT NULL, \n\tobject_id TEXT NOT NULL, \n\tvalue TEXT NOT NULL, \n\tentity VARCHAR(128), \n\tname VARCHAR(255), \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tCONSTRAINT uq_userfield_value_identity UNIQUE (field_id, object_id)\n)\n\n"
+  ],
+  "userfields": [
+   "\nCREATE TABLE userfields (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tentity VARCHAR(128) NOT NULL, \n\tname VARCHAR(255) NOT NULL, \n\tcaption VARCHAR(255) NOT NULL, \n\ttype VARCHAR(64) NOT NULL, \n\tinput_required INTEGER DEFAULT 0 NOT NULL, \n\tdefault_value TEXT, \n\tshow_as_column_in_tables INTEGER DEFAULT 0 NOT NULL, \n\tconfig TEXT, \n\tsort_number INTEGER, \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tCHECK (input_required IN (0, 1)), \n\tUNIQUE (entity, name)\n)\n\n"
+  ],
+  "userentities": [
+   "\nCREATE TABLE userentities (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tname VARCHAR(255) NOT NULL, \n\tcaption VARCHAR(255) NOT NULL, \n\tdescription TEXT, \n\tshow_in_sidebar_menu INTEGER DEFAULT 1 NOT NULL, \n\ticon_css_class VARCHAR(255), \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tUNIQUE (name)\n)\n\n"
+  ],
+  "shopping_lists": [
+   "\nCREATE TABLE shopping_lists (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tname VARCHAR(255) NOT NULL, \n\tdescription TEXT, \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tUNIQUE (name)\n)\n\n"
+  ],
+  "cache__products_average_price": [
+   "\nCREATE TABLE cache__products_average_price (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tproduct_id INTEGER, \n\tprice NUMERIC(15, 6), \n\tUNIQUE (product_id)\n)\n\n"
+  ],
+  "cache__products_last_purchased": [
+   "\nCREATE TABLE cache__products_last_purchased (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tproduct_id INTEGER, \n\tamount NUMERIC(15, 6), \n\tbest_before_date DATE, \n\tpurchased_date DATE, \n\tprice NUMERIC(15, 6), \n\tlocation_id INTEGER, \n\tshopping_location_id INTEGER, \n\tUNIQUE (product_id)\n)\n\n"
+  ],
+  "users": [
+   "\nCREATE TABLE users (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tusername VARCHAR(255) NOT NULL, \n\tfirst_name VARCHAR(255), \n\tlast_name VARCHAR(255), \n\tpassword VARCHAR(255) NOT NULL, \n\tpicture_file_name VARCHAR(255), \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tUNIQUE (username)\n)\n\n"
+  ],
+  "api_keys": [
+   "\nCREATE TABLE api_keys (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tapi_key VARCHAR(255) NOT NULL, \n\tuser_id INTEGER NOT NULL, \n\tlast_used DATETIME, \n\texpires DATETIME, \n\tkey_type VARCHAR(64) DEFAULT 'default' NOT NULL, \n\tdescription TEXT, \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tUNIQUE (api_key)\n)\n\n"
+  ],
+  "user_permissions": [
+   "\nCREATE TABLE user_permissions (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tuser_id INTEGER NOT NULL, \n\tpermission_id INTEGER NOT NULL, \n\tUNIQUE (user_id, permission_id)\n)\n\n"
+  ],
+  "products": [
+   "\nCREATE TABLE products (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tname VARCHAR(255) NOT NULL, \n\tdescription TEXT, \n\tlocation_id INTEGER NOT NULL, \n\tqu_id_purchase INTEGER NOT NULL, \n\tqu_id_stock INTEGER NOT NULL, \n\tqu_factor_purchase_to_stock NUMERIC(15, 6) DEFAULT 1 NOT NULL, \n\tmin_stock_amount INTEGER DEFAULT 0 NOT NULL, \n\tdefault_best_before_days INTEGER DEFAULT 0 NOT NULL, \n\tproduct_group_id INTEGER, \n\tactive INTEGER DEFAULT 1 NOT NULL, \n\tpicture_file_name VARCHAR(255), \n\tparent_product_id INTEGER, \n\tshopping_location_id INTEGER, \n\tdefault_consume_location_id INTEGER, \n\ttare_weight REAL DEFAULT 0 NOT NULL, \n\tdefault_best_before_days_after_open INTEGER DEFAULT 0 NOT NULL, \n\tenable_tare_weight_handling INTEGER DEFAULT 0 NOT NULL, \n\tnot_check_stock_fulfillment_for_recipes INTEGER DEFAULT 0, \n\ttreat_opened_as_out_of_stock INTEGER DEFAULT 1 NOT NULL, \n\tauto_reprint_stock_label INTEGER DEFAULT 0 NOT NULL, \n\tno_own_stock INTEGER DEFAULT 0 NOT NULL, \n\tshould_not_be_frozen INTEGER DEFAULT 0 NOT NULL, \n\tmove_on_open INTEGER DEFAULT 0 NOT NULL, \n\tdefault_best_before_days_after_freezing INTEGER DEFAULT 0 NOT NULL, \n\tdefault_best_before_days_after_thawing INTEGER DEFAULT 0 NOT NULL, \n\tcalories INTEGER, \n\tcumulate_min_stock_amount_of_sub_products INTEGER DEFAULT 0, \n\tdue_type INTEGER DEFAULT 1 NOT NULL, \n\tquick_consume_amount REAL DEFAULT 1 NOT NULL, \n\tquick_open_amount REAL DEFAULT 1 NOT NULL, \n\thide_on_stock_overview INTEGER DEFAULT 0 NOT NULL, \n\tdefault_stock_label_type INTEGER DEFAULT 0 NOT NULL, \n\tqu_id_consume INTEGER, \n\tqu_id_price INTEGER, \n\tdisable_open INTEGER DEFAULT 0 NOT NULL, \n\tdefault_purchase_price_type INTEGER DEFAULT 1 NOT NULL, \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tCHECK (active IN (0, 1)), \n\tCHECK (due_type IN (1, 2)), \n\tCHECK (hide_on_stock_overview IN (0, 1)), \n\tCHECK (should_not_be_frozen IN (0, 1)), \n\tCHECK (treat_opened_as_out_of_stock IN (0, 1)), \n\tCHECK (no_own_stock IN (0, 1)), \n\tCHECK (move_on_open IN (0, 1)), \n\tCHECK (auto_reprint_stock_label IN (0, 1)), \n\tCHECK (disable_open IN (0, 1)), \n\tCHECK (default_purchase_price_type IN (1, 2, 3)), \n\tUNIQUE (name)\n)\n\n",
+   "CREATE INDEX ix_products_performance1 ON products (parent_product_id)",
+   "CREATE INDEX ix_products_performance2 ON products (CASE WHEN parent_product_id IS NULL THEN id ELSE parent_product_id END, active)"
+  ],
+  "tasks": [
+   "\nCREATE TABLE tasks (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tname VARCHAR(255) NOT NULL, \n\tdescription TEXT, \n\tdue_date DATETIME, \n\tdone INTEGER DEFAULT 0 NOT NULL, \n\tdone_timestamp DATETIME, \n\tcategory_id INTEGER, \n\tassigned_to_user_id INTEGER, \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tCHECK (done IN (0, 1))\n)\n\n"
+  ],
+  "battery_charge_cycles": [
+   "\nCREATE TABLE battery_charge_cycles (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tbattery_id INTEGER NOT NULL, \n\ttracked_time DATETIME, \n\tundone INTEGER DEFAULT 0 NOT NULL, \n\tundone_timestamp DATETIME, \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tCHECK (undone IN (0, 1))\n)\n\n"
+  ],
+  "userobjects": [
+   "\nCREATE TABLE userobjects (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tuserentity_id INTEGER NOT NULL, \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime'))\n)\n\n"
+  ],
+  "grocy_imported_api_keys": [
+   "\nCREATE TABLE grocy_imported_api_keys (\n\tapi_key_id INTEGER NOT NULL, \n\tPRIMARY KEY (api_key_id), \n\tFOREIGN KEY(api_key_id) REFERENCES api_keys (id) ON DELETE CASCADE\n)\n\n"
+  ],
+  "product_barcodes": [
+   "\nCREATE TABLE product_barcodes (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tproduct_id INTEGER NOT NULL, \n\tbarcode VARCHAR(255) NOT NULL, \n\tqu_id INTEGER, \n\tamount REAL, \n\tnote TEXT, \n\tshopping_location_id INTEGER, \n\tlast_price NUMERIC(15, 6), \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tCONSTRAINT uq_product_barcodes_barcode UNIQUE (barcode)\n)\n\n"
+  ],
+  "chores": [
+   "\nCREATE TABLE chores (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tname VARCHAR(255) NOT NULL, \n\tdescription TEXT, \n\tperiod_type VARCHAR(32) NOT NULL, \n\tperiod_days INTEGER, \n\tperiod_interval INTEGER DEFAULT 1 NOT NULL, \n\tactive INTEGER DEFAULT 1 NOT NULL, \n\tperiod_config VARCHAR(255), \n\ttrack_date_only INTEGER DEFAULT 0, \n\trollover INTEGER DEFAULT 0, \n\tassignment_type VARCHAR(64), \n\tassignment_config TEXT, \n\tnext_execution_assigned_to_user_id INTEGER, \n\tstart_date DATETIME, \n\trescheduled_date DATETIME, \n\trescheduled_next_execution_assigned_to_user_id INTEGER, \n\tconsume_product_on_execution INTEGER DEFAULT 0 NOT NULL, \n\tproduct_id INTEGER, \n\tproduct_amount REAL, \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tCHECK (period_interval > 0), \n\tCHECK (active IN (0, 1)), \n\tUNIQUE (name)\n)\n\n",
+   "CREATE INDEX ix_chores_performance1 ON chores (id, active)"
+  ],
+  "product_nutrition": [
+   "\nCREATE TABLE product_nutrition (\n\tid INTEGER NOT NULL, \n\tproduct_id INTEGER NOT NULL, \n\tbarcode VARCHAR(255), \n\trevision INTEGER NOT NULL, \n\tis_current INTEGER NOT NULL, \n\tbasis_quantity NUMERIC(15, 6) NOT NULL, \n\tbasis_unit VARCHAR(32) NOT NULL, \n\tserving_size_quantity NUMERIC(15, 6), \n\tserving_size_unit VARCHAR(32), \n\tenergy_kj NUMERIC(15, 6), \n\tenergy_kcal NUMERIC(15, 6), \n\tprotein_g NUMERIC(15, 6), \n\tcarbohydrates_g NUMERIC(15, 6), \n\tsugars_g NUMERIC(15, 6), \n\tfat_g NUMERIC(15, 6), \n\tsaturated_fat_g NUMERIC(15, 6), \n\tfiber_g NUMERIC(15, 6), \n\tsalt_g NUMERIC(15, 6), \n\tmonounsaturated_fat_g NUMERIC(15, 6), \n\tpolyunsaturated_fat_g NUMERIC(15, 6), \n\ttrans_fat_g NUMERIC(15, 6), \n\tcholesterol_mg NUMERIC(15, 6), \n\tsodium_mg NUMERIC(15, 6), \n\tpolyols_g NUMERIC(15, 6), \n\tstarch_g NUMERIC(15, 6), \n\tadded_sugars_g NUMERIC(15, 6), \n\tvitamin_a_ug NUMERIC(15, 6), \n\tvitamin_d_ug NUMERIC(15, 6), \n\tvitamin_e_mg NUMERIC(15, 6), \n\tvitamin_k_ug NUMERIC(15, 6), \n\tvitamin_c_mg NUMERIC(15, 6), \n\tthiamin_mg NUMERIC(15, 6), \n\triboflavin_mg NUMERIC(15, 6), \n\tniacin_mg NUMERIC(15, 6), \n\tvitamin_b6_mg NUMERIC(15, 6), \n\tfolate_ug NUMERIC(15, 6), \n\tvitamin_b12_ug NUMERIC(15, 6), \n\tbiotin_ug NUMERIC(15, 6), \n\tpantothenic_acid_mg NUMERIC(15, 6), \n\tpotassium_mg NUMERIC(15, 6), \n\tchloride_mg NUMERIC(15, 6), \n\tcalcium_mg NUMERIC(15, 6), \n\tphosphorus_mg NUMERIC(15, 6), \n\tmagnesium_mg NUMERIC(15, 6), \n\tiron_mg NUMERIC(15, 6), \n\tzinc_mg NUMERIC(15, 6), \n\tcopper_mg NUMERIC(15, 6), \n\tmanganese_mg NUMERIC(15, 6), \n\tfluoride_mg NUMERIC(15, 6), \n\tselenium_ug NUMERIC(15, 6), \n\tchromium_ug NUMERIC(15, 6), \n\tmolybdenum_ug NUMERIC(15, 6), \n\tiodine_ug NUMERIC(15, 6), \n\tallergens_json TEXT, \n\tsource_type VARCHAR(64), \n\tsource_barcode VARCHAR(255), \n\tsource_note TEXT, \n\tupdated_by INTEGER, \n\tcreated_at DATETIME DEFAULT (datetime('now', 'localtime')) NOT NULL, \n\tupdated_at DATETIME DEFAULT (datetime('now', 'localtime')) NOT NULL, \n\tPRIMARY KEY (id), \n\tFOREIGN KEY(product_id) REFERENCES products (id)\n)\n\n"
+  ],
+  "nutrition_proposals": [
+   "\nCREATE TABLE nutrition_proposals (\n\tid INTEGER NOT NULL, \n\tproduct_id INTEGER NOT NULL, \n\texpected_revision INTEGER, \n\tbarcode VARCHAR(255), \n\tpayload_json TEXT NOT NULL, \n\tstatus VARCHAR(32) NOT NULL, \n\tconflict_reason TEXT, \n\tcreated_by INTEGER, \n\tapproved_by INTEGER, \n\texpires_at DATETIME, \n\tcreated_at DATETIME DEFAULT (datetime('now', 'localtime')) NOT NULL, \n\tdecided_at DATETIME, \n\tPRIMARY KEY (id), \n\tFOREIGN KEY(product_id) REFERENCES products (id)\n)\n\n"
+  ],
+  "recipes": [
+   "\nCREATE TABLE recipes (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tname VARCHAR(255) NOT NULL, \n\tdescription TEXT, \n\tbase_servings INTEGER DEFAULT 1, \n\tdesired_servings INTEGER DEFAULT 1, \n\tnot_check_stock_fulfillment INTEGER DEFAULT 0 NOT NULL, \n\ttype VARCHAR(32) DEFAULT 'normal', \n\tpicture_file_name VARCHAR(255), \n\tnot_check_shoppinglist INTEGER DEFAULT 0 NOT NULL, \n\tproduct_id INTEGER, \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime'))\n)\n\n",
+   "CREATE INDEX ix_recipes ON recipes (name, type)"
+  ],
+  "shopping_list": [
+   "\nCREATE TABLE shopping_list (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tproduct_id INTEGER, \n\tnote TEXT, \n\tamount NUMERIC(15, 6) DEFAULT 0 NOT NULL, \n\tshopping_list_id INTEGER DEFAULT 1, \n\tdone INTEGER DEFAULT 0, \n\tqu_id INTEGER, \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime'))\n)\n\n"
+  ],
+  "stock": [
+   "\nCREATE TABLE stock (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tproduct_id INTEGER NOT NULL, \n\tamount NUMERIC(15, 6) NOT NULL, \n\tbest_before_date DATE, \n\tpurchased_date DATE DEFAULT (datetime('now', 'localtime')), \n\tstock_id VARCHAR(64) NOT NULL, \n\tprice NUMERIC(15, 6), \n\topen INTEGER DEFAULT 0 NOT NULL, \n\topened_date DATETIME, \n\tlocation_id INTEGER, \n\tshopping_location_id INTEGER, \n\tnote TEXT, \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tCHECK (open IN (0, 1))\n)\n\n",
+   "CREATE INDEX ix_stock_performance1 ON stock (product_id, open, best_before_date, amount)"
+  ],
+  "quantity_unit_conversions": [
+   "\nCREATE TABLE quantity_unit_conversions (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tfrom_qu_id INTEGER NOT NULL, \n\tto_qu_id INTEGER NOT NULL, \n\tfactor REAL NOT NULL, \n\tproduct_id INTEGER, \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tCONSTRAINT uq_qu_conversion_scope UNIQUE (from_qu_id, to_qu_id, product_id)\n)\n\n"
+  ],
+  "chores_log": [
+   "\nCREATE TABLE chores_log (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tchore_id INTEGER NOT NULL, \n\ttracked_time DATETIME, \n\tscheduled_execution_time DATETIME, \n\tdone_by_user_id INTEGER, \n\tundone INTEGER DEFAULT 0 NOT NULL, \n\tskipped INTEGER DEFAULT 0 NOT NULL, \n\tundone_timestamp DATETIME, \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tCHECK (undone IN (0, 1)), \n\tCHECK (skipped IN (0, 1))\n)\n\n",
+   "CREATE INDEX ix_chores_log_performance1 ON chores_log (chore_id, undone, tracked_time)"
+  ],
+  "meal_plan": [
+   "\nCREATE TABLE meal_plan (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tday DATE NOT NULL, \n\ttype VARCHAR(32) DEFAULT 'recipe', \n\trecipe_id INTEGER, \n\trecipe_servings INTEGER DEFAULT 1, \n\tproduct_id INTEGER, \n\tproduct_amount REAL DEFAULT 0, \n\tproduct_qu_id INTEGER, \n\tnote TEXT, \n\tsection_id INTEGER DEFAULT (-1) NOT NULL, \n\tdone INTEGER DEFAULT 0 NOT NULL, \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tCHECK (done IN (0, 1))\n)\n\n"
+  ],
+  "nutrition_evidence": [
+   "\nCREATE TABLE nutrition_evidence (\n\tid INTEGER NOT NULL, \n\tnutrition_id INTEGER NOT NULL, \n\trevision INTEGER NOT NULL, \n\tsource_type VARCHAR(64) NOT NULL, \n\tphoto_path VARCHAR(1024), \n\texternal_url VARCHAR(1024), \n\tbarcode VARCHAR(255), \n\tnotes TEXT, \n\tcontributor_id INTEGER, \n\tcreated_at DATETIME DEFAULT (datetime('now', 'localtime')) NOT NULL, \n\tPRIMARY KEY (id), \n\tFOREIGN KEY(nutrition_id) REFERENCES product_nutrition (id)\n)\n\n"
+  ],
+  "recipes_pos": [
+   "\nCREATE TABLE recipes_pos (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\trecipe_id INTEGER NOT NULL, \n\tproduct_id INTEGER NOT NULL, \n\tamount REAL DEFAULT 0 NOT NULL, \n\tqu_id INTEGER, \n\tonly_check_single_unit_in_stock INTEGER DEFAULT 0 NOT NULL, \n\tingredient_group VARCHAR(255), \n\tnote TEXT, \n\tnot_check_stock_fulfillment INTEGER DEFAULT 0 NOT NULL, \n\tvariable_amount VARCHAR(255), \n\tprice_factor REAL DEFAULT 1 NOT NULL, \n\tround_up INTEGER DEFAULT 0 NOT NULL, \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tCHECK (round_up IN (0, 1))\n)\n\n"
+  ],
+  "recipes_nestings": [
+   "\nCREATE TABLE recipes_nestings (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\trecipe_id INTEGER NOT NULL, \n\tincludes_recipe_id INTEGER NOT NULL, \n\tservings INTEGER DEFAULT 1, \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tUNIQUE (recipe_id, includes_recipe_id)\n)\n\n"
+  ],
+  "stock_log": [
+   "\nCREATE TABLE stock_log (\n\tid INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \n\tproduct_id INTEGER NOT NULL, \n\tamount NUMERIC(15, 6) NOT NULL, \n\tbest_before_date DATE, \n\tpurchased_date DATE, \n\tused_date DATE, \n\tspoiled INTEGER DEFAULT 0 NOT NULL, \n\tstock_id VARCHAR(64) NOT NULL, \n\ttransaction_type VARCHAR(64) NOT NULL, \n\tprice NUMERIC(15, 6), \n\tundone INTEGER DEFAULT 0 NOT NULL, \n\tundone_timestamp DATETIME, \n\topened_date DATETIME, \n\tlocation_id INTEGER, \n\tcorrelation_id VARCHAR(64), \n\ttransaction_id VARCHAR(64), \n\tstock_row_id INTEGER, \n\tshopping_location_id INTEGER, \n\tuser_id INTEGER NOT NULL, \n\tnote TEXT, \n\tundo_data TEXT, \n\trecipe_id INTEGER, \n\trow_created_timestamp DATETIME DEFAULT (datetime('now', 'localtime')), \n\tCHECK (undone IN (0, 1))\n)\n\n",
+   "CREATE INDEX ix_stock_log_performance1 ON stock_log (stock_id, transaction_type, amount)",
+   "CREATE INDEX ix_stock_log_performance2 ON stock_log (product_id, best_before_date, purchased_date, transaction_type, stock_id, undone)"
+  ],
+  "nutrition_revisions": [
+   "\nCREATE TABLE nutrition_revisions (\n\tid INTEGER NOT NULL, \n\tproduct_id INTEGER NOT NULL, \n\tnutrition_id INTEGER NOT NULL, \n\trevision INTEGER NOT NULL, \n\tbarcode VARCHAR(255), \n\tbasis_quantity NUMERIC(15, 6) NOT NULL, \n\tbasis_unit VARCHAR(32) NOT NULL, \n\tnutrients_json TEXT NOT NULL, \n\tallergens_json TEXT, \n\torigin VARCHAR(32) NOT NULL, \n\treview_status VARCHAR(32) NOT NULL, \n\tchange_summary TEXT, \n\tactor_id INTEGER, \n\tevidence_id INTEGER, \n\tcreated_at DATETIME DEFAULT (datetime('now', 'localtime')) NOT NULL, \n\tPRIMARY KEY (id), \n\tFOREIGN KEY(product_id) REFERENCES products (id), \n\tFOREIGN KEY(nutrition_id) REFERENCES product_nutrition (id), \n\tFOREIGN KEY(evidence_id) REFERENCES nutrition_evidence (id)\n)\n\n"
+  ]
+ },
+ "drop": [
+  "\nDROP TABLE nutrition_revisions",
+  "\nDROP TABLE stock_log",
+  "\nDROP TABLE recipes_nestings",
+  "\nDROP TABLE recipes_pos",
+  "\nDROP TABLE nutrition_evidence",
+  "\nDROP TABLE meal_plan",
+  "\nDROP TABLE chores_log",
+  "\nDROP TABLE quantity_unit_conversions",
+  "\nDROP TABLE stock",
+  "\nDROP TABLE shopping_list",
+  "\nDROP TABLE recipes",
+  "\nDROP TABLE nutrition_proposals",
+  "\nDROP TABLE product_nutrition",
+  "\nDROP TABLE chores",
+  "\nDROP TABLE product_barcodes",
+  "\nDROP TABLE grocy_imported_api_keys",
+  "\nDROP TABLE userobjects",
+  "\nDROP TABLE battery_charge_cycles",
+  "\nDROP TABLE tasks",
+  "\nDROP TABLE products",
+  "\nDROP TABLE user_permissions",
+  "\nDROP TABLE api_keys",
+  "\nDROP TABLE users",
+  "\nDROP TABLE cache__products_last_purchased",
+  "\nDROP TABLE cache__products_average_price",
+  "\nDROP TABLE shopping_lists",
+  "\nDROP TABLE userentities",
+  "\nDROP TABLE userfields",
+  "\nDROP TABLE userfield_values",
+  "\nDROP TABLE user_settings",
+  "\nDROP TABLE meal_plan_sections",
+  "\nDROP TABLE batteries",
+  "\nDROP TABLE task_categories",
+  "\nDROP TABLE equipment",
+  "\nDROP TABLE shopping_locations",
+  "\nDROP TABLE product_groups",
+  "\nDROP TABLE quantity_units",
+  "\nDROP TABLE locations"
+ ],
+ "columns": {
+  "api_keys": {
+   "id": "ALTER TABLE api_keys ADD COLUMN id INTEGER NOT NULL",
+   "api_key": "ALTER TABLE api_keys ADD COLUMN api_key VARCHAR(255) NOT NULL",
+   "user_id": "ALTER TABLE api_keys ADD COLUMN user_id INTEGER NOT NULL",
+   "last_used": "ALTER TABLE api_keys ADD COLUMN last_used DATETIME",
+   "expires": "ALTER TABLE api_keys ADD COLUMN expires DATETIME",
+   "key_type": "ALTER TABLE api_keys ADD COLUMN key_type VARCHAR(64) DEFAULT 'default' NOT NULL",
+   "description": "ALTER TABLE api_keys ADD COLUMN description TEXT",
+   "row_created_timestamp": "ALTER TABLE api_keys ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "batteries": {
+   "id": "ALTER TABLE batteries ADD COLUMN id INTEGER NOT NULL",
+   "name": "ALTER TABLE batteries ADD COLUMN name VARCHAR(255) NOT NULL",
+   "description": "ALTER TABLE batteries ADD COLUMN description TEXT",
+   "used_in": "ALTER TABLE batteries ADD COLUMN used_in VARCHAR(255)",
+   "charge_interval_days": "ALTER TABLE batteries ADD COLUMN charge_interval_days INTEGER DEFAULT 0 NOT NULL",
+   "active": "ALTER TABLE batteries ADD COLUMN active INTEGER DEFAULT 1 NOT NULL",
+   "row_created_timestamp": "ALTER TABLE batteries ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "cache__products_average_price": {
+   "id": "ALTER TABLE cache__products_average_price ADD COLUMN id INTEGER NOT NULL",
+   "product_id": "ALTER TABLE cache__products_average_price ADD COLUMN product_id INTEGER",
+   "price": "ALTER TABLE cache__products_average_price ADD COLUMN price NUMERIC(15, 6)"
+  },
+  "cache__products_last_purchased": {
+   "id": "ALTER TABLE cache__products_last_purchased ADD COLUMN id INTEGER NOT NULL",
+   "product_id": "ALTER TABLE cache__products_last_purchased ADD COLUMN product_id INTEGER",
+   "amount": "ALTER TABLE cache__products_last_purchased ADD COLUMN amount NUMERIC(15, 6)",
+   "best_before_date": "ALTER TABLE cache__products_last_purchased ADD COLUMN best_before_date DATE",
+   "purchased_date": "ALTER TABLE cache__products_last_purchased ADD COLUMN purchased_date DATE",
+   "price": "ALTER TABLE cache__products_last_purchased ADD COLUMN price NUMERIC(15, 6)",
+   "location_id": "ALTER TABLE cache__products_last_purchased ADD COLUMN location_id INTEGER",
+   "shopping_location_id": "ALTER TABLE cache__products_last_purchased ADD COLUMN shopping_location_id INTEGER"
+  },
+  "equipment": {
+   "id": "ALTER TABLE equipment ADD COLUMN id INTEGER NOT NULL",
+   "name": "ALTER TABLE equipment ADD COLUMN name VARCHAR(255) NOT NULL",
+   "description": "ALTER TABLE equipment ADD COLUMN description TEXT",
+   "instruction_manual_file_name": "ALTER TABLE equipment ADD COLUMN instruction_manual_file_name VARCHAR(255)",
+   "row_created_timestamp": "ALTER TABLE equipment ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "locations": {
+   "active": "ALTER TABLE locations ADD COLUMN active INTEGER DEFAULT 1 NOT NULL",
+   "id": "ALTER TABLE locations ADD COLUMN id INTEGER NOT NULL",
+   "name": "ALTER TABLE locations ADD COLUMN name VARCHAR(255) NOT NULL",
+   "description": "ALTER TABLE locations ADD COLUMN description TEXT",
+   "is_freezer": "ALTER TABLE locations ADD COLUMN is_freezer INTEGER DEFAULT 0 NOT NULL",
+   "row_created_timestamp": "ALTER TABLE locations ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "meal_plan_sections": {
+   "id": "ALTER TABLE meal_plan_sections ADD COLUMN id INTEGER NOT NULL",
+   "name": "ALTER TABLE meal_plan_sections ADD COLUMN name VARCHAR(255) NOT NULL",
+   "sort_number": "ALTER TABLE meal_plan_sections ADD COLUMN sort_number INTEGER",
+   "time_info": "ALTER TABLE meal_plan_sections ADD COLUMN time_info VARCHAR(255)",
+   "time_hms": "ALTER TABLE meal_plan_sections ADD COLUMN time_hms VARCHAR(16)",
+   "row_created_timestamp": "ALTER TABLE meal_plan_sections ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "product_groups": {
+   "active": "ALTER TABLE product_groups ADD COLUMN active INTEGER DEFAULT 1 NOT NULL",
+   "id": "ALTER TABLE product_groups ADD COLUMN id INTEGER NOT NULL",
+   "name": "ALTER TABLE product_groups ADD COLUMN name VARCHAR(255) NOT NULL",
+   "description": "ALTER TABLE product_groups ADD COLUMN description TEXT",
+   "row_created_timestamp": "ALTER TABLE product_groups ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "quantity_units": {
+   "active": "ALTER TABLE quantity_units ADD COLUMN active INTEGER DEFAULT 1 NOT NULL",
+   "id": "ALTER TABLE quantity_units ADD COLUMN id INTEGER NOT NULL",
+   "name": "ALTER TABLE quantity_units ADD COLUMN name VARCHAR(255) NOT NULL",
+   "description": "ALTER TABLE quantity_units ADD COLUMN description TEXT",
+   "name_plural": "ALTER TABLE quantity_units ADD COLUMN name_plural VARCHAR(255)",
+   "plural_forms": "ALTER TABLE quantity_units ADD COLUMN plural_forms TEXT",
+   "row_created_timestamp": "ALTER TABLE quantity_units ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "shopping_lists": {
+   "id": "ALTER TABLE shopping_lists ADD COLUMN id INTEGER NOT NULL",
+   "name": "ALTER TABLE shopping_lists ADD COLUMN name VARCHAR(255) NOT NULL",
+   "description": "ALTER TABLE shopping_lists ADD COLUMN description TEXT",
+   "row_created_timestamp": "ALTER TABLE shopping_lists ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "shopping_locations": {
+   "active": "ALTER TABLE shopping_locations ADD COLUMN active INTEGER DEFAULT 1 NOT NULL",
+   "id": "ALTER TABLE shopping_locations ADD COLUMN id INTEGER NOT NULL",
+   "name": "ALTER TABLE shopping_locations ADD COLUMN name VARCHAR(255) NOT NULL",
+   "description": "ALTER TABLE shopping_locations ADD COLUMN description TEXT",
+   "row_created_timestamp": "ALTER TABLE shopping_locations ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "task_categories": {
+   "active": "ALTER TABLE task_categories ADD COLUMN active INTEGER DEFAULT 1 NOT NULL",
+   "id": "ALTER TABLE task_categories ADD COLUMN id INTEGER NOT NULL",
+   "name": "ALTER TABLE task_categories ADD COLUMN name VARCHAR(255) NOT NULL",
+   "description": "ALTER TABLE task_categories ADD COLUMN description TEXT",
+   "row_created_timestamp": "ALTER TABLE task_categories ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "user_permissions": {
+   "id": "ALTER TABLE user_permissions ADD COLUMN id INTEGER NOT NULL",
+   "user_id": "ALTER TABLE user_permissions ADD COLUMN user_id INTEGER NOT NULL",
+   "permission_id": "ALTER TABLE user_permissions ADD COLUMN permission_id INTEGER NOT NULL"
+  },
+  "user_settings": {
+   "id": "ALTER TABLE user_settings ADD COLUMN id INTEGER NOT NULL",
+   "user_id": "ALTER TABLE user_settings ADD COLUMN user_id INTEGER NOT NULL",
+   "key": "ALTER TABLE user_settings ADD COLUMN \"key\" VARCHAR(255) NOT NULL",
+   "value": "ALTER TABLE user_settings ADD COLUMN value TEXT",
+   "row_updated_timestamp": "ALTER TABLE user_settings ADD COLUMN row_updated_timestamp DATETIME",
+   "row_created_timestamp": "ALTER TABLE user_settings ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "userentities": {
+   "id": "ALTER TABLE userentities ADD COLUMN id INTEGER NOT NULL",
+   "name": "ALTER TABLE userentities ADD COLUMN name VARCHAR(255) NOT NULL",
+   "caption": "ALTER TABLE userentities ADD COLUMN caption VARCHAR(255) NOT NULL",
+   "description": "ALTER TABLE userentities ADD COLUMN description TEXT",
+   "show_in_sidebar_menu": "ALTER TABLE userentities ADD COLUMN show_in_sidebar_menu INTEGER DEFAULT 1 NOT NULL",
+   "icon_css_class": "ALTER TABLE userentities ADD COLUMN icon_css_class VARCHAR(255)",
+   "row_created_timestamp": "ALTER TABLE userentities ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "userfield_values": {
+   "id": "ALTER TABLE userfield_values ADD COLUMN id INTEGER NOT NULL",
+   "field_id": "ALTER TABLE userfield_values ADD COLUMN field_id INTEGER NOT NULL",
+   "object_id": "ALTER TABLE userfield_values ADD COLUMN object_id TEXT NOT NULL",
+   "value": "ALTER TABLE userfield_values ADD COLUMN value TEXT NOT NULL",
+   "entity": "ALTER TABLE userfield_values ADD COLUMN entity VARCHAR(128)",
+   "name": "ALTER TABLE userfield_values ADD COLUMN name VARCHAR(255)",
+   "row_created_timestamp": "ALTER TABLE userfield_values ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "userfields": {
+   "id": "ALTER TABLE userfields ADD COLUMN id INTEGER NOT NULL",
+   "entity": "ALTER TABLE userfields ADD COLUMN entity VARCHAR(128) NOT NULL",
+   "name": "ALTER TABLE userfields ADD COLUMN name VARCHAR(255) NOT NULL",
+   "caption": "ALTER TABLE userfields ADD COLUMN caption VARCHAR(255) NOT NULL",
+   "type": "ALTER TABLE userfields ADD COLUMN type VARCHAR(64) DEFAULT 'text' NOT NULL",
+   "input_required": "ALTER TABLE userfields ADD COLUMN input_required INTEGER DEFAULT 0 NOT NULL",
+   "default_value": "ALTER TABLE userfields ADD COLUMN default_value TEXT",
+   "show_as_column_in_tables": "ALTER TABLE userfields ADD COLUMN show_as_column_in_tables INTEGER DEFAULT 0 NOT NULL",
+   "config": "ALTER TABLE userfields ADD COLUMN config TEXT",
+   "sort_number": "ALTER TABLE userfields ADD COLUMN sort_number INTEGER",
+   "row_created_timestamp": "ALTER TABLE userfields ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "users": {
+   "id": "ALTER TABLE users ADD COLUMN id INTEGER NOT NULL",
+   "username": "ALTER TABLE users ADD COLUMN username VARCHAR(255) NOT NULL",
+   "first_name": "ALTER TABLE users ADD COLUMN first_name VARCHAR(255)",
+   "last_name": "ALTER TABLE users ADD COLUMN last_name VARCHAR(255)",
+   "password": "ALTER TABLE users ADD COLUMN password VARCHAR(255) DEFAULT '' NOT NULL",
+   "picture_file_name": "ALTER TABLE users ADD COLUMN picture_file_name VARCHAR(255)",
+   "row_created_timestamp": "ALTER TABLE users ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "battery_charge_cycles": {
+   "id": "ALTER TABLE battery_charge_cycles ADD COLUMN id INTEGER NOT NULL",
+   "battery_id": "ALTER TABLE battery_charge_cycles ADD COLUMN battery_id INTEGER NOT NULL",
+   "tracked_time": "ALTER TABLE battery_charge_cycles ADD COLUMN tracked_time DATETIME",
+   "undone": "ALTER TABLE battery_charge_cycles ADD COLUMN undone INTEGER DEFAULT 0 NOT NULL",
+   "undone_timestamp": "ALTER TABLE battery_charge_cycles ADD COLUMN undone_timestamp DATETIME",
+   "row_created_timestamp": "ALTER TABLE battery_charge_cycles ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "grocy_imported_api_keys": {
+   "api_key_id": "ALTER TABLE grocy_imported_api_keys ADD COLUMN api_key_id INTEGER NOT NULL"
+  },
+  "products": {
+   "id": "ALTER TABLE products ADD COLUMN id INTEGER NOT NULL",
+   "name": "ALTER TABLE products ADD COLUMN name VARCHAR(255) NOT NULL",
+   "description": "ALTER TABLE products ADD COLUMN description TEXT",
+   "location_id": "ALTER TABLE products ADD COLUMN location_id INTEGER NOT NULL",
+   "qu_id_purchase": "ALTER TABLE products ADD COLUMN qu_id_purchase INTEGER NOT NULL",
+   "qu_id_stock": "ALTER TABLE products ADD COLUMN qu_id_stock INTEGER NOT NULL",
+   "qu_factor_purchase_to_stock": "ALTER TABLE products ADD COLUMN qu_factor_purchase_to_stock NUMERIC(15, 6) DEFAULT '1' NOT NULL",
+   "min_stock_amount": "ALTER TABLE products ADD COLUMN min_stock_amount INTEGER DEFAULT '0' NOT NULL",
+   "default_best_before_days": "ALTER TABLE products ADD COLUMN default_best_before_days INTEGER DEFAULT 0 NOT NULL",
+   "product_group_id": "ALTER TABLE products ADD COLUMN product_group_id INTEGER",
+   "active": "ALTER TABLE products ADD COLUMN active INTEGER DEFAULT 1 NOT NULL",
+   "picture_file_name": "ALTER TABLE products ADD COLUMN picture_file_name VARCHAR(255)",
+   "parent_product_id": "ALTER TABLE products ADD COLUMN parent_product_id INTEGER",
+   "shopping_location_id": "ALTER TABLE products ADD COLUMN shopping_location_id INTEGER",
+   "default_consume_location_id": "ALTER TABLE products ADD COLUMN default_consume_location_id INTEGER",
+   "tare_weight": "ALTER TABLE products ADD COLUMN tare_weight REAL DEFAULT '0' NOT NULL",
+   "default_best_before_days_after_open": "ALTER TABLE products ADD COLUMN default_best_before_days_after_open INTEGER DEFAULT 0 NOT NULL",
+   "enable_tare_weight_handling": "ALTER TABLE products ADD COLUMN enable_tare_weight_handling INTEGER DEFAULT 0 NOT NULL",
+   "not_check_stock_fulfillment_for_recipes": "ALTER TABLE products ADD COLUMN not_check_stock_fulfillment_for_recipes INTEGER",
+   "treat_opened_as_out_of_stock": "ALTER TABLE products ADD COLUMN treat_opened_as_out_of_stock INTEGER DEFAULT 1 NOT NULL",
+   "auto_reprint_stock_label": "ALTER TABLE products ADD COLUMN auto_reprint_stock_label INTEGER DEFAULT 0 NOT NULL",
+   "no_own_stock": "ALTER TABLE products ADD COLUMN no_own_stock INTEGER DEFAULT 0 NOT NULL",
+   "should_not_be_frozen": "ALTER TABLE products ADD COLUMN should_not_be_frozen INTEGER DEFAULT 0 NOT NULL",
+   "move_on_open": "ALTER TABLE products ADD COLUMN move_on_open INTEGER DEFAULT 0 NOT NULL",
+   "default_best_before_days_after_freezing": "ALTER TABLE products ADD COLUMN default_best_before_days_after_freezing INTEGER DEFAULT 0 NOT NULL",
+   "default_best_before_days_after_thawing": "ALTER TABLE products ADD COLUMN default_best_before_days_after_thawing INTEGER DEFAULT 0 NOT NULL",
+   "calories": "ALTER TABLE products ADD COLUMN calories INTEGER",
+   "cumulate_min_stock_amount_of_sub_products": "ALTER TABLE products ADD COLUMN cumulate_min_stock_amount_of_sub_products INTEGER",
+   "due_type": "ALTER TABLE products ADD COLUMN due_type INTEGER DEFAULT 1 NOT NULL",
+   "quick_consume_amount": "ALTER TABLE products ADD COLUMN quick_consume_amount REAL DEFAULT '1' NOT NULL",
+   "quick_open_amount": "ALTER TABLE products ADD COLUMN quick_open_amount REAL DEFAULT '1' NOT NULL",
+   "hide_on_stock_overview": "ALTER TABLE products ADD COLUMN hide_on_stock_overview INTEGER DEFAULT 0 NOT NULL",
+   "default_stock_label_type": "ALTER TABLE products ADD COLUMN default_stock_label_type INTEGER DEFAULT 0 NOT NULL",
+   "qu_id_consume": "ALTER TABLE products ADD COLUMN qu_id_consume INTEGER",
+   "qu_id_price": "ALTER TABLE products ADD COLUMN qu_id_price INTEGER",
+   "disable_open": "ALTER TABLE products ADD COLUMN disable_open INTEGER DEFAULT 0 NOT NULL",
+   "default_purchase_price_type": "ALTER TABLE products ADD COLUMN default_purchase_price_type INTEGER DEFAULT 1 NOT NULL",
+   "row_created_timestamp": "ALTER TABLE products ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "tasks": {
+   "id": "ALTER TABLE tasks ADD COLUMN id INTEGER NOT NULL",
+   "name": "ALTER TABLE tasks ADD COLUMN name VARCHAR(255) NOT NULL",
+   "description": "ALTER TABLE tasks ADD COLUMN description TEXT",
+   "due_date": "ALTER TABLE tasks ADD COLUMN due_date DATETIME",
+   "done": "ALTER TABLE tasks ADD COLUMN done INTEGER DEFAULT 0 NOT NULL",
+   "done_timestamp": "ALTER TABLE tasks ADD COLUMN done_timestamp DATETIME",
+   "category_id": "ALTER TABLE tasks ADD COLUMN category_id INTEGER",
+   "assigned_to_user_id": "ALTER TABLE tasks ADD COLUMN assigned_to_user_id INTEGER",
+   "row_created_timestamp": "ALTER TABLE tasks ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "userobjects": {
+   "id": "ALTER TABLE userobjects ADD COLUMN id INTEGER NOT NULL",
+   "userentity_id": "ALTER TABLE userobjects ADD COLUMN userentity_id INTEGER NOT NULL",
+   "row_created_timestamp": "ALTER TABLE userobjects ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "chores": {
+   "id": "ALTER TABLE chores ADD COLUMN id INTEGER NOT NULL",
+   "name": "ALTER TABLE chores ADD COLUMN name VARCHAR(255) NOT NULL",
+   "description": "ALTER TABLE chores ADD COLUMN description TEXT",
+   "period_type": "ALTER TABLE chores ADD COLUMN period_type VARCHAR(32) DEFAULT 'manually' NOT NULL",
+   "period_days": "ALTER TABLE chores ADD COLUMN period_days INTEGER",
+   "period_interval": "ALTER TABLE chores ADD COLUMN period_interval INTEGER DEFAULT 1 NOT NULL",
+   "active": "ALTER TABLE chores ADD COLUMN active INTEGER DEFAULT 1 NOT NULL",
+   "period_config": "ALTER TABLE chores ADD COLUMN period_config VARCHAR(255)",
+   "track_date_only": "ALTER TABLE chores ADD COLUMN track_date_only INTEGER",
+   "rollover": "ALTER TABLE chores ADD COLUMN rollover INTEGER",
+   "assignment_type": "ALTER TABLE chores ADD COLUMN assignment_type VARCHAR(64)",
+   "assignment_config": "ALTER TABLE chores ADD COLUMN assignment_config TEXT",
+   "next_execution_assigned_to_user_id": "ALTER TABLE chores ADD COLUMN next_execution_assigned_to_user_id INTEGER",
+   "start_date": "ALTER TABLE chores ADD COLUMN start_date DATETIME",
+   "rescheduled_date": "ALTER TABLE chores ADD COLUMN rescheduled_date DATETIME",
+   "rescheduled_next_execution_assigned_to_user_id": "ALTER TABLE chores ADD COLUMN rescheduled_next_execution_assigned_to_user_id INTEGER",
+   "consume_product_on_execution": "ALTER TABLE chores ADD COLUMN consume_product_on_execution INTEGER DEFAULT 0 NOT NULL",
+   "product_id": "ALTER TABLE chores ADD COLUMN product_id INTEGER",
+   "product_amount": "ALTER TABLE chores ADD COLUMN product_amount REAL",
+   "row_created_timestamp": "ALTER TABLE chores ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "nutrition_proposals": {
+   "id": "ALTER TABLE nutrition_proposals ADD COLUMN id INTEGER NOT NULL",
+   "product_id": "ALTER TABLE nutrition_proposals ADD COLUMN product_id INTEGER NOT NULL",
+   "expected_revision": "ALTER TABLE nutrition_proposals ADD COLUMN expected_revision INTEGER",
+   "barcode": "ALTER TABLE nutrition_proposals ADD COLUMN barcode VARCHAR(255)",
+   "payload_json": "ALTER TABLE nutrition_proposals ADD COLUMN payload_json TEXT NOT NULL",
+   "status": "ALTER TABLE nutrition_proposals ADD COLUMN status VARCHAR(32) DEFAULT 'pending' NOT NULL",
+   "conflict_reason": "ALTER TABLE nutrition_proposals ADD COLUMN conflict_reason TEXT",
+   "created_by": "ALTER TABLE nutrition_proposals ADD COLUMN created_by INTEGER",
+   "approved_by": "ALTER TABLE nutrition_proposals ADD COLUMN approved_by INTEGER",
+   "expires_at": "ALTER TABLE nutrition_proposals ADD COLUMN expires_at DATETIME",
+   "created_at": "ALTER TABLE nutrition_proposals ADD COLUMN created_at DATETIME DEFAULT '@NOW@' NOT NULL",
+   "decided_at": "ALTER TABLE nutrition_proposals ADD COLUMN decided_at DATETIME"
+  },
+  "product_barcodes": {
+   "id": "ALTER TABLE product_barcodes ADD COLUMN id INTEGER NOT NULL",
+   "product_id": "ALTER TABLE product_barcodes ADD COLUMN product_id INTEGER NOT NULL",
+   "barcode": "ALTER TABLE product_barcodes ADD COLUMN barcode VARCHAR(255) NOT NULL",
+   "qu_id": "ALTER TABLE product_barcodes ADD COLUMN qu_id INTEGER",
+   "amount": "ALTER TABLE product_barcodes ADD COLUMN amount REAL",
+   "note": "ALTER TABLE product_barcodes ADD COLUMN note TEXT",
+   "shopping_location_id": "ALTER TABLE product_barcodes ADD COLUMN shopping_location_id INTEGER",
+   "last_price": "ALTER TABLE product_barcodes ADD COLUMN last_price NUMERIC(15, 6)",
+   "row_created_timestamp": "ALTER TABLE product_barcodes ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "product_nutrition": {
+   "id": "ALTER TABLE product_nutrition ADD COLUMN id INTEGER NOT NULL",
+   "product_id": "ALTER TABLE product_nutrition ADD COLUMN product_id INTEGER NOT NULL",
+   "barcode": "ALTER TABLE product_nutrition ADD COLUMN barcode VARCHAR(255)",
+   "revision": "ALTER TABLE product_nutrition ADD COLUMN revision INTEGER DEFAULT 1 NOT NULL",
+   "is_current": "ALTER TABLE product_nutrition ADD COLUMN is_current INTEGER DEFAULT 1 NOT NULL",
+   "basis_quantity": "ALTER TABLE product_nutrition ADD COLUMN basis_quantity NUMERIC(15, 6) NOT NULL",
+   "basis_unit": "ALTER TABLE product_nutrition ADD COLUMN basis_unit VARCHAR(32) NOT NULL",
+   "serving_size_quantity": "ALTER TABLE product_nutrition ADD COLUMN serving_size_quantity NUMERIC(15, 6)",
+   "serving_size_unit": "ALTER TABLE product_nutrition ADD COLUMN serving_size_unit VARCHAR(32)",
+   "energy_kj": "ALTER TABLE product_nutrition ADD COLUMN energy_kj NUMERIC(15, 6)",
+   "energy_kcal": "ALTER TABLE product_nutrition ADD COLUMN energy_kcal NUMERIC(15, 6)",
+   "protein_g": "ALTER TABLE product_nutrition ADD COLUMN protein_g NUMERIC(15, 6)",
+   "carbohydrates_g": "ALTER TABLE product_nutrition ADD COLUMN carbohydrates_g NUMERIC(15, 6)",
+   "sugars_g": "ALTER TABLE product_nutrition ADD COLUMN sugars_g NUMERIC(15, 6)",
+   "fat_g": "ALTER TABLE product_nutrition ADD COLUMN fat_g NUMERIC(15, 6)",
+   "saturated_fat_g": "ALTER TABLE product_nutrition ADD COLUMN saturated_fat_g NUMERIC(15, 6)",
+   "fiber_g": "ALTER TABLE product_nutrition ADD COLUMN fiber_g NUMERIC(15, 6)",
+   "salt_g": "ALTER TABLE product_nutrition ADD COLUMN salt_g NUMERIC(15, 6)",
+   "monounsaturated_fat_g": "ALTER TABLE product_nutrition ADD COLUMN monounsaturated_fat_g NUMERIC(15, 6)",
+   "polyunsaturated_fat_g": "ALTER TABLE product_nutrition ADD COLUMN polyunsaturated_fat_g NUMERIC(15, 6)",
+   "trans_fat_g": "ALTER TABLE product_nutrition ADD COLUMN trans_fat_g NUMERIC(15, 6)",
+   "cholesterol_mg": "ALTER TABLE product_nutrition ADD COLUMN cholesterol_mg NUMERIC(15, 6)",
+   "sodium_mg": "ALTER TABLE product_nutrition ADD COLUMN sodium_mg NUMERIC(15, 6)",
+   "polyols_g": "ALTER TABLE product_nutrition ADD COLUMN polyols_g NUMERIC(15, 6)",
+   "starch_g": "ALTER TABLE product_nutrition ADD COLUMN starch_g NUMERIC(15, 6)",
+   "added_sugars_g": "ALTER TABLE product_nutrition ADD COLUMN added_sugars_g NUMERIC(15, 6)",
+   "vitamin_a_ug": "ALTER TABLE product_nutrition ADD COLUMN vitamin_a_ug NUMERIC(15, 6)",
+   "vitamin_d_ug": "ALTER TABLE product_nutrition ADD COLUMN vitamin_d_ug NUMERIC(15, 6)",
+   "vitamin_e_mg": "ALTER TABLE product_nutrition ADD COLUMN vitamin_e_mg NUMERIC(15, 6)",
+   "vitamin_k_ug": "ALTER TABLE product_nutrition ADD COLUMN vitamin_k_ug NUMERIC(15, 6)",
+   "vitamin_c_mg": "ALTER TABLE product_nutrition ADD COLUMN vitamin_c_mg NUMERIC(15, 6)",
+   "thiamin_mg": "ALTER TABLE product_nutrition ADD COLUMN thiamin_mg NUMERIC(15, 6)",
+   "riboflavin_mg": "ALTER TABLE product_nutrition ADD COLUMN riboflavin_mg NUMERIC(15, 6)",
+   "niacin_mg": "ALTER TABLE product_nutrition ADD COLUMN niacin_mg NUMERIC(15, 6)",
+   "vitamin_b6_mg": "ALTER TABLE product_nutrition ADD COLUMN vitamin_b6_mg NUMERIC(15, 6)",
+   "folate_ug": "ALTER TABLE product_nutrition ADD COLUMN folate_ug NUMERIC(15, 6)",
+   "vitamin_b12_ug": "ALTER TABLE product_nutrition ADD COLUMN vitamin_b12_ug NUMERIC(15, 6)",
+   "biotin_ug": "ALTER TABLE product_nutrition ADD COLUMN biotin_ug NUMERIC(15, 6)",
+   "pantothenic_acid_mg": "ALTER TABLE product_nutrition ADD COLUMN pantothenic_acid_mg NUMERIC(15, 6)",
+   "potassium_mg": "ALTER TABLE product_nutrition ADD COLUMN potassium_mg NUMERIC(15, 6)",
+   "chloride_mg": "ALTER TABLE product_nutrition ADD COLUMN chloride_mg NUMERIC(15, 6)",
+   "calcium_mg": "ALTER TABLE product_nutrition ADD COLUMN calcium_mg NUMERIC(15, 6)",
+   "phosphorus_mg": "ALTER TABLE product_nutrition ADD COLUMN phosphorus_mg NUMERIC(15, 6)",
+   "magnesium_mg": "ALTER TABLE product_nutrition ADD COLUMN magnesium_mg NUMERIC(15, 6)",
+   "iron_mg": "ALTER TABLE product_nutrition ADD COLUMN iron_mg NUMERIC(15, 6)",
+   "zinc_mg": "ALTER TABLE product_nutrition ADD COLUMN zinc_mg NUMERIC(15, 6)",
+   "copper_mg": "ALTER TABLE product_nutrition ADD COLUMN copper_mg NUMERIC(15, 6)",
+   "manganese_mg": "ALTER TABLE product_nutrition ADD COLUMN manganese_mg NUMERIC(15, 6)",
+   "fluoride_mg": "ALTER TABLE product_nutrition ADD COLUMN fluoride_mg NUMERIC(15, 6)",
+   "selenium_ug": "ALTER TABLE product_nutrition ADD COLUMN selenium_ug NUMERIC(15, 6)",
+   "chromium_ug": "ALTER TABLE product_nutrition ADD COLUMN chromium_ug NUMERIC(15, 6)",
+   "molybdenum_ug": "ALTER TABLE product_nutrition ADD COLUMN molybdenum_ug NUMERIC(15, 6)",
+   "iodine_ug": "ALTER TABLE product_nutrition ADD COLUMN iodine_ug NUMERIC(15, 6)",
+   "allergens_json": "ALTER TABLE product_nutrition ADD COLUMN allergens_json TEXT",
+   "source_type": "ALTER TABLE product_nutrition ADD COLUMN source_type VARCHAR(64)",
+   "source_barcode": "ALTER TABLE product_nutrition ADD COLUMN source_barcode VARCHAR(255)",
+   "source_note": "ALTER TABLE product_nutrition ADD COLUMN source_note TEXT",
+   "updated_by": "ALTER TABLE product_nutrition ADD COLUMN updated_by INTEGER",
+   "created_at": "ALTER TABLE product_nutrition ADD COLUMN created_at DATETIME DEFAULT '@NOW@' NOT NULL",
+   "updated_at": "ALTER TABLE product_nutrition ADD COLUMN updated_at DATETIME DEFAULT '@NOW@' NOT NULL"
+  },
+  "quantity_unit_conversions": {
+   "id": "ALTER TABLE quantity_unit_conversions ADD COLUMN id INTEGER NOT NULL",
+   "from_qu_id": "ALTER TABLE quantity_unit_conversions ADD COLUMN from_qu_id INTEGER NOT NULL",
+   "to_qu_id": "ALTER TABLE quantity_unit_conversions ADD COLUMN to_qu_id INTEGER NOT NULL",
+   "factor": "ALTER TABLE quantity_unit_conversions ADD COLUMN factor REAL NOT NULL",
+   "product_id": "ALTER TABLE quantity_unit_conversions ADD COLUMN product_id INTEGER",
+   "row_created_timestamp": "ALTER TABLE quantity_unit_conversions ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "recipes": {
+   "id": "ALTER TABLE recipes ADD COLUMN id INTEGER NOT NULL",
+   "name": "ALTER TABLE recipes ADD COLUMN name VARCHAR(255) NOT NULL",
+   "description": "ALTER TABLE recipes ADD COLUMN description TEXT",
+   "base_servings": "ALTER TABLE recipes ADD COLUMN base_servings INTEGER",
+   "desired_servings": "ALTER TABLE recipes ADD COLUMN desired_servings INTEGER",
+   "not_check_stock_fulfillment": "ALTER TABLE recipes ADD COLUMN not_check_stock_fulfillment INTEGER DEFAULT 0 NOT NULL",
+   "type": "ALTER TABLE recipes ADD COLUMN type VARCHAR(32)",
+   "picture_file_name": "ALTER TABLE recipes ADD COLUMN picture_file_name VARCHAR(255)",
+   "not_check_shoppinglist": "ALTER TABLE recipes ADD COLUMN not_check_shoppinglist INTEGER DEFAULT 0 NOT NULL",
+   "product_id": "ALTER TABLE recipes ADD COLUMN product_id INTEGER",
+   "row_created_timestamp": "ALTER TABLE recipes ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "shopping_list": {
+   "id": "ALTER TABLE shopping_list ADD COLUMN id INTEGER NOT NULL",
+   "product_id": "ALTER TABLE shopping_list ADD COLUMN product_id INTEGER",
+   "note": "ALTER TABLE shopping_list ADD COLUMN note TEXT",
+   "amount": "ALTER TABLE shopping_list ADD COLUMN amount NUMERIC(15, 6) DEFAULT '0' NOT NULL",
+   "shopping_list_id": "ALTER TABLE shopping_list ADD COLUMN shopping_list_id INTEGER",
+   "done": "ALTER TABLE shopping_list ADD COLUMN done INTEGER",
+   "qu_id": "ALTER TABLE shopping_list ADD COLUMN qu_id INTEGER",
+   "row_created_timestamp": "ALTER TABLE shopping_list ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "stock": {
+   "id": "ALTER TABLE stock ADD COLUMN id INTEGER NOT NULL",
+   "product_id": "ALTER TABLE stock ADD COLUMN product_id INTEGER NOT NULL",
+   "amount": "ALTER TABLE stock ADD COLUMN amount NUMERIC(15, 6) NOT NULL",
+   "best_before_date": "ALTER TABLE stock ADD COLUMN best_before_date DATE",
+   "purchased_date": "ALTER TABLE stock ADD COLUMN purchased_date DATE",
+   "stock_id": "ALTER TABLE stock ADD COLUMN stock_id VARCHAR(64) NOT NULL",
+   "price": "ALTER TABLE stock ADD COLUMN price NUMERIC(15, 6)",
+   "open": "ALTER TABLE stock ADD COLUMN open INTEGER DEFAULT 0 NOT NULL",
+   "opened_date": "ALTER TABLE stock ADD COLUMN opened_date DATETIME",
+   "location_id": "ALTER TABLE stock ADD COLUMN location_id INTEGER",
+   "shopping_location_id": "ALTER TABLE stock ADD COLUMN shopping_location_id INTEGER",
+   "note": "ALTER TABLE stock ADD COLUMN note TEXT",
+   "row_created_timestamp": "ALTER TABLE stock ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "chores_log": {
+   "id": "ALTER TABLE chores_log ADD COLUMN id INTEGER NOT NULL",
+   "chore_id": "ALTER TABLE chores_log ADD COLUMN chore_id INTEGER NOT NULL",
+   "tracked_time": "ALTER TABLE chores_log ADD COLUMN tracked_time DATETIME",
+   "scheduled_execution_time": "ALTER TABLE chores_log ADD COLUMN scheduled_execution_time DATETIME",
+   "done_by_user_id": "ALTER TABLE chores_log ADD COLUMN done_by_user_id INTEGER",
+   "undone": "ALTER TABLE chores_log ADD COLUMN undone INTEGER DEFAULT 0 NOT NULL",
+   "skipped": "ALTER TABLE chores_log ADD COLUMN skipped INTEGER DEFAULT 0 NOT NULL",
+   "undone_timestamp": "ALTER TABLE chores_log ADD COLUMN undone_timestamp DATETIME",
+   "row_created_timestamp": "ALTER TABLE chores_log ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "meal_plan": {
+   "id": "ALTER TABLE meal_plan ADD COLUMN id INTEGER NOT NULL",
+   "day": "ALTER TABLE meal_plan ADD COLUMN day DATE NOT NULL",
+   "type": "ALTER TABLE meal_plan ADD COLUMN type VARCHAR(32)",
+   "recipe_id": "ALTER TABLE meal_plan ADD COLUMN recipe_id INTEGER",
+   "recipe_servings": "ALTER TABLE meal_plan ADD COLUMN recipe_servings INTEGER",
+   "product_id": "ALTER TABLE meal_plan ADD COLUMN product_id INTEGER",
+   "product_amount": "ALTER TABLE meal_plan ADD COLUMN product_amount REAL",
+   "product_qu_id": "ALTER TABLE meal_plan ADD COLUMN product_qu_id INTEGER",
+   "note": "ALTER TABLE meal_plan ADD COLUMN note TEXT",
+   "section_id": "ALTER TABLE meal_plan ADD COLUMN section_id INTEGER NOT NULL",
+   "done": "ALTER TABLE meal_plan ADD COLUMN done INTEGER DEFAULT 0 NOT NULL",
+   "row_created_timestamp": "ALTER TABLE meal_plan ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "nutrition_evidence": {
+   "id": "ALTER TABLE nutrition_evidence ADD COLUMN id INTEGER NOT NULL",
+   "nutrition_id": "ALTER TABLE nutrition_evidence ADD COLUMN nutrition_id INTEGER NOT NULL",
+   "revision": "ALTER TABLE nutrition_evidence ADD COLUMN revision INTEGER NOT NULL",
+   "source_type": "ALTER TABLE nutrition_evidence ADD COLUMN source_type VARCHAR(64) NOT NULL",
+   "photo_path": "ALTER TABLE nutrition_evidence ADD COLUMN photo_path VARCHAR(1024)",
+   "external_url": "ALTER TABLE nutrition_evidence ADD COLUMN external_url VARCHAR(1024)",
+   "barcode": "ALTER TABLE nutrition_evidence ADD COLUMN barcode VARCHAR(255)",
+   "notes": "ALTER TABLE nutrition_evidence ADD COLUMN notes TEXT",
+   "contributor_id": "ALTER TABLE nutrition_evidence ADD COLUMN contributor_id INTEGER",
+   "created_at": "ALTER TABLE nutrition_evidence ADD COLUMN created_at DATETIME DEFAULT '@NOW@' NOT NULL"
+  },
+  "recipes_nestings": {
+   "id": "ALTER TABLE recipes_nestings ADD COLUMN id INTEGER NOT NULL",
+   "recipe_id": "ALTER TABLE recipes_nestings ADD COLUMN recipe_id INTEGER NOT NULL",
+   "includes_recipe_id": "ALTER TABLE recipes_nestings ADD COLUMN includes_recipe_id INTEGER NOT NULL",
+   "servings": "ALTER TABLE recipes_nestings ADD COLUMN servings INTEGER",
+   "row_created_timestamp": "ALTER TABLE recipes_nestings ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "recipes_pos": {
+   "id": "ALTER TABLE recipes_pos ADD COLUMN id INTEGER NOT NULL",
+   "recipe_id": "ALTER TABLE recipes_pos ADD COLUMN recipe_id INTEGER NOT NULL",
+   "product_id": "ALTER TABLE recipes_pos ADD COLUMN product_id INTEGER NOT NULL",
+   "amount": "ALTER TABLE recipes_pos ADD COLUMN amount REAL DEFAULT '0' NOT NULL",
+   "qu_id": "ALTER TABLE recipes_pos ADD COLUMN qu_id INTEGER",
+   "only_check_single_unit_in_stock": "ALTER TABLE recipes_pos ADD COLUMN only_check_single_unit_in_stock INTEGER DEFAULT 0 NOT NULL",
+   "ingredient_group": "ALTER TABLE recipes_pos ADD COLUMN ingredient_group VARCHAR(255)",
+   "note": "ALTER TABLE recipes_pos ADD COLUMN note TEXT",
+   "not_check_stock_fulfillment": "ALTER TABLE recipes_pos ADD COLUMN not_check_stock_fulfillment INTEGER DEFAULT 0 NOT NULL",
+   "variable_amount": "ALTER TABLE recipes_pos ADD COLUMN variable_amount VARCHAR(255)",
+   "price_factor": "ALTER TABLE recipes_pos ADD COLUMN price_factor REAL DEFAULT '1' NOT NULL",
+   "round_up": "ALTER TABLE recipes_pos ADD COLUMN round_up INTEGER DEFAULT 0 NOT NULL",
+   "row_created_timestamp": "ALTER TABLE recipes_pos ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "stock_log": {
+   "id": "ALTER TABLE stock_log ADD COLUMN id INTEGER NOT NULL",
+   "product_id": "ALTER TABLE stock_log ADD COLUMN product_id INTEGER NOT NULL",
+   "amount": "ALTER TABLE stock_log ADD COLUMN amount NUMERIC(15, 6) NOT NULL",
+   "best_before_date": "ALTER TABLE stock_log ADD COLUMN best_before_date DATE",
+   "purchased_date": "ALTER TABLE stock_log ADD COLUMN purchased_date DATE",
+   "used_date": "ALTER TABLE stock_log ADD COLUMN used_date DATE",
+   "spoiled": "ALTER TABLE stock_log ADD COLUMN spoiled INTEGER DEFAULT 0 NOT NULL",
+   "stock_id": "ALTER TABLE stock_log ADD COLUMN stock_id VARCHAR(64) NOT NULL",
+   "transaction_type": "ALTER TABLE stock_log ADD COLUMN transaction_type VARCHAR(64) NOT NULL",
+   "price": "ALTER TABLE stock_log ADD COLUMN price NUMERIC(15, 6)",
+   "undone": "ALTER TABLE stock_log ADD COLUMN undone INTEGER DEFAULT 0 NOT NULL",
+   "undone_timestamp": "ALTER TABLE stock_log ADD COLUMN undone_timestamp DATETIME",
+   "opened_date": "ALTER TABLE stock_log ADD COLUMN opened_date DATETIME",
+   "location_id": "ALTER TABLE stock_log ADD COLUMN location_id INTEGER",
+   "correlation_id": "ALTER TABLE stock_log ADD COLUMN correlation_id VARCHAR(64)",
+   "transaction_id": "ALTER TABLE stock_log ADD COLUMN transaction_id VARCHAR(64)",
+   "stock_row_id": "ALTER TABLE stock_log ADD COLUMN stock_row_id INTEGER",
+   "shopping_location_id": "ALTER TABLE stock_log ADD COLUMN shopping_location_id INTEGER",
+   "user_id": "ALTER TABLE stock_log ADD COLUMN user_id INTEGER DEFAULT 1 NOT NULL",
+   "note": "ALTER TABLE stock_log ADD COLUMN note TEXT",
+   "undo_data": "ALTER TABLE stock_log ADD COLUMN undo_data TEXT",
+   "recipe_id": "ALTER TABLE stock_log ADD COLUMN recipe_id INTEGER",
+   "row_created_timestamp": "ALTER TABLE stock_log ADD COLUMN row_created_timestamp DATETIME"
+  },
+  "nutrition_revisions": {
+   "id": "ALTER TABLE nutrition_revisions ADD COLUMN id INTEGER NOT NULL",
+   "product_id": "ALTER TABLE nutrition_revisions ADD COLUMN product_id INTEGER NOT NULL",
+   "nutrition_id": "ALTER TABLE nutrition_revisions ADD COLUMN nutrition_id INTEGER NOT NULL",
+   "revision": "ALTER TABLE nutrition_revisions ADD COLUMN revision INTEGER NOT NULL",
+   "barcode": "ALTER TABLE nutrition_revisions ADD COLUMN barcode VARCHAR(255)",
+   "basis_quantity": "ALTER TABLE nutrition_revisions ADD COLUMN basis_quantity NUMERIC(15, 6) NOT NULL",
+   "basis_unit": "ALTER TABLE nutrition_revisions ADD COLUMN basis_unit VARCHAR(32) NOT NULL",
+   "nutrients_json": "ALTER TABLE nutrition_revisions ADD COLUMN nutrients_json TEXT NOT NULL",
+   "allergens_json": "ALTER TABLE nutrition_revisions ADD COLUMN allergens_json TEXT",
+   "origin": "ALTER TABLE nutrition_revisions ADD COLUMN origin VARCHAR(32) NOT NULL",
+   "review_status": "ALTER TABLE nutrition_revisions ADD COLUMN review_status VARCHAR(32) DEFAULT 'committed' NOT NULL",
+   "change_summary": "ALTER TABLE nutrition_revisions ADD COLUMN change_summary TEXT",
+   "actor_id": "ALTER TABLE nutrition_revisions ADD COLUMN actor_id INTEGER",
+   "evidence_id": "ALTER TABLE nutrition_revisions ADD COLUMN evidence_id INTEGER",
+   "created_at": "ALTER TABLE nutrition_revisions ADD COLUMN created_at DATETIME DEFAULT '@NOW@' NOT NULL"
+  }
+ }
+}

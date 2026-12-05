@@ -3,7 +3,7 @@
 from alembic import op
 from sqlalchemy import CheckConstraint, inspect
 
-from grocy.db.grocy_checks import GROCY_450_CHECKS
+from grocy.db.migrations.pinned.grocy_4_5_0 import CHECKS
 
 revision = "20261015_0015"
 down_revision = "20261015_0014"
@@ -21,7 +21,7 @@ def upgrade() -> None:
         bind.exec_driver_sql("SELECT name,sql FROM sqlite_master WHERE type='table'").all()
     )
     changes: dict[str, list[CheckConstraint]] = {}
-    for name, expressions in GROCY_450_CHECKS.items():
+    for name, expressions in CHECKS.items():
         if name not in schema:
             continue
         existing = inspect(bind).get_check_constraints(name)

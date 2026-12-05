@@ -2,7 +2,7 @@
   "baseline": "Grocy 4.5.0",
   "commit": "21aa5eab218c8466f90729154cb293fffbe10c21",
   "release_sha256": "f8b72c9dd0415d899e308d100c07be85e059c9927f6c07db039cba75903e9d95",
-  "license": "See ../../compatibility/LICENSE.grocy",
+  "license": "See LICENSE.grocy",
   "columns": {
     "api_keys": {
       "id": {

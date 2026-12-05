@@ -13,8 +13,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
 from grocy.core.config import clear_settings_cache
-from grocy.db.compatibility_views import install_compatibility_views
 from grocy.db.imports.importer import import_grocy_sqlite
+from grocy.db.migrations.pinned.grocy_4_5_0 import install_compatibility_views
 from grocy.db.session import reset_engine
 from grocy.domains.catalog.objects import ENTITY_MODELS
 from grocy.domains.nutrition.schemas import EXTENDED_NUTRIENT_FIELDS

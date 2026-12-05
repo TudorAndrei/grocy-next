@@ -5,7 +5,7 @@ from sqlalchemy import CheckConstraint, String, inspect
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.types import TypeDecorator
 
-from grocy.db.native_columns import native_column_rules, storage_affinity
+from grocy.db.migrations.pinned.grocy_4_5_0 import column_rules, storage_affinity
 
 revision = "20261015_0020"
 down_revision = "20261015_0019"
@@ -40,7 +40,7 @@ def upgrade() -> None:
         bind.exec_driver_sql("SELECT name,sql FROM sqlite_master WHERE type='table'").all()
     )
     changes = {}
-    for table, rules in native_column_rules().items():
+    for table, rules in column_rules().items():
         if table not in schema:
             continue
         columns = {column["name"]: column for column in inspector.get_columns(table)}
