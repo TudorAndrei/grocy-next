@@ -38,6 +38,10 @@ export function Shopping(p: { api: Api }) {
     newList = signal(false),
     deleting = signal(false),
     removing = signal(false),
+    tidying = signal(false),
+    clearing = signal<"" | "done" | "all">(""),
+    reduceProduct = signal(""),
+    reduceAmount = signal("1"),
     product = signal(""),
     amount = signal("1"),
     note = signal(""),
@@ -266,7 +270,7 @@ export function Shopping(p: { api: Api }) {
         retry={state.refresh}
       />
       <Feedback
-        error={adding() || managing() ? checkError() : op.error() || checkError()}
+        error={adding() || managing() || tidying() ? checkError() : op.error() || checkError()}
         success={op.success()}
       />
       {receipt() ? (
@@ -350,6 +354,55 @@ export function Shopping(p: { api: Api }) {
                     "Missing products added.",
                   )
                 }
+              />
+            )}
+            {inStore() ? null : (
+              <Action
+                label="Add overdue products"
+                icon="package"
+                quiet
+                disabled={busy()}
+                onPress={() =>
+                  void op.run(
+                    () =>
+                      p.api.post("/api/stock/shoppinglist/add-overdue-products", {
+                        list_id: Number(list()),
+                      }),
+                    "Overdue products added.",
+                  )
+                }
+              />
+            )}
+            {inStore() ? null : (
+              <Action
+                label="Add expired products"
+                icon="package"
+                quiet
+                disabled={busy()}
+                onPress={() =>
+                  void op.run(
+                    () =>
+                      p.api.post("/api/stock/shoppinglist/add-expired-products", {
+                        list_id: Number(list()),
+                      }),
+                    "Expired products added.",
+                  )
+                }
+              />
+            )}
+            {inStore() || !items().length ? null : (
+              <Action
+                label="Reduce or clear list"
+                icon="minus"
+                quiet
+                disabled={busy()}
+                onPress={() => {
+                  clearing.set("");
+                  reduceProduct.set("");
+                  reduceAmount.set("1");
+                  op.error.set("");
+                  tidying.set(true);
+                }}
               />
             )}
           </View>
@@ -517,6 +570,124 @@ export function Shopping(p: { api: Api }) {
             )}
           </View>
         ) : null}
+      </Panel>
+      <Panel
+        open={tidying()}
+        title="Reduce or clear list"
+        onClose={() => tidying.set(false)}
+        busy={op.busy()}
+        footer={
+          <View class="gap-2">
+            <Feedback error={op.error()} success="" />
+          </View>
+        }
+      >
+        <View class="gap-3">
+          <Subheading title="Take an amount off a product" />
+          <Choice
+            label="Product on this list"
+            value={reduceProduct()}
+            items={[
+              ...new Map(
+                items()
+                  .filter((r) => r.product_id)
+                  .map((r) => [
+                    String(r.product_id),
+                    { value: String(r.product_id), title: title(r) },
+                  ]),
+              ).values(),
+            ]}
+            onChange={(v) => reduceProduct.set(v)}
+          />
+          <Field
+            label="Amount to remove (whole number)"
+            numeric
+            value={reduceAmount()}
+            onChange={(v) => reduceAmount.set(v)}
+          />
+          <View class="flex-row">
+            <Action
+              label="Remove amount"
+              icon="minus"
+              disabled={op.busy() || !reduceProduct()}
+              onPress={() =>
+                void op
+                  .run(async () => {
+                    const count = positive(reduceAmount());
+                    if (!Number.isInteger(count)) throw new Error("Enter a whole number.");
+                    await p.api.post("/api/stock/shoppinglist/remove-product", {
+                      list_id: Number(list()),
+                      product_id: Number(reduceProduct()),
+                      product_amount: count,
+                    });
+                  }, "Amount removed.")
+                  .then((ok) => {
+                    if (ok) reduceProduct.set("");
+                  })
+              }
+            />
+          </View>
+          <Note>The item leaves the list when nothing is left. Stock stays the same.</Note>
+        </View>
+        <View class="gap-3 pt-5 border-t border-border">
+          <Subheading title="Clear items" />
+          {clearing() ? (
+            <View class="gap-3">
+              <Text class="text-sm text-foreground">
+                {clearing() === "done"
+                  ? `Remove the ${checked().length} checked ${checked().length === 1 ? "item" : "items"} from ${listTitle()}? Stock stays the same. Use Put away first to book them into stock.`
+                  : `Remove all ${items().length} ${items().length === 1 ? "item" : "items"} from ${listTitle()}? Stock stays the same. This cannot be undone.`}
+              </Text>
+              <View class="flex-row flex-wrap gap-2">
+                <Action
+                  label={
+                    clearing() === "done" ? "Confirm clear checked items" : "Confirm clear list"
+                  }
+                  icon="trash"
+                  danger
+                  disabled={op.busy()}
+                  onPress={() =>
+                    void op
+                      .run(
+                        () =>
+                          p.api.post("/api/stock/shoppinglist/clear", {
+                            list_id: Number(list()),
+                            done_only: clearing() === "done",
+                          }),
+                        clearing() === "done" ? "Checked items cleared." : "List cleared.",
+                      )
+                      .then((ok) => {
+                        if (ok) tidying.set(false);
+                      })
+                  }
+                />
+                <Action
+                  label="Keep items"
+                  quiet
+                  disabled={op.busy()}
+                  onPress={() => clearing.set("")}
+                />
+              </View>
+            </View>
+          ) : (
+            <View class="flex-row flex-wrap gap-2">
+              <Action
+                label="Clear checked items"
+                icon="trash"
+                danger
+                disabled={op.busy() || !checked().length}
+                onPress={() => clearing.set("done")}
+              />
+              <Action
+                label="Clear whole list"
+                icon="trash"
+                danger
+                disabled={op.busy() || !items().length}
+                onPress={() => clearing.set("all")}
+              />
+            </View>
+          )}
+        </View>
       </Panel>
       <Panel
         open={managing()}

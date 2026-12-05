@@ -56,9 +56,14 @@ Editors open in side sheets with fixed submit controls.
   links to household work, and Purchase, Consume, Open and Inventory shortcuts.
 - **Stock:** compact rows, relative due dates, urgency grouping, all-product search
   (including out-of-stock products), status/location/group filters, name/due/quantity
-  sorting, one-tap use and transaction undo. Barcode entry opens a product or its
-  purchase, consume, open or inventory editor. Product sheets contain opening,
-  counts, moves, stock entries, shopping, editing and nutrition history.
+  sorting, one-tap use and transaction undo. Overdue, expired, due-soon and
+  below-minimum counts come from the server's volatile stock lists. Barcode entry
+  opens a product or its purchase, consume, open or inventory editor. A code no
+  product has offers an online lookup: review the result in the purchase form, or
+  add the product at once; servers without a barcode plugin get a clear message.
+  Product sheets contain opening, counts, moves, stock entries, price history,
+  shopping, editing, product merging (with a confirmation naming both products)
+  and nutrition history. The location filter opens a list of what is stored there.
 - **Add purchase:** use an existing product or create one inline with its unit and
   location. Date shortcuts and a calendar replace typed dates. Leave the date blank
   for the product default; Add another supports unpacking several purchases.
@@ -66,8 +71,9 @@ Editors open in side sheets with fixed submit controls.
   selection or barcode lookup. Each confirmed booking saves immediately. Session
   history offers undo when the server returns a transaction; failed bookings retain
   the draft. Purchase supports dates and locations; consumption supports waste.
-- **Shopping:** list-first checkboxes, checked items last, add-below-minimum, and one
-  Put away action. Create, rename and delete lists; edit quantities and notes or
+- **Shopping:** list-first checkboxes, checked items last, add-below-minimum,
+  overdue and expired products, and one Put away action. Reduce a product's amount
+  or clear checked items or the whole list, each after confirmation. Create, rename and delete lists; edit quantities and notes or
   remove individual items, with confirmation for deletion. Search matches products
   and notes. In-store mode enlarges checklist targets and reports collected items.
   Batch operations report individual failures and retain failed rows. Undo restores
