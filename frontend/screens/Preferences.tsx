@@ -159,7 +159,7 @@ export function Preferences(p: { api: Api }) {
         <View class="flex-row flex-wrap gap-2 items-start">
           {link() ? <Action label="Copy calendar link" onPress={() => void copy()} /> : null}
           <Download
-            url={() => link() || p.api.authorizedUrl("/api/calendar/ical")}
+            url={() => link() || p.api.downloadUrl("/api/calendar/ical")}
             label="Download calendar"
             done="Calendar opened."
           />

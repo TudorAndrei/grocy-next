@@ -8,10 +8,12 @@ from fastapi import Depends, Header, Request
 from sqlalchemy import or_, select, text, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.exc import NoResultFound
 
 from grocy.compatibility.auth import select_key, select_session
 from grocy.compatibility.lessql import cookie_parameters, query_parameters
 from grocy.compatibility.php import loose_equals, php_error, truthy
+from grocy.core import download_links
 from grocy.core.actor import Actor
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, UnauthorizedError
@@ -66,6 +68,8 @@ async def authenticate_request(
 ) -> Actor:
     if actor := getattr(request.state, "grocy_actor", None):
         return actor
+    if actor := await authenticate_download_token(request, session):
+        return actor
     settings = get_settings()
     if (
         settings.use_native_php
@@ -104,6 +108,25 @@ async def authenticate_request(
     if not settings.use_native_php:
         return await authenticate_release_request(request, session)
     raise UnauthorizedError("Invalid API key")
+
+
+async def authenticate_download_token(request: Request, session: AsyncSession) -> Actor | None:
+    """Accept a signed download link for the exact GET it was issued for, else defer."""
+    if request.method != "GET":
+        return None
+    token, rest = download_links.strip_token(
+        request.scope.get("query_string", b"").decode("latin-1")
+    )
+    if token is None:
+        return None
+    path = request.scope.get("grocy_api_path", request.url.path)
+    user_id = download_links.verify(token, f"{path}?{rest}" if rest else path)
+    if user_id is None:
+        return None
+    try:
+        return await actor_for_user(session, user_id)
+    except NoResultFound:
+        return None
 
 
 async def authenticate_release_request(request: Request, session: AsyncSession) -> Actor:

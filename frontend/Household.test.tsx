@@ -103,6 +103,6 @@ test("the chore sheet downloads the chore's Grocycode", async () => {
   await app.press("Download Grocycode");
   await app.waitFor("Grocycode opened.");
   expect(app.openedUrls()).toEqual([
-    `${server}/api/v2/chores/2/grocycode?download=true&GROCY-API-KEY=dev-key`,
+    `${server}/api/v2/chores/2/grocycode?download=true&download_token=test-token`,
   ]);
 });

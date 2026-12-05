@@ -89,7 +89,7 @@ test("a recipe sheet downloads the recipe's Grocycode", async () => {
   await app.press("Download Grocycode");
   await app.waitFor("Grocycode opened.");
   expect(app.openedUrls()).toEqual([
-    `${server}/api/v2/recipes/1/grocycode?download=true&GROCY-API-KEY=dev-key`,
+    `${server}/api/v2/recipes/1/grocycode?download=true&download_token=test-token`,
   ]);
 });
 

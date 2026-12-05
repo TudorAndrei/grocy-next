@@ -121,9 +121,10 @@ Editors open in side sheets with fixed submit controls.
 - **Grocycodes and files:** product, recipe, chore and battery sheets have Download
   Grocycode, and an equipment record's editor adds, opens, replaces and removes its
   instruction manual. NSH has no save dialog, so these open the server's file in the
-  system browser. A browser cannot send the API key as a header, so the address
-  carries it in the query (`GROCY-API-KEY`): it may stay in the browser's history and
-  in the server's access log. The calendar download uses the calendar sharing link,
+  system browser. A browser cannot send the API key as a header, so the client asks the
+  server for a link (`POST /api/v2/download-links`). The link carries a signed token
+  that works only for that exact path, only for GET, and for 60 seconds. The API key
+  never appears in the address. The calendar download uses the calendar sharing link,
   which carries only its own calendar secret.
 - **Live refresh:** while the app is not in the background, the client reads the
   server's database change time every 30 seconds and reloads the data on screen when

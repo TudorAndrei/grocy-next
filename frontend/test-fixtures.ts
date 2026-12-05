@@ -23,6 +23,15 @@ export const units = [
   { id: 2, name: "litres" },
 ];
 export const network = {
+  [`POST ${server}/api/v2/download-links`]: (req: any) => {
+    const { path } = JSON.parse(req.body ?? "{}");
+    return {
+      body: {
+        url: `${path}${path.includes("?") ? "&" : "?"}download_token=test-token`,
+        expires_at: 1,
+      },
+    };
+  },
   [`GET ${server}/api/system/info`]: {
     body: { grocy_version: { Version: "4.5.0" } },
   },
