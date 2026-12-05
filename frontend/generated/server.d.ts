@@ -1947,6 +1947,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/download-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Download Link
+         * @description Return a path with a token that works for GET of exactly that path for 60 seconds.
+         */
+        post: operations["create_download_link_api_v2_download_links_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/batteries/overview": {
         parameters: {
             query?: never;
@@ -2952,6 +2972,18 @@ export interface components {
             description?: string | null;
             /** Expires */
             expires?: string | null;
+        };
+        /** DownloadLink */
+        DownloadLink: {
+            /** Url */
+            url: string;
+            /** Expires At */
+            expires_at: number;
+        };
+        /** DownloadLinkRequest */
+        DownloadLinkRequest: {
+            /** Path */
+            path: string;
         };
         /** EditorDraft */
         EditorDraft: {
@@ -8376,6 +8408,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_download_link_api_v2_download_links_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "GROCY-API-KEY"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DownloadLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadLink"];
+                };
             };
             /** @description Validation Error */
             422: {

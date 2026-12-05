@@ -259,7 +259,7 @@ test("an equipment manual is uploaded, opened, replaced and removed after confir
   await app.press("Open manual");
   await app.waitFor("Manual opened.");
   expect(app.openedUrls()).toEqual([
-    `${server}/api/files/equipmentmanuals/${base64(uploads[0])}?GROCY-API-KEY=dev-key`,
+    `${server}/api/files/equipmentmanuals/${base64(uploads[0])}?download_token=test-token`,
   ]);
 
   await app.press("Replace manual");
@@ -286,6 +286,7 @@ test("a product sheet downloads the product's Grocycode", async () => {
   await app.press("Download Grocycode");
   await app.waitFor("Grocycode opened.");
   expect(app.openedUrls()).toEqual([
-    `${server}/api/v2/products/1/grocycode?download=true&GROCY-API-KEY=dev-key`,
+    `${server}/api/v2/products/1/grocycode?download=true&download_token=test-token`,
   ]);
+  expect(app.openedUrls()[0]).not.toContain("dev-key");
 });

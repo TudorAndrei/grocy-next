@@ -336,7 +336,7 @@ export async function openOutside(url: string): Promise<void> {
 /** A quiet action that opens a server file in the system, with one line for its result. */
 export function Download(p: {
   /** The address to open, already authorized (for example a calendar sharing link). */
-  url: () => string;
+  url: () => string | Promise<string>;
   label: string;
   done: string;
   quiet?: boolean;
@@ -354,7 +354,7 @@ export function Download(p: {
     error.set("");
     success.set("");
     try {
-      await openOutside(p.url());
+      await openOutside(await p.url());
       if (active) success.set(p.done);
     } catch (e) {
       if (active) error.set(message(e));
@@ -374,7 +374,7 @@ export function Download(p: {
 export function Grocycode(p: { api: Api; path: string }) {
   return (
     <Download
-      url={() => p.api.authorizedUrl(`${p.path}?download=true`)}
+      url={() => p.api.downloadUrl(`${p.path}?download=true`)}
       label="Download Grocycode"
       done="Grocycode opened."
       quiet
@@ -455,7 +455,7 @@ export function Manual(p: {
     });
   const show = () =>
     run(async () => {
-      await openOutside(p.api.authorizedUrl(`/api/files/${group}/${fileKey(file())}`));
+      await openOutside(await p.api.downloadUrl(`/api/files/${group}/${fileKey(file())}`));
       return "Manual opened.";
     });
   return (

@@ -148,12 +148,14 @@ export class Api {
     return response;
   }
   /**
-   * An address the system browser can open for a file. A browser cannot send the
-   * key as a header, so it travels in the query: it reaches the browser's history
-   * and the server's access log. Use it only for files, never for data.
+   * An address the system browser can open for a file. A browser cannot send the key
+   * as a header, so the server signs a link for this exact path that stops working
+   * after a minute. The key itself never appears in an address.
    */
-  authorizedUrl(path: string): string {
-    return `${this.base}${path}${path.includes("?") ? "&" : "?"}GROCY-API-KEY=${encodeURIComponent(this.key.trim())}`;
+  async downloadUrl(path: string): Promise<string> {
+    const link = await this.post("/api/v2/download-links", { path });
+    if (typeof link?.url !== "string") throw new Error("The server returned no download link.");
+    return `${this.base}${link.url}`;
   }
   objects(entity: string) {
     return this.request<Row[]>(`/api/objects/${entity}`);
