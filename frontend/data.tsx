@@ -112,7 +112,10 @@ export function operations(refresh?: () => Promise<unknown>) {
       if (!active) return false;
       if (options.write !== false) {
         await refresh?.();
-        for (const listener of writes) listener();
+        // Listeners run after the caller has acted on the result (closed its sheet).
+        setTimeout(() => {
+          for (const listener of writes) listener();
+        }, 0);
       }
       if (!active) return false;
       const shown = typeof text === "function" ? text(result) : text;
