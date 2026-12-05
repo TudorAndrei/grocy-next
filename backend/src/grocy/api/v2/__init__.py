@@ -13,7 +13,6 @@ from grocy.api.v2 import (
     household,
     household_forms,
     localization,
-    mcp_http,
     mealplan,
     mealplan_calendar,
     mealplan_sections,
@@ -29,11 +28,12 @@ from grocy.api.v2 import (
     task_overview,
     users_access,
 )
+from grocy.mcp import rest as mcp_rest
 
 router = APIRouter(prefix="/api/v2")
 router.include_router(nutrition.router)
 router.include_router(shopping.router)
-router.include_router(mcp_http.router)
+router.include_router(mcp_rest.router)
 router.include_router(access.router)
 router.include_router(mealplan.router)
 router.include_router(mealplan_calendar.router)

@@ -15,69 +15,15 @@ from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.core.request_context import current_actor
 from grocy.db.session import get_session_factory
+from grocy.lifespan import lifespan
 from grocy.mcp import tools
 
-TOOL_PERMISSIONS = {
-    "products_search": "STOCK",
-    "products_get": "STOCK",
-    "inventory_list": "STOCK",
-    "inventory_purchase": "STOCK_PURCHASE",
-    "inventory_consume": "STOCK_CONSUME",
-    "inventory_transfer": "STOCK_TRANSFER",
-    "inventory_open": "STOCK_OPEN",
-    "inventory_set_amount": "STOCK_INVENTORY",
-    "stock_undo": "STOCK_EDIT",
-    "chores_list": "CHORES",
-    "chore_execute": "CHORE_TRACK_EXECUTION",
-    "tasks_list": "TASKS",
-    "task_complete": "TASKS_MARK_COMPLETED",
-    "batteries_list": "BATTERIES",
-    "battery_charge": "BATTERIES_TRACK_CHARGE_CYCLE",
-    "meal_plan_get": "RECIPES_MEALPLAN",
-    "meal_plan_add": "RECIPES_MEALPLAN",
-    "meal_plan_nutrition_totals": "RECIPES_MEALPLAN",
-    "shopping_lists_list": "SHOPPINGLIST",
-    "shopping_list_get": "SHOPPINGLIST",
-    "shopping_list_add": "SHOPPINGLIST_ITEMS_ADD",
-    "recipes_search": "RECIPES",
-    "recipe_consume": "STOCK_CONSUME",
-    "recipe_fulfillment": "RECIPES",
-    "recipe_nutrition_totals": "RECIPES",
-    "nutrition_get": "STOCK",
-    "nutrition_propose_update": "STOCK",
-    "nutrition_proposals_list": "STOCK",
-    "nutrition_proposal_reject": "MASTER_DATA_EDIT",
-    "nutrition_commit_update": "MASTER_DATA_EDIT",
-    "nutrition_upsert": "MASTER_DATA_EDIT",
-    "nutrition_attach_evidence": "STOCK",
-}
-TOOL_CATALOG = list(TOOL_PERMISSIONS)
-WRITE_TOOLS = frozenset(
-    {
-        "inventory_purchase",
-        "inventory_consume",
-        "inventory_transfer",
-        "inventory_open",
-        "inventory_set_amount",
-        "stock_undo",
-        "chore_execute",
-        "task_complete",
-        "battery_charge",
-        "meal_plan_add",
-        "shopping_list_add",
-        "recipe_consume",
-        "nutrition_propose_update",
-        "nutrition_proposal_reject",
-        "nutrition_commit_update",
-        "nutrition_upsert",
-        "nutrition_attach_evidence",
-    }
-)
+TOOL_CATALOG = list(tools.TOOLS)
 
 
 @lru_cache
 def _arguments_model(name: str):
-    fn = getattr(tools, name)
+    fn = tools.TOOLS[name].function
     hints = get_type_hints(fn)
     fields: dict[str, Any] = {
         p.name: (hints[p.name], ... if p.default is inspect.Parameter.empty else p.default)
@@ -90,19 +36,19 @@ def _arguments_model(name: str):
 async def dispatch(session, actor: Actor, name: str, arguments: dict[str, Any]) -> Any:
     if not get_settings().mcp_enabled:
         raise GrocyError("MCP is disabled", status_code=503)
-    if name not in TOOL_PERMISSIONS:
+    if (tool := tools.TOOLS.get(name)) is None:
         raise NotFoundError(f"Unknown MCP tool '{name}'")
-    actor.require(TOOL_PERMISSIONS[name])
+    actor.require(tool.permission)
     try:
         args = _arguments_model(name).model_validate(arguments).model_dump()
     except ValidationError as exc:
         raise GrocyError(str(exc), status_code=422, code="invalid_arguments") from exc
-    fn = getattr(tools, name)
+    fn = tool.function
     if "actor" in inspect.signature(fn).parameters:
         args["actor"] = actor
     try:
         if (
-            name in WRITE_TOOLS
+            tool.write
             and get_settings().active_database_url().startswith("sqlite")
             and not session.info.get("write_lock")
         ):
@@ -139,9 +85,7 @@ def create_mcp_server(*, http: bool = False):
 
     @asynccontextmanager
     async def mcp_lifespan(_server):
-        from grocy.main import lifespan
-
-        async with lifespan(None):
+        async with lifespan():
             yield {}
 
     mcp = FastMCP("grocy-next") if http else FastMCP("grocy-next", lifespan=mcp_lifespan)
@@ -162,7 +106,7 @@ def create_mcp_server(*, http: bool = False):
         return await authenticate_http(request, session)
 
     def register(name: str) -> None:
-        fn = getattr(tools, name)
+        fn = tools.TOOLS[name].function
         hints = get_type_hints(fn)
         parameters = [
             p.replace(annotation=hints[p.name])

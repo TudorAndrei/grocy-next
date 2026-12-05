@@ -59,9 +59,20 @@ async def grocy_error_handler(_request: Request, exc: Exception) -> Response:
             )
     if isinstance(exc, UnauthorizedError) and is_legacy_api(_request.url.path):
         return Response(status_code=401, headers={"Content-Type": "text/html; charset=UTF-8"})
+    return error_response(exc)
+
+
+def error_response(
+    exc: GrocyError, *, status_code: int | None = None, headers: dict[str, str] | None = None
+) -> JSONResponse:
+    """The JSON error envelope of the v2 API."""
     content: dict[str, Any] = {"error_message": exc.message}
     if exc.code is not None:
         content["error_code"] = exc.code
     if exc.details is not None:
         content["error_details"] = exc.details
-    return JSONResponse(status_code=exc.status_code, content=content)
+    return JSONResponse(
+        status_code=exc.status_code if status_code is None else status_code,
+        content=content,
+        headers=headers,
+    )

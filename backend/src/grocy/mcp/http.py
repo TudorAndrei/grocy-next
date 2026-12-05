@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from starlette.requests import Request
-from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from grocy.core.errors import GrocyError
+from grocy.core.errors import GrocyError, error_response
 from grocy.core.request_context import set_actor
 from grocy.db.session import get_session_factory
 from grocy.mcp.server import authenticate_http, create_mcp_server
@@ -33,8 +32,8 @@ class McpAuthGate:
                 async with get_session_factory()() as session:
                     set_actor(request, await authenticate_http(request, session))
             except GrocyError as error:
-                response = JSONResponse(
-                    {"error_message": error.message, "error_code": error.code},
+                response = error_response(
+                    error,
                     status_code=401 if error.status_code in {401, 403} else error.status_code,
                     headers={"WWW-Authenticate": "Bearer"},
                 )

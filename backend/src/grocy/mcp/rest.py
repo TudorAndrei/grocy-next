@@ -1,3 +1,5 @@
+"""The REST form of MCP tool calls, under /api/v2/mcp."""
+
 from typing import Any
 
 from fastapi import APIRouter

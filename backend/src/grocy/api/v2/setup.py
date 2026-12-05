@@ -3,7 +3,6 @@
 import secrets
 import string
 from datetime import datetime, timedelta
-from functools import cache
 
 import bcrypt
 from fastapi import APIRouter, Request, Response
@@ -12,7 +11,7 @@ from sqlalchemy import delete, select, text
 from starlette.concurrency import run_in_threadpool
 
 from grocy.api.auth import AuthenticatedActor
-from grocy.core.config import get_settings
+from grocy.core.config import get_settings, setup_token
 from grocy.core.deps import DbSession
 from grocy.core.errors import ConflictError, GrocyError, UnauthorizedError
 from grocy.core.time import server_timezone
@@ -25,16 +24,6 @@ router = APIRouter(tags=["setup"])
 ADMIN_PERMISSION_ID = 1
 # Compared when the username is unknown, so both paths cost one bcrypt check.
 _DUMMY_HASH = bcrypt.hashpw(b"grocy-next", bcrypt.gensalt())
-
-
-@cache
-def _generated_setup_token() -> str:
-    return secrets.token_urlsafe(16)
-
-
-def setup_token() -> str:
-    """The configured token, or one generated per process and written to the log."""
-    return get_settings().setup_token or _generated_setup_token()
 
 
 class SetupBody(BaseModel):

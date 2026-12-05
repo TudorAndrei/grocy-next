@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from types import FunctionType
 from typing import Any
 
 from sqlalchemy import select
@@ -26,6 +29,32 @@ from grocy.domains.shopping.service import ShoppingService
 from grocy.domains.stock.service import StockService
 
 
+@dataclass(frozen=True, slots=True)
+class Tool:
+    function: Callable[..., Awaitable[Any]]
+    permission: str
+    write: bool
+
+
+# Tools in catalog order. The decorator keeps each tool's metadata next to it.
+TOOLS: dict[str, Tool] = {}
+
+
+def tool[F: FunctionType](permission: str, *, write: bool = False) -> Callable[[F], F]:
+    """Register an MCP tool with the permission it needs and whether it writes."""
+
+    def register(function: F) -> F:
+        TOOLS[function.__name__] = Tool(function, permission, write)
+        return function
+
+    return register
+
+
+def _decimal(value: float | None) -> Decimal | None:
+    return None if value is None else Decimal(str(value))
+
+
+@tool("STOCK")
 async def products_search(
     session: AsyncSession,
     query: str,
@@ -40,6 +69,7 @@ async def products_search(
     return result
 
 
+@tool("STOCK")
 async def products_get(session: AsyncSession, product_id: int) -> dict[str, Any]:
     service = ProductsService(session)
     product = await service.get(product_id)
@@ -47,6 +77,7 @@ async def products_get(session: AsyncSession, product_id: int) -> dict[str, Any]
     return service.serialize(product, stock_amount=amount)
 
 
+@tool("STOCK")
 async def inventory_list(
     session: AsyncSession,
     product_id: int | None = None,
@@ -58,6 +89,7 @@ async def inventory_list(
     )
 
 
+@tool("STOCK_PURCHASE", write=True)
 async def inventory_purchase(
     session: AsyncSession,
     actor: Actor,
@@ -73,12 +105,13 @@ async def inventory_purchase(
         product_id,
         Decimal(str(amount)),
         best_before_date=bbd,
-        price=Decimal(str(price)) if price is not None else None,
+        price=_decimal(price),
         location_id=location_id,
     )
     return logs[0]
 
 
+@tool("STOCK_CONSUME", write=True)
 async def inventory_consume(
     session: AsyncSession,
     actor: Actor,
@@ -97,6 +130,7 @@ async def inventory_consume(
     return logs[0]
 
 
+@tool("STOCK_TRANSFER", write=True)
 async def inventory_transfer(
     session: AsyncSession,
     actor: Actor,
@@ -117,6 +151,7 @@ async def inventory_transfer(
     )
 
 
+@tool("STOCK_OPEN", write=True)
 async def inventory_open(
     session: AsyncSession,
     actor: Actor,
@@ -133,6 +168,7 @@ async def inventory_open(
     )
 
 
+@tool("STOCK_INVENTORY", write=True)
 async def inventory_set_amount(
     session: AsyncSession,
     actor: Actor,
@@ -150,11 +186,12 @@ async def inventory_set_amount(
         Decimal(str(new_amount)),
         best_before_date=date.fromisoformat(best_before_date) if best_before_date else None,
         location_id=location_id,
-        price=Decimal(str(price)) if price is not None else None,
+        price=_decimal(price),
         note=note,
     )
 
 
+@tool("STOCK_EDIT", write=True)
 async def stock_undo(
     session: AsyncSession,
     actor: Actor,
@@ -171,11 +208,13 @@ async def stock_undo(
     return await service.undo_transaction(transaction_id)
 
 
+@tool("CHORES")
 async def chores_list(session: AsyncSession) -> list[dict[str, Any]]:
     """List chores with their next estimated execution time and assignee."""
     return await HouseholdService(session).current_chores({})
 
 
+@tool("CHORE_TRACK_EXECUTION", write=True)
 async def chore_execute(
     session: AsyncSession,
     actor: Actor,
@@ -196,11 +235,13 @@ async def chore_execute(
     return await household.chore_execution(execution)
 
 
+@tool("TASKS")
 async def tasks_list(session: AsyncSession) -> list[dict[str, Any]]:
     """List tasks with their due date, category, and assignee."""
     return await HouseholdService(session).current_tasks({})
 
 
+@tool("TASKS_MARK_COMPLETED", write=True)
 async def task_complete(
     session: AsyncSession,
     task_id: int,
@@ -212,11 +253,13 @@ async def task_complete(
     return {"task_id": task_id, "done": True, "done_time": when}
 
 
+@tool("BATTERIES")
 async def batteries_list(session: AsyncSession) -> list[dict[str, Any]]:
     """List batteries with their last charge and next estimated charge time."""
     return await HouseholdService(session).current_batteries({})
 
 
+@tool("BATTERIES_TRACK_CHARGE_CYCLE", write=True)
 async def battery_charge(
     session: AsyncSession,
     battery_id: int,
@@ -244,6 +287,7 @@ def _meal_entry(entry: MealPlanEntry) -> dict[str, Any]:
     }
 
 
+@tool("RECIPES_MEALPLAN")
 async def meal_plan_get(session: AsyncSession, start: str, end: str) -> list[dict[str, Any]]:
     """List meal plan entries from start to end (both ISO dates, inclusive)."""
     first, last = date.fromisoformat(start), date.fromisoformat(end)
@@ -257,6 +301,7 @@ async def meal_plan_get(session: AsyncSession, start: str, end: str) -> list[dic
     return [_meal_entry(entry) for entry in (await session.execute(stmt)).scalars()]
 
 
+@tool("RECIPES_MEALPLAN", write=True)
 async def meal_plan_add(
     session: AsyncSession,
     day: str,
@@ -287,48 +332,7 @@ async def meal_plan_add(
     return _meal_entry(entry)
 
 
-async def recipe_consume(
-    session: AsyncSession,
-    actor: Actor,
-    recipe_id: int,
-    servings: float | None = None,
-) -> dict[str, Any]:
-    """Consume the stock needed for a recipe. The default is the recipe's desired servings."""
-    return await RecipesService(session).consume(
-        actor,
-        recipe_id,
-        servings=Decimal(str(servings)) if servings is not None else None,
-    )
-
-
-async def recipe_fulfillment(
-    session: AsyncSession,
-    recipe_id: int,
-    servings: float | None = None,
-) -> dict[str, Any]:
-    """Report whether stock covers a recipe, with the need and the stock per ingredient."""
-    return await RecipesService(session).fulfillment(
-        recipe_id,
-        servings=Decimal(str(servings)) if servings is not None else None,
-    )
-
-
-async def recipe_nutrition_totals(
-    session: AsyncSession,
-    recipe_id: int,
-    servings: float | None = None,
-) -> dict[str, Any]:
-    """Sum nutrition over a recipe's ingredients, nested recipes included.
-
-    Ingredients with no nutrition record or no unit conversion are listed
-    explicitly and are not counted as zero.
-    """
-    result = await NutritionTotalsService(session).recipe(
-        recipe_id, Decimal(str(servings)) if servings is not None else None
-    )
-    return result.model_dump(mode="json")
-
-
+@tool("RECIPES_MEALPLAN")
 async def meal_plan_nutrition_totals(session: AsyncSession, start: str, end: str) -> dict[str, Any]:
     """Sum nutrition over meal plan entries from start to end (ISO dates, inclusive).
 
@@ -340,43 +344,19 @@ async def meal_plan_nutrition_totals(session: AsyncSession, start: str, end: str
     return result.model_dump(mode="json")
 
 
-async def nutrition_proposals_list(
-    session: AsyncSession,
-    status: str | None = "pending",
-    product_id: int | None = None,
-) -> list[dict[str, Any]]:
-    """List nutrition proposals. Status is pending, approved, rejected, expired, or conflict.
-
-    Pass status null to list every status.
-    """
-    views = await NutritionService(session).list_proposals(
-        status=ProposalStatus(status) if status is not None else None,
-        product_id=product_id,
-    )
-    return [view.model_dump(mode="json") for view in views]
-
-
-async def nutrition_proposal_reject(
-    session: AsyncSession,
-    actor: Actor,
-    proposal_id: int,
-    reason: str | None = None,
-) -> dict[str, Any]:
-    """Reject a pending nutrition proposal."""
-    view = await NutritionService(session).reject(actor, proposal_id, reason=reason)
-    return view.model_dump(mode="json")
-
-
+@tool("SHOPPINGLIST")
 async def shopping_lists_list(session: AsyncSession) -> list[dict[str, Any]]:
     """List shopping lists with their ids, names, and item counts."""
     return await ShoppingService(session).lists()
 
 
+@tool("SHOPPINGLIST")
 async def shopping_list_get(session: AsyncSession, shopping_list_id: int = 1) -> dict[str, Any]:
     """Get a shopping list with its items. The default list is id 1; see shopping_lists_list."""
     return await ShoppingService(session).get_list(shopping_list_id)
 
 
+@tool("SHOPPINGLIST_ITEMS_ADD", write=True)
 async def shopping_list_add(
     session: AsyncSession,
     product_id: int,
@@ -393,12 +373,57 @@ async def shopping_list_add(
     )
 
 
+@tool("RECIPES")
 async def recipes_search(session: AsyncSession, query: str) -> list[dict[str, Any]]:
     service = RecipesService(session)
     rows = await service.search(query)
     return [service.serialize(row) for row in rows]
 
 
+@tool("STOCK_CONSUME", write=True)
+async def recipe_consume(
+    session: AsyncSession,
+    actor: Actor,
+    recipe_id: int,
+    servings: float | None = None,
+) -> dict[str, Any]:
+    """Consume the stock needed for a recipe. The default is the recipe's desired servings."""
+    return await RecipesService(session).consume(
+        actor,
+        recipe_id,
+        servings=_decimal(servings),
+    )
+
+
+@tool("RECIPES")
+async def recipe_fulfillment(
+    session: AsyncSession,
+    recipe_id: int,
+    servings: float | None = None,
+) -> dict[str, Any]:
+    """Report whether stock covers a recipe, with the need and the stock per ingredient."""
+    return await RecipesService(session).fulfillment(
+        recipe_id,
+        servings=_decimal(servings),
+    )
+
+
+@tool("RECIPES")
+async def recipe_nutrition_totals(
+    session: AsyncSession,
+    recipe_id: int,
+    servings: float | None = None,
+) -> dict[str, Any]:
+    """Sum nutrition over a recipe's ingredients, nested recipes included.
+
+    Ingredients with no nutrition record or no unit conversion are listed
+    explicitly and are not counted as zero.
+    """
+    result = await NutritionTotalsService(session).recipe(recipe_id, _decimal(servings))
+    return result.model_dump(mode="json")
+
+
+@tool("STOCK")
 async def nutrition_get(
     session: AsyncSession,
     product_id: int,
@@ -408,6 +433,7 @@ async def nutrition_get(
     return record.model_dump(mode="json") if record else None
 
 
+@tool("STOCK", write=True)
 async def nutrition_propose_update(
     session: AsyncSession,
     actor: Actor,
@@ -418,6 +444,36 @@ async def nutrition_propose_update(
     return view.model_dump(mode="json")
 
 
+@tool("STOCK")
+async def nutrition_proposals_list(
+    session: AsyncSession,
+    status: str | None = "pending",
+    product_id: int | None = None,
+) -> list[dict[str, Any]]:
+    """List nutrition proposals. Status is pending, approved, rejected, expired, or conflict.
+
+    Pass status null to list every status.
+    """
+    views = await NutritionService(session).list_proposals(
+        status=ProposalStatus(status) if status is not None else None,
+        product_id=product_id,
+    )
+    return [view.model_dump(mode="json") for view in views]
+
+
+@tool("MASTER_DATA_EDIT", write=True)
+async def nutrition_proposal_reject(
+    session: AsyncSession,
+    actor: Actor,
+    proposal_id: int,
+    reason: str | None = None,
+) -> dict[str, Any]:
+    """Reject a pending nutrition proposal."""
+    view = await NutritionService(session).reject(actor, proposal_id, reason=reason)
+    return view.model_dump(mode="json")
+
+
+@tool("MASTER_DATA_EDIT", write=True)
 async def nutrition_commit_update(
     session: AsyncSession,
     actor: Actor,
@@ -427,6 +483,7 @@ async def nutrition_commit_update(
     return record.model_dump(mode="json")
 
 
+@tool("MASTER_DATA_EDIT", write=True)
 async def nutrition_upsert(
     session: AsyncSession,
     actor: Actor,
@@ -438,6 +495,7 @@ async def nutrition_upsert(
     return record.model_dump(mode="json")
 
 
+@tool("STOCK", write=True)
 async def nutrition_attach_evidence(
     session: AsyncSession,
     actor: Actor,

@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from grocy.mcp.server import TOOL_CATALOG, TOOL_PERMISSIONS
+from grocy.mcp.server import TOOL_CATALOG
 
 NEW_TOOLS = {
     "inventory_transfer",
@@ -57,9 +57,8 @@ def _stock(call: Tools, product_id: int = 1) -> float:
     return call("products_get", product_id=product_id)["stock_amount"]
 
 
-def test_catalog_lists_every_new_tool_with_a_permission() -> None:
+def test_catalog_lists_every_new_tool() -> None:
     assert set(TOOL_CATALOG) >= NEW_TOOLS
-    assert set(TOOL_CATALOG) == set(TOOL_PERMISSIONS)
 
 
 def test_inventory_transfer_open_set_amount_and_undo(call: Tools) -> None:

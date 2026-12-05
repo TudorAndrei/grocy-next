@@ -1,4 +1,5 @@
 import re
+import secrets
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal, Self
@@ -232,6 +233,16 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+@lru_cache
+def _generated_setup_token() -> str:
+    return secrets.token_urlsafe(16)
+
+
+def setup_token() -> str:
+    """The configured first-user setup token, or one generated per process and logged."""
+    return get_settings().setup_token or _generated_setup_token()
 
 
 def clear_settings_cache() -> None:
