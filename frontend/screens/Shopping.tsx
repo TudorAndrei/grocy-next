@@ -18,12 +18,7 @@ import {
 import { Item, Progress } from "./ShoppingItem";
 import { PrintList } from "./Media";
 import { t, tn } from "../i18n";
-
-/** "6", "0.5", "1.25": amounts without trailing zeros. */
-function figure(value: unknown): string {
-  const n = Number(value);
-  return Number.isFinite(n) ? String(Math.round(n * 100) / 100) : "";
-}
+import { findUnit, quantity, unitName } from "../format";
 
 const isDone = (r: Row) => Number(r.done) === 1;
 /** A product item's note; a free-text item already shows its note as the title. */
@@ -81,14 +76,8 @@ export function Shopping(p: { api: Api }) {
     state.data()?.products.find((i) => Number(i.id) === Number(r.product_id))?.name ??
     r.note ??
     t("Shopping item");
-  const unitRow = (id: unknown) => state.data()?.units.find((i) => String(i.id) === String(id));
-  const unit = (id: unknown) => unitRow(id)?.name ?? "";
-  const quantity = (r: Row) => {
-    const n = figure(r.amount);
-    const u = unitRow(r.qu_id);
-    const name = u ? (Number(r.amount) === 1 ? u.name : (u.name_plural ?? u.name)) : "";
-    return [n, name].filter(Boolean).join(" ");
-  };
+  const unit = (id: unknown) => unitName(findUnit(state.data()?.units, id));
+  const itemAmount = (r: Row) => quantity(r.amount, findUnit(state.data()?.units, r.qu_id));
   const matches = (r: Row) =>
     `${title(r)} ${r.note ?? ""}`.toLowerCase().includes(search().toLowerCase().trim());
   const shownOpen = () => open().filter(matches);
@@ -184,7 +173,7 @@ export function Shopping(p: { api: Api }) {
   const row = (r: () => Row) => (
     <Item
       title={title(r())}
-      amount={quantity(r())}
+      amount={itemAmount(r())}
       note={itemNote(r())}
       done={isDone(r())}
       disabled={op.busy() || checking().has(r().id)}

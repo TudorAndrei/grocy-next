@@ -20,29 +20,27 @@ import {
   Segments,
   Subheading,
   Toggle,
+} from "../ui";
+import {
+  NEVER,
   addDays,
+  calendarDate,
   dateISO,
   dueDays,
-} from "../ui";
+  dueIn,
+  findUnit,
+  isNever,
+  relativeDays,
+  unitName,
+} from "../format";
 import { Nutrition, NutritionHistory } from "./Nutrition";
-import { Ruler, relativeDays, type RulerItem } from "./Ruler";
+import { Ruler, type RulerItem } from "./Ruler";
 import { ScanButton } from "../scanner";
 import { Grocycode, Picture, PrintLabel, PrintResult, printing } from "./Media";
 import { LocationContents, MergeProduct, PriceHistory } from "./StockTools";
-import { formatDate, t, tn } from "../i18n";
+import { t, tn } from "../i18n";
 
 const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
-
-/** "6 Nov" this year, "12 Jan 2027" otherwise. */
-function calendarDate(value: string): string {
-  const date = new Date(value.slice(0, 10) + "T12:00:00");
-  return formatDate(
-    date,
-    date.getFullYear() === new Date().getFullYear()
-      ? { day: "numeric", month: "short" }
-      : { day: "numeric", month: "short", year: "numeric" },
-  );
-}
 
 const inStock = (r: Row) => Number(r.amount) > 0;
 const belowMin = (r: Row) =>
@@ -50,10 +48,11 @@ const belowMin = (r: Row) =>
 /** Days to best before for products in stock; null when undated or never due. */
 const daysLeft = (r: Row) => (inStock(r) ? dueDays(r.best_before_date) : null);
 const byName = (a: Row, b: Row) => String(a.product_name).localeCompare(String(b.product_name));
-const urgency = (a: Row, b: Row) => (daysLeft(a) ?? 999) - (daysLeft(b) ?? 999) || byName(a, b);
+/** Days to best before for sorting and thresholds: undated and empty products come last. */
+const dueOrder = (r: Row) => (inStock(r) ? dueIn(r.best_before_date) : Infinity);
+const urgency = (a: Row, b: Row) => dueOrder(a) - dueOrder(b) || byName(a, b);
 const attention = (r: Row) =>
-  Number(r.amount) < Number(r.min_stock_amount) ||
-  (Number(r.amount) > 0 && (dueDays(r.best_before_date) ?? 99) <= dueSoon("stock"));
+  Number(r.amount) < Number(r.min_stock_amount) || dueOrder(r) <= dueSoon("stock");
 
 /**
  * One status filter, two views of it: the urgent statuses are segments above
@@ -66,7 +65,7 @@ const statuses: { value: string; title: string; short?: string; test: (r: Row) =
   {
     value: "overdue",
     title: "Overdue",
-    test: (r) => (r.volatile ? r.volatile.overdue : (daysLeft(r) ?? 0) < 0),
+    test: (r) => (r.volatile ? r.volatile.overdue : dueOrder(r) < 0),
   },
   { value: "expired", title: "Expired", test: (r) => Boolean(r.volatile?.expired) },
   {
@@ -104,7 +103,7 @@ const dateText = (r: Row) => {
   if (!inStock(r)) return "";
   const value = r.best_before_date as string | undefined;
   if (!value) return t("No date");
-  if (value.slice(0, 4) >= "2888") return t("Never");
+  if (isNever(value)) return t("Never");
   return calendarDate(value);
 };
 
@@ -241,8 +240,7 @@ export function Stock(p: { api: Api }) {
     contents = signal(false);
   const labels = printing(p.api);
   const selected = () => state.data()?.products.find((r) => String(r.id) === product());
-  const unit = (id: unknown) =>
-    state.data()?.units.find((r) => String(r.id) === String(id))?.name ?? "";
+  const unit = (id: unknown) => unitName(findUnit(state.data()?.units, id));
   const locationName = (id: unknown) =>
     state.data()?.locations.find((l) => Number(l.id) === Number(id))?.name ?? t("Unknown location");
   /** Every product joined with its stock row, by name. */
@@ -1356,7 +1354,7 @@ export function Stock(p: { api: Api }) {
                     ["Today", dateISO()],
                     ["+3 days", addDays(dateISO(), 3)],
                     ["+1 week", addDays(dateISO(), 7)],
-                    ["Never", "2999-12-31"],
+                    ["Never", NEVER],
                   ]}
                 >
                   {(d) => (
@@ -1376,7 +1374,7 @@ export function Stock(p: { api: Api }) {
               </View>
               <Note>
                 {date()
-                  ? date() === "2999-12-31"
+                  ? date() === NEVER
                     ? t("No due date.")
                     : t("Best-before date selected.")
                   : selected()

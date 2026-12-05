@@ -3,15 +3,13 @@ import { Api, message, type Row } from "../api";
 import { changes, remote } from "../data";
 import { Action, Icon, Note } from "../ui";
 import { t } from "../i18n";
+import { truthy } from "../format";
 
 /*
  * Printing and pictures. Labels go to the server's label printer webhook and
  * shopping lists to its thermal printer; pictures are Grocy files whose name
  * the entity stores (`picture_file_name`).
  */
-
-const enabled = (value: unknown) =>
-  value !== false && value !== "" && value !== "0" && value != null;
 
 /** System configuration, loaded once per connection: it says which printers exist. */
 const configs = new WeakMap<Api, Promise<Row>>();
@@ -30,10 +28,10 @@ function config(api: Api): Promise<Row> {
 export function printers(api: Api) {
   const state = remote(() => config(api));
   return {
-    label: () => enabled(state.data()?.FEATURE_FLAG_LABEL_PRINTER),
-    thermal: () => enabled(state.data()?.FEATURE_FLAG_THERMAL_PRINTER),
+    label: () => truthy(state.data()?.FEATURE_FLAG_LABEL_PRINTER),
+    thermal: () => truthy(state.data()?.FEATURE_FLAG_THERMAL_PRINTER),
     /** Off: the server returns the label for a browser to send, which this client cannot do. */
-    labelOnServer: () => enabled(state.data()?.LABEL_PRINTER_RUN_SERVER ?? true),
+    labelOnServer: () => truthy(state.data()?.LABEL_PRINTER_RUN_SERVER ?? true),
   };
 }
 

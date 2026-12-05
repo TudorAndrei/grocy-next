@@ -18,6 +18,7 @@ import {
   Toggle,
 } from "../ui";
 import { t, tn } from "../i18n";
+import { truthy } from "../format";
 
 /*
  * Custom data: the household's own record types (custom entities), the extra
@@ -57,7 +58,6 @@ const humanize = (name: string) => {
   const words = name.replace(/_/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
-const truthy = (v: unknown) => v === true || v === 1 || v === "1";
 
 type Catalog = {
   entities: string[];

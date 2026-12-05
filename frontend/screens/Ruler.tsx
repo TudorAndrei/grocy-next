@@ -2,26 +2,11 @@ import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { type Row } from "../api";
 import { dueSoon } from "../settings";
-import { addDays, dateISO, shortDate } from "../ui";
-import { t, tn } from "../i18n";
+import { addDays, dateISO, relativeDays, shortDate } from "../format";
+import { t } from "../i18n";
 
 /** A dated, in-stock product placed on the freshness ruler. */
 export type RulerItem = { id: string; name: string; days: number; row: Row };
-
-/** "in 2 days", "3 days ago", "today", "in 2 months". */
-export function relativeDays(days: number): string {
-  if (days === 0) return t("today");
-  if (days === 1) return t("tomorrow");
-  if (days === -1) return t("yesterday");
-  const a = Math.abs(days);
-  const span =
-    a < 45
-      ? tn("%s day", "%s days", a, a)
-      : a < 730
-        ? tn("%s month", "%s months", Math.round(a / 30.4), Math.round(a / 30.4))
-        : tn("%s year", "%s years", Math.round(a / 365), Math.round(a / 365));
-  return days < 0 ? t("%s ago", span) : t("in %s", span);
-}
 
 const LANE = 22; // height of one label row
 const AXIS = 22; // room under the axis for the date labels

@@ -1,5 +1,6 @@
 import { signal } from "nsh";
-import { Api, type Row } from "./api";
+import type { Api, Row } from "./api";
+import { truthy } from "./format";
 
 /** The user settings this client reads, with Grocy's own defaults. */
 export const defaults = {
@@ -25,11 +26,8 @@ export function numberSetting(key: SettingKey): number {
   const value = Number(read(key));
   return Number.isFinite(value) && value >= 0 ? value : Number(defaults[key]);
 }
-export function flag(value: unknown): boolean {
-  return value === true || ["1", "true", "on"].includes(String(value).toLowerCase());
-}
 export function flagSetting(key: SettingKey): boolean {
-  return flag(read(key));
+  return truthy(read(key));
 }
 
 export type DueKind = "stock" | "chores" | "batteries" | "tasks";

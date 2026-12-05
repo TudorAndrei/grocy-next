@@ -1,21 +1,9 @@
 import { signal, Text, View } from "nsh";
 import { Api, type Row } from "../api";
 import { remote, operations, Feedback, LoadState } from "../data";
-import { Action, Choice, Note, Panel, Subheading, shortDate } from "../ui";
-import { formatDate, t } from "../i18n";
-
-/** "2.50"; a missing price stays blank. */
-const money = (value: unknown) =>
-  value == null || value === "" || !Number.isFinite(Number(value))
-    ? "—"
-    : (Math.round(Number(value) * 100) / 100).toFixed(2);
-
-const fullDate = (value: string) =>
-  formatDate(new Date(value.slice(0, 10) + "T12:00:00"), {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+import { Action, Choice, Note, Panel, Subheading } from "../ui";
+import { figure, findUnit, fullDate, isNever, money, shortDate, unitName } from "../format";
+import { t } from "../i18n";
 
 /** What a product paid in the past: date, price per stock unit and the store. */
 export function PriceHistory(p: { api: Api; productId: number; unit: string }) {
@@ -176,9 +164,7 @@ function Contents(p: { api: Api; locationId: string; products: Row[]; units: Row
           id,
           name: String(product?.name ?? t("Unknown product")),
           amount: Number(entry.amount),
-          unit: String(
-            p.units.find((u) => Number(u.id) === Number(product?.qu_id_stock))?.name ?? "",
-          ),
+          unit: unitName(findUnit(p.units, product?.qu_id_stock)),
           due: date,
         });
     }
@@ -197,14 +183,10 @@ function Contents(p: { api: Api; locationId: string; products: Row[]; units: Row
               {item().name}
             </Text>
             <Text class="text-sm text-foreground tabular-nums">
-              {`${Math.round(item().amount * 100) / 100} ${item().unit}`.trim()}
+              {`${figure(item().amount)} ${item().unit}`.trim()}
             </Text>
             <Text class="w-20 text-right text-[13px] text-muted-foreground tabular-nums">
-              {item().due.slice(0, 4) >= "2888"
-                ? t("Never")
-                : item().due
-                  ? shortDate(item().due)
-                  : ""}
+              {isNever(item().due) ? t("Never") : item().due ? shortDate(item().due) : ""}
             </Text>
           </View>
         )}

@@ -12,10 +12,9 @@ import {
   Segments,
   Subheading,
   Tabs,
-  dateISO,
-  shortDate,
 } from "../ui";
-import { dateLocale, t } from "../i18n";
+import { dateISO, money, quantity, shortDate, when } from "../format";
+import { t } from "../i18n";
 
 /** How many journal rows appear before "Show more". */
 const PAGE = 50;
@@ -41,20 +40,8 @@ const types: Record<string, string> = {
 const typeLabel = (kind: unknown) => t(types[String(kind)] ?? String(kind ?? "Booking"));
 const all = (title: string) => ({ value: "all", title, fixed: true });
 
-/** "1.5 packs", "-2 litres": the figure with the unit it is counted in. */
-function quantity(amount: unknown, one: unknown, many: unknown): string {
-  const n = Number(amount);
-  const figure = Number.isFinite(n) ? String(Number(n.toFixed(4))) : String(amount ?? "");
-  const unit = Math.abs(n) === 1 ? one : (many ?? one);
-  return unit ? `${figure} ${unit}` : figure;
-}
-/** "3 Nov 14:20", or the date alone when only the day is tracked. */
-function when(value: unknown, dateOnly = false): string {
-  const text = String(value ?? "");
-  if (!text) return "";
-  const time = text.slice(11, 16);
-  return dateOnly || !time || time === "00:00" ? shortDate(text) : `${shortDate(text)} ${time}`;
-}
+/** A journal row's amount with the unit names the row carries. */
+const booked = (r: Row) => quantity(r.amount, { name: r.qu_name, name_plural: r.qu_name_plural });
 function query(parameters: Record<string, string>): string {
   const pairs = Object.entries(parameters).filter(([, v]) => v && v !== "all");
   return pairs.length ? `?${pairs.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&")}` : "";
@@ -290,7 +277,7 @@ function StockJournal(p: { api: Api }) {
               ]
                 .filter(Boolean)
                 .join(" · ")}
-              figure={quantity(r().amount, r().qu_name, r().qu_name_plural)}
+              figure={booked(r())}
               time={when(r().row_created_timestamp)}
               undone={Boolean(Number(r().undone))}
               undoLabel={t(
@@ -414,7 +401,7 @@ function Summary(p: { api: Api }) {
                 </Text>
               </View>
               <Text class="text-[15px] md:text-sm font-medium tabular-nums text-foreground">
-                {quantity(r().amount, r().qu_name, r().qu_name_plural)}
+                {booked(r())}
               </Text>
             </View>
           )}
@@ -461,18 +448,7 @@ function Spending(p: { api: Api }) {
   const reload = () => {
     if (!invalid()) void state.refresh();
   };
-  const money = (value: number) => {
-    const currency = state.data()?.currency;
-    try {
-      if (currency) return value.toLocaleString(dateLocale(), { style: "currency", currency });
-    } catch {
-      // An unknown currency code falls back to a plain figure.
-    }
-    return value.toLocaleString(dateLocale(), {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    });
-  };
+  const spent = (value: number) => money(value, state.data()?.currency);
   const fallback = () =>
     group() === "store" ? t("No store") : group() === "productgroup" ? t("No group") : t("Product");
   const rows = () =>
@@ -548,7 +524,7 @@ function Spending(p: { api: Api }) {
         <View class="flex-row items-baseline justify-between gap-3">
           <Subheading title="Total spent" detail={`${shortDate(start())} – ${shortDate(end())}`} />
           <Text class="text-[22px] font-semibold tabular-nums text-foreground">
-            {money(total())}
+            {spent(total())}
           </Text>
         </View>
       ) : null}
@@ -580,7 +556,7 @@ function Spending(p: { api: Api }) {
                   ) : null}
                 </View>
                 <Text class="text-[15px] md:text-sm font-medium tabular-nums text-foreground">
-                  {money(r().total)}
+                  {spent(r().total)}
                 </Text>
                 <Text class="w-12 text-right text-[13px] tabular-nums text-muted-foreground">
                   {total() > 0 ? `${Math.round((r().total / total()) * 100)}%` : ""}

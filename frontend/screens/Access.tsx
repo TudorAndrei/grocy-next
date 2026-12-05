@@ -17,10 +17,8 @@ import {
   Surface,
   Tabs,
   Toggle,
-  addDays,
-  dateISO,
-  shortDate,
 } from "../ui";
+import { addDays, dateISO, isNever, shortDate } from "../format";
 import { t } from "../i18n";
 
 const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
@@ -477,7 +475,7 @@ function Permissions(p: {
 /** Never-expiring keys carry Grocy's far-future date. */
 function expiry(value: unknown): string {
   const text = value == null ? "" : String(value);
-  if (!text || text.slice(0, 4) >= "2888") return t("Never expires");
+  if (!text || isNever(text)) return t("Never expires");
   return t("Expires %s", shortDate(text));
 }
 

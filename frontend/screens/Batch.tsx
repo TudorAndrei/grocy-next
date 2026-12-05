@@ -15,6 +15,7 @@ import {
   Toggle,
 } from "../ui";
 import { t } from "../i18n";
+import { findUnit, unitName } from "../format";
 
 type Booking = {
   id: number;
@@ -53,8 +54,7 @@ export function Batch(p: { api: Api; initialMode?: string }) {
   const op = operations(async () => {});
   const selected = () => state.data()?.products.find((r) => String(r.id) === product());
   const unit = (item: Row) =>
-    state.data()?.units.find((r) => String(r.id) === String(item.qu_id_stock))?.name ??
-    "stock units";
+    unitName(findUnit(state.data()?.units, item.qu_id_stock)) || t("stock units");
   function choose(id: string) {
     product.set(id);
     location.set(String(selected()?.location_id ?? ""));

@@ -17,35 +17,24 @@ import {
   Search,
   Subheading,
   Tabs,
-  addDays,
-  dateISO,
   type IconName,
 } from "../ui";
-import { formatDate, t, tn } from "../i18n";
+import { addDays, dateISO, figure, findUnit, noon, quantity, shortDate, weekday } from "../format";
+import { t, tn } from "../i18n";
 
 const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
 
 function monday(day: string) {
-  const date = new Date(day + "T12:00:00");
-  return addDays(day, -((date.getDay() + 6) % 7));
-}
-function at(value: string) {
-  return new Date(value.slice(0, 10) + "T12:00:00");
-}
-function dayMonth(value: string) {
-  return formatDate(at(value), { day: "numeric", month: "short" }, "en-GB");
+  return addDays(day, -((noon(day).getDay() + 6) % 7));
 }
 /** "9–15 Nov", or "30 Nov – 6 Dec" when the week crosses a month. */
 function weekRange(start: string) {
   const end = addDays(start, 6);
   return start.slice(0, 7) === end.slice(0, 7)
-    ? `${at(start).getDate()}–${dayMonth(end)}`
-    : `${dayMonth(start)} – ${dayMonth(end)}`;
+    ? `${noon(start).getDate()}–${shortDate(end)}`
+    : `${shortDate(start)} – ${shortDate(end)}`;
 }
-function count(n: number, one: string, many = one + "s") {
-  const shown = Number(n.toFixed(3));
-  return tn("%s " + one, "%s " + many, n, shown);
-}
+const servingsText = (n: number) => tn("%s serving", "%s servings", n, figure(n));
 
 /** A quiet square icon button; the label is for assistive tech. */
 function IconButton(p: { icon: IconName; label: string; onPress: () => void; disabled?: boolean }) {
@@ -151,11 +140,9 @@ export function Meals(p: { api: Api }) {
   };
   const events = (value: string): Row[] =>
     state.data()?.calendar.events.filter((r: Row) => r.start === value) ?? [];
-  const unitName = (id: unknown, amount: number) => {
-    const u = (state.data()?.calendar.units ?? []).find((r: Row) => String(r.id) === String(id));
-    if (!u) return "";
-    return String((amount === 1 ? u.name : u.name_plural || u.name) ?? "").toLowerCase();
-  };
+  /** "2 pieces": meal amounts read as running text, so the unit is lower case. */
+  const amountOf = (n: number, unitId: unknown) =>
+    quantity(n, findUnit(state.data()?.calendar.units, unitId)).toLowerCase();
   const sectionName = (entry: Row) =>
     String(
       (state.data()?.calendar.sections ?? []).find(
@@ -166,11 +153,9 @@ export function Meals(p: { api: Api }) {
   // Only show a section column when this week actually uses named sections.
   const hasSections = () => week().some((d) => events(d).some((e) => sectionName(e) !== ""));
   const amount = (entry: Row) => {
-    if (entry.entry?.recipe_id) return count(Number(entry.entry.recipe_servings) || 1, "serving");
-    if (entry.product_details) {
-      const n = Number(entry.entry?.product_amount) || 0;
-      return `${Number(n.toFixed(3))} ${unitName(entry.entry?.product_qu_id, n)}`.trim();
-    }
+    if (entry.entry?.recipe_id) return servingsText(Number(entry.entry.recipe_servings) || 1);
+    if (entry.product_details)
+      return amountOf(Number(entry.entry?.product_amount) || 0, entry.entry?.product_qu_id);
     return t("Note");
   };
   const thisWeek = () => start() === monday(dateISO());
@@ -253,12 +238,12 @@ export function Meals(p: { api: Api }) {
             <Text
               class={`text-[15px] ${today() ? "font-semibold text-foreground" : d.value < dateISO() ? "text-muted-foreground" : "font-medium text-ink-soft"}`}
             >
-              {formatDate(at(d.value), { weekday: "long" }, "en-GB")}
+              {weekday(d.value)}
             </Text>
             <Text
               class={`text-[13px] tabular-nums ${today() ? "text-foreground" : "text-muted-foreground"}`}
             >
-              {dayMonth(d.value)}
+              {shortDate(d.value)}
             </Text>
           </View>
           <View class="md:hidden">{addAction()}</View>
@@ -313,7 +298,7 @@ export function Meals(p: { api: Api }) {
                   style={{ numberOfLines: 1 }}
                   class="md:hidden text-[13px] text-muted-foreground"
                 >
-                  {[count(Number(r().desired_servings) || 1, "serving"), products(r())]
+                  {[servingsText(Number(r().desired_servings) || 1), products(r())]
                     .filter(Boolean)
                     .join(" · ")}
                 </Text>
@@ -372,7 +357,7 @@ export function Meals(p: { api: Api }) {
                     </Text>
                   </View>
                   <Text class="text-[15px] tabular-nums text-foreground">
-                    {`${Number(scaled(i()).toFixed(3))} ${unitName(i().qu_id, scaled(i()))}`.trim()}
+                    {amountOf(scaled(i()), i().qu_id)}
                   </Text>
                 </View>
               )}
@@ -398,7 +383,7 @@ export function Meals(p: { api: Api }) {
             tab() === "Week"
               ? weekRange(start())
               : state.data()
-                ? count(recipeTotal(), "recipe")
+                ? tn("%s recipe", "%s recipes", recipeTotal(), recipeTotal())
                 : undefined
           }
         />
@@ -627,12 +612,8 @@ export function Meals(p: { api: Api }) {
           <Note>
             {t(
               "Planned for %s · %s",
-              formatDate(
-                at(meal()!.start),
-                { weekday: "long", day: "numeric", month: "short" },
-                "en-GB",
-              ),
-              count(Number(cookServings()) || 1, "serving"),
+              weekday(meal()!.start, true),
+              servingsText(Number(cookServings()) || 1),
             )}
           </Note>
         )}

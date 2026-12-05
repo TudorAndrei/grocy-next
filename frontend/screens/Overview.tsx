@@ -2,7 +2,8 @@ import { Text, View, type JSX } from "nsh";
 import { Api, type Row } from "../api";
 import { remote, LoadState } from "../data";
 import { dueSoon } from "../settings";
-import { Action, Heading, Note, Subheading, dueDays } from "../ui";
+import { Action, Heading, Note, Subheading } from "../ui";
+import { dueIn } from "../format";
 import { t } from "../i18n";
 
 /** A large tabular figure over a short muted label; tone only when the figure means trouble. */
@@ -65,12 +66,11 @@ export function Overview(p: {
   };
   const serverCounts = () => listed("due_products") != null;
   const overdue = () =>
-    listed("overdue_products") ??
-    inStock().filter((r) => (dueDays(r.best_before_date) ?? 99) < 0).length;
+    listed("overdue_products") ?? inStock().filter((r) => dueIn(r.best_before_date) < 0).length;
   const due = () =>
     listed("due_products") ??
     inStock().filter((r) => {
-      const days = dueDays(r.best_before_date) ?? 99;
+      const days = dueIn(r.best_before_date);
       return days >= 0 && days <= dueSoon("stock");
     }).length;
   return (

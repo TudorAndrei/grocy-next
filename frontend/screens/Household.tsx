@@ -19,10 +19,8 @@ import {
   Panel,
   Subheading,
   Toggle,
-  addDays,
-  dateISO,
-  dueDays,
 } from "../ui";
+import { addDays, dateISO, dueIn } from "../format";
 import { t } from "../i18n";
 
 const groups = ["Overdue", "Today", "This week", "Later", "No date"];
@@ -89,13 +87,13 @@ function Kind(p: { kind: string }) {
 const group = (r: Row) =>
   Number(r.done)
     ? "Completed"
-    : (dueDays(r.date) ?? 999) < 0
+    : dueIn(r.date) < 0
       ? "Overdue"
-      : dueDays(r.date) === 0
+      : dueIn(r.date) === 0
         ? "Today"
-        : (dueDays(r.date) ?? 999) <= 7
+        : dueIn(r.date) <= 7
           ? "This week"
-          : dueDays(r.date) == null
+          : dueIn(r.date) === Infinity
             ? "No date"
             : "Later";
 /** Chores track at the scheduled time first when the user swapped the buttons. */
@@ -151,10 +149,7 @@ export function Household(p: { api: Api }) {
   const rows = (g: string) =>
     (state.data() ?? [])
       .filter((r) => group(r) === g)
-      .toSorted(
-        (a, b) =>
-          (dueDays(a.date) ?? 999) - (dueDays(b.date) ?? 999) || a.name.localeCompare(b.name),
-      );
+      .toSorted((a, b) => dueIn(a.date) - dueIn(b.date) || a.name.localeCompare(b.name));
   const visible = () =>
     [...groups, ...(completed() ? ["Completed"] : [])].filter((g) => rows(g).length);
   const detail = () => {

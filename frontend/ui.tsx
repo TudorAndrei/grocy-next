@@ -1,6 +1,7 @@
 import { Image, Scroll, Text, View, token, type JSX } from "nsh";
 import { dueSoon, type DueKind } from "./settings";
-import { dateLocale, formatDate, t, tn } from "./i18n";
+import { dateLocale, formatDate, t } from "./i18n";
+import { dueIn, dueLabel, isNever, shortDate } from "./format";
 import { Button, Input, Select, Sheet, DatePicker, Checkbox } from "nsh/base";
 import "./assets/fonts/Geist-400.woff2";
 import "./assets/fonts/Geist-500.woff2";
@@ -499,7 +500,7 @@ export function DateField(p: {
             <Icon name="calendar" size={15} />
             <Text class="text-[15px] text-foreground tabular-nums">
               {p.value
-                ? p.value.slice(0, 4) >= "2888"
+                ? isNever(p.value)
                   ? t("Never")
                   : shortDate(p.value)
                 : p.optional
@@ -536,40 +537,9 @@ export function DateField(p: {
     </View>
   );
 }
-export function dateISO(date = new Date()): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-export function addDays(value: string, days: number): string {
-  const date = new Date(value.slice(0, 10) + "T12:00:00");
-  date.setDate(date.getDate() + days);
-  return dateISO(date);
-}
-export function shortDate(value: string): string {
-  return formatDate(new Date(value.slice(0, 10) + "T12:00:00"), { day: "numeric", month: "short" });
-}
-export function dueDays(value?: string | null): number | null {
-  if (!value || value.slice(0, 4) >= "2888") return null;
-  const d = Date.parse(value.slice(0, 10) + "T12:00:00");
-  return Number.isFinite(d)
-    ? Math.round((d - Date.parse(dateISO() + "T12:00:00")) / 86400000)
-    : null;
-}
-export function dueLabel(value?: string | null, soon = dueSoon("stock")): string {
-  const days = dueDays(value);
-  if (days == null) return "";
-  return days < 0
-    ? tn("%s day overdue", "%s days overdue", Math.abs(days), Math.abs(days))
-    : days === 0
-      ? t("Due today")
-      : days === 1
-        ? t("Due tomorrow")
-        : days <= soon
-          ? t("Due in %s days", days)
-          : shortDate(value!);
-}
 /** Due text: destructive when overdue, amber within the due-soon days, muted after. */
 export function Due(p: { value?: string | null; soon?: DueKind }) {
-  const days = () => dueDays(p.value) ?? 99;
+  const days = () => dueIn(p.value);
   const soon = () => dueSoon(p.soon ?? "stock");
   return (
     <Text
