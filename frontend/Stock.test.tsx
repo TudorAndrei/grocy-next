@@ -60,6 +60,7 @@ test("stock filters combine status and location and can reveal all products agai
   await app.press("Stock location");
   await app.press("Pantry");
   expect(app.texts()).toContain("No products match these filters.");
+  await app.press("Close");
   await app.press("Show all products");
   expect(app.texts()).toContain("Oats");
   expect(app.texts()).toContain("Whole Milk");
