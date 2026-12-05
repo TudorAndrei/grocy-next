@@ -4,7 +4,6 @@ import json
 import math
 import re
 import sys
-from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from types import FrameType
@@ -15,7 +14,6 @@ from fastapi import Request, Response
 from grocy.compatibility.sanitizer import clean
 from grocy.core.actor import Actor
 from grocy.core.errors import GrocyError
-from grocy.core.time import server_timezone
 
 INT_MIN = -(2**63)
 INT_MAX = 2**63 - 1
@@ -289,10 +287,6 @@ def is_iso_datetime(value: Any) -> bool:
         return False
     year, month, day, hour, minute, second = map(int, match.groups())
     return _valid_date(year, month, day) and hour < 24 and minute < 60 and second < 60
-
-
-def php_date() -> str:
-    return datetime.now(server_timezone()).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def require_permission(actor: Actor, permission: str, *, caught: bool = False) -> None:

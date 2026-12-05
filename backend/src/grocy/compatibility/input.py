@@ -18,9 +18,12 @@ async def json_body(request: Request) -> dict[str, Any]:
     return {str(key): value for key, value in body.items()}
 
 
-def database_error(error: DBAPIError, *, status_code: int = 400) -> GrocyError:
+def sqlstate_message(error: DBAPIError) -> str:
+    """The PDO exception message for a SQLite failure."""
     number = getattr(error.orig, "sqlite_errorcode", 1) & 255
     state = "23000]: Integrity constraint violation" if number == 19 else "HY000]: General error"
-    return GrocyError(
-        f"SQLSTATE[{state}: {number} {error.orig}", status_code=status_code, code=None
-    )
+    return f"SQLSTATE[{state}: {number} {error.orig}"
+
+
+def database_error(error: DBAPIError, *, status_code: int = 400) -> GrocyError:
+    return GrocyError(sqlstate_message(error), status_code=status_code, code=None)

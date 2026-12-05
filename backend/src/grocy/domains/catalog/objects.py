@@ -5,8 +5,8 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from grocy.compatibility.lessql import query_parameters, query_rows
 from grocy.compatibility.php import find, loose_equals
-from grocy.compatibility.query import query_rows
 from grocy.compatibility.rows import save_rows
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.db.compatibility_views import configure_compatibility_queries
@@ -122,7 +122,12 @@ class GenericObjectsService:
             return row
         self._require_readable(entity)
         await configure_compatibility_queries(self.session)
-        rows = await query_rows(self.session, entity, query_string, SCHEMA["tables"].get(entity))
+        rows = await query_rows(
+            self.session,
+            entity,
+            query_parameters(query_string),
+            columns=SCHEMA["tables"].get(entity),
+        )
         fields = await self._fields(entity)
         if fields and rows:
             result = await self.session.execute(

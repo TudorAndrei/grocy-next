@@ -6,6 +6,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from grocy.compatibility.input import sqlstate_message
 from grocy.compatibility.sqlite_functions import register_sqlite_functions
 from grocy.compatibility.values import encode_value
 from grocy.db.compatibility_views import configure_compatibility_queries
@@ -66,13 +67,7 @@ class NativeStatements:
                     self.transaction = False
             if not self.transaction:
                 await self.session.rollback()
-            number = getattr(error.orig, "sqlite_errorcode", 1) & 255
-            state = (
-                "23000]: Integrity constraint violation"
-                if number == 19
-                else "HY000]: General error"
-            )
-            failure: dict[str, Any] = {"error": f"SQLSTATE[{state}: {number} {error.orig}"}
+            failure: dict[str, Any] = {"error": sqlstate_message(error)}
             if aborted:
                 failure["transaction_aborted"] = True
             return failure

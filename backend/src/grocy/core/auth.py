@@ -20,7 +20,7 @@ from grocy.core.errors import GrocyError, UnauthorizedError
 from grocy.core.permissions import resolve_permissions
 from grocy.core.request_context import api_path, current_actor
 from grocy.core.routing import is_next_api
-from grocy.core.time import server_timezone
+from grocy.core.time import server_timestamp, server_timezone
 from grocy.db.change_signal import AUTHENTICATION_WRITE
 from grocy.db.models.users import ApiKey, ImportedApiKey, User, UserPermission
 from grocy.db.session import get_session_factory
@@ -338,7 +338,7 @@ async def authenticate_key(
     session: AsyncSession, key: str, *, key_type: str | None = None
 ) -> Actor:
     if key_type == "special-purpose-calendar-ical":
-        local_time = datetime.now(server_timezone()).strftime("%Y-%m-%d %H:%M:%S")
+        local_time = server_timestamp()
         valid = ApiKey.expires > local_time
     else:
         now = datetime.now(UTC).replace(tzinfo=None)

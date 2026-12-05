@@ -1,7 +1,6 @@
 import re
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from datetime import datetime
 from typing import Any
 
 import bcrypt
@@ -11,12 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from grocy.compatibility.input import database_error
+from grocy.compatibility.lessql import query_parameters, query_rows
 from grocy.compatibility.php import argument_error, int_argument, php_error, php_string
-from grocy.compatibility.query import query_rows
 from grocy.core.config import DEMO_MODES, get_settings
 from grocy.core.errors import GrocyError
 from grocy.core.permissions import PERMISSIONS
-from grocy.core.time import server_timezone
+from grocy.core.time import server_timestamp
 from grocy.db.native_schema import SCHEMA
 
 
@@ -49,7 +48,9 @@ class UsersService:
         return [dict(row) for row in result.mappings()]
 
     async def list_users(self, query_string: bytes = b"") -> list[dict[str, Any]]:
-        return await query_rows(self.session, "users_dto", query_string, caught=True)
+        return await query_rows(
+            self.session, "users_dto", query_parameters(query_string), caught=True
+        )
 
     async def _password(self, value: str | None) -> str:
         if value is None or "\x00" in value:
@@ -172,7 +173,7 @@ class UsersService:
                     "user_id": user_id,
                     "key": key,
                     "value": None if isinstance(value, (dict, list)) else value,
-                    "updated": datetime.now(server_timezone()).strftime("%Y-%m-%d %H:%M:%S"),
+                    "updated": server_timestamp(),
                 },
             )
 

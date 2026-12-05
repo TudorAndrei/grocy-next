@@ -8,10 +8,9 @@ from pydantic import BaseModel
 from sqlalchemy import text
 
 from grocy.api.v2.schemas import IdName, Row, UserChoice
-from grocy.compatibility.php import php_date
 from grocy.core.auth import AuthenticatedActor
 from grocy.core.deps import DbSession, HouseholdSvc
-from grocy.core.time import server_timezone
+from grocy.core.time import server_timestamp, server_timezone
 from grocy.domains.catalog.objects import GenericObjectsService
 
 router = APIRouter(tags=["household"])
@@ -54,7 +53,7 @@ async def chore_editor(
     objects = GenericObjectsService(session)
     chore = None if chore_id == "new" else await objects.read_objects("chores", str(chore_id))
     history = False
-    initial_start_date = php_date()
+    initial_start_date = server_timestamp()
     if isinstance(chore, dict):
         history = bool(
             await session.scalar(

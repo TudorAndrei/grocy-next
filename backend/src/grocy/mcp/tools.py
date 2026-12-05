@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.core.actor import Actor
-from grocy.core.time import server_timezone
+from grocy.core.time import server_timestamp
 from grocy.db.models.mealplan import MealPlanEntry
 from grocy.domains.catalog.objects import GenericObjectsService
 from grocy.domains.household.service import HouseholdService
@@ -171,10 +171,6 @@ async def stock_undo(
     return await service.undo_transaction(transaction_id)
 
 
-def _now() -> str:
-    return datetime.now(server_timezone()).strftime("%Y-%m-%d %H:%M:%S")
-
-
 async def chores_list(session: AsyncSession) -> list[dict[str, Any]]:
     """List chores with their next estimated execution time and assignee."""
     return await HouseholdService(session).current_chores({})
@@ -193,7 +189,7 @@ async def chore_execute(
     execution = await household.track_chore(
         actor,
         chore_id,
-        tracked_time or _now(),
+        tracked_time or server_timestamp(),
         done_by if done_by is not None else actor.user_id,
         skipped,
     )
@@ -211,7 +207,7 @@ async def task_complete(
     done_time: str | None = None,
 ) -> dict[str, Any]:
     """Mark a task as completed. The default completion time is now."""
-    when = done_time or _now()
+    when = done_time or server_timestamp()
     await HouseholdService(session).mark_task_completed(str(task_id), when)
     return {"task_id": task_id, "done": True, "done_time": when}
 
@@ -228,7 +224,7 @@ async def battery_charge(
 ) -> dict[str, Any] | None:
     """Track a charge cycle of a battery. The default time is now."""
     household = HouseholdService(session)
-    cycle = await household.track_charge_cycle(battery_id, tracked_time or _now())
+    cycle = await household.track_charge_cycle(battery_id, tracked_time or server_timestamp())
     return await household.charge_cycle(cycle)
 
 

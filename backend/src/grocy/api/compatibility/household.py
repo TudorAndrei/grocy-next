@@ -12,13 +12,13 @@ from grocy.compatibility.php import (
     is_iso_date,
     is_iso_datetime,
     is_numeric,
-    php_date,
     request_body,
     require_permission,
 )
 from grocy.core.auth import AuthenticatedActor
 from grocy.core.deps import HouseholdSvc
 from grocy.core.errors import GrocyError
+from grocy.core.time import server_timestamp
 
 router = APIRouter(tags=["household"])
 
@@ -44,7 +44,7 @@ async def execute_chore(
     body = await request_body(request)
     require_permission(actor, "CHORE_TRACK_EXECUTION", caught=True)
     values = body_array(body)
-    tracked_time = php_date()
+    tracked_time = server_timestamp()
     if "tracked_time" in values and (
         is_iso_datetime(values["tracked_time"]) or is_iso_date(values["tracked_time"])
     ):
@@ -114,7 +114,7 @@ async def complete_task(
 ) -> Response:
     require_permission(actor, "TASKS_MARK_COMPLETED")
     values = body_array(await request_body(request))
-    done_time = php_date()
+    done_time = server_timestamp()
     if "done_time" in values and is_iso_datetime(values["done_time"]):
         done_time = values["done_time"]
     await household.mark_task_completed(task_id, done_time)
@@ -152,7 +152,7 @@ async def charge_battery(
 ) -> Response:
     require_permission(actor, "BATTERIES_TRACK_CHARGE_CYCLE")
     values = body_array(await request_body(request))
-    tracked_time = php_date()
+    tracked_time = server_timestamp()
     if "tracked_time" in values and is_iso_datetime(values["tracked_time"]):
         tracked_time = values["tracked_time"]
     cycle = await household.track_charge_cycle(

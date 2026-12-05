@@ -1,12 +1,11 @@
 """Legacy API credential selection, binding, and use records in Python."""
 
-from datetime import datetime
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.php import empty, pdo_parameter, php_error
-from grocy.core.time import server_timezone
+from grocy.core.time import server_timestamp
 from grocy.db.change_signal import AUTHENTICATION_WRITE
 
 
@@ -55,7 +54,7 @@ async def _select_credential(
 ) -> tuple[bool, int | None]:
     if empty(key) or (isinstance(key, bytes) and key in {b"", b"0"}):
         return False, None
-    now = datetime.now(server_timezone()).strftime("%Y-%m-%d %H:%M:%S")
+    now = server_timestamp()
     connection = await session.connection()
     identity = (
         await connection.exec_driver_sql(

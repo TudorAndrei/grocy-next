@@ -15,11 +15,10 @@ from grocy.compatibility.php import (
     is_numeric,
     loose_equals,
     numeric_value,
-    php_date,
     php_string,
 )
 from grocy.core.config import get_settings
-from grocy.core.time import server_timezone
+from grocy.core.time import server_timestamp, server_timezone
 from grocy.core.urls import construct_url
 from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.db.models.users import ApiKey
@@ -223,7 +222,9 @@ class CalendarService:
 
     async def sharing_link(self, user_id: int, base: str) -> str:
         keys = await self._rows(
-            "SELECT * FROM `api_keys` WHERE (key_type = ? AND expires > ?)", _KEY_TYPE, php_date()
+            "SELECT * FROM `api_keys` WHERE (key_type = ? AND expires > ?)",
+            _KEY_TYPE,
+            server_timestamp(),
         )
         if keys:
             key = php_string(keys[0]["api_key"])

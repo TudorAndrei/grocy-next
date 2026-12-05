@@ -23,13 +23,13 @@ from grocy.compatibility.php import (
     identical,
     loose_equals,
     pdo_parameter,
-    php_date,
     php_error,
     php_string,
     truthy,
 )
 from grocy.core.actor import Actor
 from grocy.core.errors import GrocyError
+from grocy.core.time import server_timestamp
 from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.db.models.base import Base
 from grocy.db.models.household import Battery, BatteryChargeCycle, Chore, ChoreLog, Task
@@ -377,7 +377,7 @@ class HouseholdService:
         )
         if execution is None:
             raise GrocyError("Execution does not exist or was already undone", code=None)
-        await self._update_row(ChoreLog, execution, undone=1, undone_timestamp=php_date())
+        await self._update_row(ChoreLog, execution, undone=1, undone_timestamp=server_timestamp())
         await self.calculate_next_execution_assignment(execution["chore_id"])
 
     async def merge_chores(self, keep_id: int, remove_id: int) -> None:
@@ -484,4 +484,6 @@ class HouseholdService:
         )
         if cycle is None:
             raise GrocyError("Charge cycle does not exist or was already undone", code=None)
-        await self._update_row(BatteryChargeCycle, cycle, undone=1, undone_timestamp=php_date())
+        await self._update_row(
+            BatteryChargeCycle, cycle, undone=1, undone_timestamp=server_timestamp()
+        )

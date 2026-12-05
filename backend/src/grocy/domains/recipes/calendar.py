@@ -10,10 +10,10 @@ from grocy.compatibility.php import (
     find,
     int_argument,
     is_iso_date,
-    php_date,
     php_string,
 )
 from grocy.compatibility.sanitizer import render_html
+from grocy.core.time import server_timestamp
 from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.domains.stock.service import StockService
 
@@ -21,7 +21,7 @@ from grocy.domains.stock.service import StockService
 async def mealplan_calendar(session: AsyncSession, parameters: dict[Any, Any]) -> dict[str, Any]:
     start = parameters.get("start")
     if start is None or not is_iso_date(start):
-        start = php_date()[:10]
+        start = server_timestamp()[:10]
     supplied_days = parameters.get("days")
     days = (
         supplied_days

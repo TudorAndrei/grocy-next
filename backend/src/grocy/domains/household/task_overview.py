@@ -6,7 +6,8 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.compatibility.php import empty, loose_equals, numeric_value, php_date, php_string
+from grocy.compatibility.php import empty, loose_equals, numeric_value, php_string
+from grocy.core.time import server_timestamp
 from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.domains.household.service import HouseholdService
 from grocy.domains.users.service import UsersService
@@ -70,7 +71,7 @@ async def task_overview(
     )
     settings = await UsersService(session).settings(user_id)
     days = settings["tasks_due_soon_days"]
-    now = datetime.fromisoformat(php_date())
+    now = datetime.fromisoformat(server_timestamp())
     rows = []
     for record in records:
         category_id = record["category_id"]
