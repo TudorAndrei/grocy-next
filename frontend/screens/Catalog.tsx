@@ -3,6 +3,7 @@ import { Button } from "nsh/base";
 import { Api, plain, type Row } from "../api";
 import { remote, operations, Feedback, LoadState } from "../data";
 import { Manual } from "./Media";
+import { RichText, hasMarkup } from "../rich";
 import {
   Action,
   Choice,
@@ -10,6 +11,7 @@ import {
   Empty,
   Field,
   Icon,
+  Note,
   Panel,
   Search,
   Subheading,
@@ -25,6 +27,8 @@ type FieldKind =
   | "toggle"
   | "choice"
   | "date"
+  | "weekdays"
+  | "assignees"
   | "readonly";
 type FieldDef = {
   key: string;
@@ -36,6 +40,8 @@ type FieldDef = {
   initial?: string;
   /** Heading shown above this field and the ones after it. */
   section?: string;
+  /** The field shows only while this holds for the draft; hidden fields are cleared on save. */
+  when?: (draft: Row) => boolean;
 };
 type Definition = {
   title: string;
@@ -81,6 +87,21 @@ const choice = (key: string, label: string, choices: Option[], initial: string):
 });
 const date = (key: string, label: string): FieldDef => ({ key, label, kind: "date" });
 const readonly = (key: string, label: string): FieldDef => ({ key, label, kind: "readonly" });
+/** Weekdays stored as Grocy does: lower-case names joined by commas. */
+const weekdays = (key: string, label: string): FieldDef => ({
+  key,
+  label,
+  kind: "weekdays",
+  when: (d) => d.period_type === "weekly",
+});
+/** User ids stored comma separated; shown while someone is assigned automatically. */
+const assignees = (key: string, label: string): FieldDef => ({
+  key,
+  label,
+  kind: "assignees",
+  relation: "users",
+  when: (d) => Boolean(d.assignment_type) && d.assignment_type !== "no-assignment",
+});
 /** Mark the first field of a section. */
 const section = (title: string, field: FieldDef): FieldDef => ({ ...field, section: title });
 
@@ -272,7 +293,7 @@ const definitions: Record<string, Definition> = {
       section("Schedule", choice("period_type", "Repeats", periodTypes, "manually")),
       number("period_interval", "Period interval", "1"),
       number("period_days", "Period days"),
-      text("period_config", "Weekdays (weekly only, e.g. monday,friday)"),
+      weekdays("period_config", "Weekdays"),
       date("start_date", "Start date"),
       toggle("track_date_only", "Track the date only"),
       toggle("rollover", "Roll over when overdue"),
@@ -280,7 +301,7 @@ const definitions: Record<string, Definition> = {
         "Assignment",
         choice("assignment_type", "Assignment", assignmentTypes, "no-assignment"),
       ),
-      text("assignment_config", "Assigned user ids, comma separated"),
+      assignees("assignment_config", "Assigned users"),
       section(
         "Consumption",
         toggle("consume_product_on_execution", "Consume a product on execution"),
@@ -335,6 +356,9 @@ const groups: { title: string; entities: string[] }[] = [
     entities: ["tasks", "task_categories", "chores", "batteries", "equipment"],
   },
 ];
+const weekdayNames = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+/** Some record types list their related rows from a dedicated route. */
+const optionsPath = (table: string) => (table === "users" ? "/api/users" : `/api/objects/${table}`);
 const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
 
 const wide = () => windowSize().width >= 768;
@@ -478,6 +502,52 @@ function FieldControl(p: {
       />
     );
   }
+  if (f.kind === "weekdays") {
+    const chosen = () => p.value.split(",").filter(Boolean);
+    return (
+      <View class="gap-1">
+        <Text class="text-[13px] font-medium text-muted-foreground">{f.label}</Text>
+        <Each of={weekdayNames}>
+          {(day) => (
+            <Toggle
+              label={day().charAt(0).toUpperCase() + day().slice(1)}
+              checked={chosen().includes(day())}
+              onChange={(v) =>
+                p.onChange(
+                  weekdayNames.filter((x) => (x === day() ? v : chosen().includes(x))).join(","),
+                )
+              }
+            />
+          )}
+        </Each>
+      </View>
+    );
+  }
+  if (f.kind === "assignees") {
+    const chosen = () => p.value.split(",").filter(Boolean);
+    return (
+      <View class="gap-1">
+        <Text class="text-[13px] font-medium text-muted-foreground">{f.label}</Text>
+        {p.options.length ? null : <Note>No users to assign.</Note>}
+        <Each of={p.options}>
+          {(u) => (
+            <Toggle
+              label={String(u().display_name || u().username || u().id)}
+              checked={chosen().includes(String(u().id))}
+              onChange={(v) => {
+                const id = String(u().id);
+                p.onChange(
+                  [...chosen().filter((x) => x !== id), ...(v ? [id] : [])]
+                    .toSorted((a, b) => Number(a) - Number(b))
+                    .join(","),
+                );
+              }}
+            />
+          )}
+        </Each>
+      </View>
+    );
+  }
   if (f.kind === "readonly")
     return (
       <View class="gap-1.5">
@@ -486,13 +556,21 @@ function FieldControl(p: {
       </View>
     );
   return (
-    <Field
-      label={f.label}
-      value={p.value}
-      numeric={f.kind === "number"}
-      multiline={f.kind === "multiline"}
-      onChange={p.onChange}
-    />
+    <View class="gap-2">
+      <Field
+        label={f.label}
+        value={p.value}
+        numeric={f.kind === "number"}
+        multiline={f.kind === "multiline"}
+        onChange={p.onChange}
+      />
+      {f.kind === "multiline" && hasMarkup(p.value) ? (
+        <View class="gap-1">
+          <Text class="text-[13px] text-muted-foreground">Formatted preview</Text>
+          <RichText html={p.value} label={`${f.label} preview`} />
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -508,7 +586,7 @@ function Records(p: { api: Api; entity: string }) {
     const entries = await Promise.all(
       tables.map(
         async (name) =>
-          [name, await p.api.request<Row[]>(`/api/objects/${name}`, "GET", undefined, s)] as const,
+          [name, await p.api.request<Row[]>(optionsPath(name), "GET", undefined, s)] as const,
       ),
     );
     return Object.fromEntries(entries);
@@ -541,6 +619,10 @@ function Records(p: { api: Api; entity: string }) {
       const body: Row = {};
       for (const f of definition.fields) {
         if (f.kind === "readonly") continue;
+        if (f.when && !f.when(draft())) {
+          if (id() != null) body[f.key] = null;
+          continue;
+        }
         const value = String(draft()![f.key] ?? "").trim();
         if (f.required && !value) throw new Error(`${f.label} is required.`);
         if (!value) {
@@ -653,7 +735,7 @@ function Records(p: { api: Api; entity: string }) {
         }
       >
         <LoadState loading={options.loading()} error={options.error()} retry={options.refresh} />
-        <Each of={definition.fields}>
+        <Each of={definition.fields.filter((f) => !f.when || f.when(draft()))}>
           {(f) => (
             <View class="gap-3">
               {f().section ? (

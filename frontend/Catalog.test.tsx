@@ -50,7 +50,7 @@ test("chore choices save their stored values", async () => {
   const app = await openSettings(
     {
       [`GET ${server}/api/objects/chores`]: { body: [] },
-      [`GET ${server}/api/objects/users`]: { body: [] },
+      [`GET ${server}/api/users`]: { body: [] },
       [`POST ${server}/api/objects/chores`]: (req: any) => {
         sent = JSON.parse(req.body ?? "{}");
         return { body: { created_object_id: "1" } };
