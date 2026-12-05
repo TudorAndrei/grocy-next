@@ -42,16 +42,32 @@ export function Overview(p: {
   batch: (mode: string) => void;
 }) {
   const state = remote(async (s) => {
-    const [stock, lists, recipes] = await Promise.all([
+    const [stock, lists, recipes, volatile] = await Promise.all([
       p.api.request<Row>("/api/v2/stock/overview", "GET", undefined, s),
       p.api.request<Row[]>("/api/v2/shopping-lists", "GET", undefined, s),
       p.api.request<Row[]>("/api/objects/recipes", "GET", undefined, s),
+      // The server's lists decide the counts; without them the dates on screen do.
+      p.api
+        .request<Row>(`/api/stock/volatile?due_soon_days=${dueSoon("stock")}`, "GET", undefined, s)
+        .catch((e) => {
+          if (s?.aborted) throw e;
+          return null;
+        }),
     ]);
-    return { rows: stock.rows as Row[], lists, recipes };
+    return { rows: stock.rows as Row[], lists, recipes, volatile };
   });
   const inStock = () => (state.data()?.rows ?? []).filter((r) => Number(r.amount) > 0);
-  const overdue = () => inStock().filter((r) => (dueDays(r.best_before_date) ?? 99) < 0).length;
+  /** Distinct products on one of the server's volatile lists; null when the server gave none. */
+  const listed = (key: string, field = "product_id"): number | null => {
+    const list = state.data()?.volatile?.[key];
+    return Array.isArray(list) ? new Set((list as Row[]).map((r) => r[field])).size : null;
+  };
+  const serverCounts = () => listed("due_products") != null;
+  const overdue = () =>
+    listed("overdue_products") ??
+    inStock().filter((r) => (dueDays(r.best_before_date) ?? 99) < 0).length;
   const due = () =>
+    listed("due_products") ??
     inStock().filter((r) => {
       const days = dueDays(r.best_before_date) ?? 99;
       return days >= 0 && days <= dueSoon("stock");
@@ -76,6 +92,13 @@ export function Overview(p: {
           >
             <View class="flex-row flex-wrap gap-x-10 gap-y-4">
               <Figure value={overdue()} label="overdue" tone="destructive" />
+              {serverCounts() ? (
+                <Figure
+                  value={listed("expired_products") ?? 0}
+                  label="expired"
+                  tone="destructive"
+                />
+              ) : null}
               <Figure
                 value={due()}
                 label={
@@ -85,6 +108,13 @@ export function Overview(p: {
                 }
                 tone="due"
               />
+              {serverCounts() ? (
+                <Figure
+                  value={listed("missing_products", "id") ?? 0}
+                  label="below minimum"
+                  tone="due"
+                />
+              ) : null}
             </View>
             <View class="flex-row flex-wrap gap-2">
               <Action label="Purchase" icon="plus" primary onPress={() => p.batch("Purchase")} />
