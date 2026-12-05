@@ -5,6 +5,7 @@ import { remote, operations, Feedback, LoadState } from "../data";
 import {
   Action,
   Choice,
+  DateField,
   Empty,
   Field,
   Icon,
@@ -15,6 +16,8 @@ import {
   Surface,
   Tabs,
   Toggle,
+  addDays,
+  dateISO,
   shortDate,
 } from "../ui";
 
@@ -460,6 +463,7 @@ function Keys(p: { api: Api }) {
     creating = signal(false),
     owner = signal(""),
     description = signal(""),
+    expires = signal(""),
     created = signal<string | null>(null),
     copied = signal("");
   const keys = () => state.data()?.keys ?? [];
@@ -470,6 +474,7 @@ function Keys(p: { api: Api }) {
     deleting.set(null);
     owner.set(state.data()?.current || String(users()[0]?.id ?? ""));
     description.set("");
+    expires.set("");
     created.set(null);
     copied.set("");
     creating.set(true);
@@ -477,9 +482,12 @@ function Keys(p: { api: Api }) {
   async function create() {
     await op.run(async () => {
       if (!owner()) throw new Error("Choose who the key belongs to.");
+      if (expires() && expires() < dateISO())
+        throw new Error("Choose an expiry date that is today or later.");
       const result = await p.api.post("/api/v2/api-keys", {
         user_id: Number(owner()),
         description: description().trim() || null,
+        ...(expires() ? { expires: `${expires()}T23:59:59` } : {}),
       });
       created.set(String((result as Row).api_key));
     }, "Key created.");
@@ -560,6 +568,20 @@ function Keys(p: { api: Api }) {
               placeholder="Kitchen tablet"
               onChange={(v) => description.set(v)}
             />
+            <View class="gap-2">
+              <DateField
+                label="Expires"
+                optional
+                emptyLabel="Never"
+                value={expires()}
+                onChange={(v) => expires.set(v)}
+              />
+              <View class="flex-row flex-wrap gap-1.5">
+                <Action label="In 30 days" onPress={() => expires.set(addDays(dateISO(), 30))} />
+                <Action label="In a year" onPress={() => expires.set(addDays(dateISO(), 365))} />
+                <Action label="Never expires" onPress={() => expires.set("")} />
+              </View>
+            </View>
           </View>
         )}
       </Panel>

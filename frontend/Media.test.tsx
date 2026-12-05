@@ -214,3 +214,78 @@ test("chores and batteries print labels from their rows", async () => {
     `${server}/api/batteries/3/printlabel`,
   ]);
 });
+
+test("an equipment manual is uploaded, opened, replaced and removed after confirmation", async () => {
+  let saved: Record<string, unknown>[] = [
+    { id: 1, name: "Blender", instruction_manual_file_name: null },
+  ];
+  const uploads: string[] = [],
+    deleted: string[] = [];
+  const app = await open("./App.tsx", {
+    network: {
+      ...network,
+      [`GET ${server}/api/objects/equipment`]: () => ({ body: saved }),
+      [`PUT ${server}/api/files/equipmentmanuals/*`]: (req) => {
+        uploads.push(atob(req.url.split("/").pop()!));
+        return { status: 204 };
+      },
+      [`DELETE ${server}/api/files/equipmentmanuals/*`]: (req) => {
+        deleted.push(atob(req.url.split("/").pop()!));
+        return { status: 204 };
+      },
+      [`PUT ${server}/api/objects/equipment/1`]: (req) => {
+        saved = [{ ...saved[0], ...JSON.parse(req.body ?? "{}") }];
+        return { status: 204 };
+      },
+    },
+  });
+  app.onPick(() => [
+    { name: "blender manual.pdf", type: "application/pdf", data: new Uint8Array([1, 2, 3]) },
+  ]);
+  await app.press("Use development API key");
+  await app.press("Connect");
+  await app.waitFor("Oats");
+  await app.press("Settings");
+  await app.press("Record type");
+  await app.press("Equipment");
+  await app.press("Edit Blender");
+  await app.waitFor("No manual yet.");
+  await app.press("Add manual");
+  await app.waitFor("Manual saved.");
+  expect(uploads.length).toBe(1);
+  expect(uploads[0]).toMatch(/^[a-z0-9]+_blender-manual\.pdf$/);
+  expect(saved[0].instruction_manual_file_name).toBe(uploads[0]);
+
+  await app.press("Open manual");
+  await app.waitFor("Manual opened.");
+  expect(app.openedUrls()).toEqual([
+    `${server}/api/files/equipmentmanuals/${base64(uploads[0])}?GROCY-API-KEY=dev-key`,
+  ]);
+
+  await app.press("Replace manual");
+  await app.waitUntil(() => uploads.length === 2);
+  expect(deleted).toEqual([uploads[0]]);
+  expect(saved[0].instruction_manual_file_name).toBe(uploads[1]);
+
+  await app.press("Remove manual");
+  await app.press("Keep manual");
+  expect(saved[0].instruction_manual_file_name).toBe(uploads[1]);
+  await app.press("Remove manual");
+  await app.press("Confirm manual removal");
+  await app.waitFor("Manual removed.");
+  expect(saved[0].instruction_manual_file_name).toBe(null);
+  expect(deleted).toEqual([uploads[0], uploads[1]]);
+});
+
+test("a product sheet downloads the product's Grocycode", async () => {
+  const app = await open("./App.tsx", { network });
+  await app.press("Use development API key");
+  await app.press("Connect");
+  await app.waitFor("Oats");
+  await app.press("View Oats");
+  await app.press("Download Grocycode");
+  await app.waitFor("Grocycode opened.");
+  expect(app.openedUrls()).toEqual([
+    `${server}/api/v2/products/1/grocycode?download=true&GROCY-API-KEY=dev-key`,
+  ]);
+});

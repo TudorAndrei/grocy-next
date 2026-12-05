@@ -12,6 +12,7 @@
     "webview": { "hosts": [], "media": ["camera"] },
     "clipboard": true,
     "picker": true,
+    "openUrl": { "schemes": ["http", "https"] },
     "statusBar": true
   }
 }

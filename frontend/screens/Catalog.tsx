@@ -2,6 +2,7 @@ import { signal, Text, View, windowSize } from "nsh";
 import { Button } from "nsh/base";
 import { Api, plain, type Row } from "../api";
 import { remote, operations, Feedback, LoadState } from "../data";
+import { Manual } from "./Media";
 import {
   Action,
   Choice,
@@ -670,6 +671,21 @@ function Records(p: { api: Api; entity: string }) {
             </View>
           )}
         </Each>
+        {p.entity === "equipment" && id() != null ? (
+          <Each of={[id()!]}>
+            {(equipmentId) => (
+              <Manual
+                api={p.api}
+                id={equipmentId()}
+                name={title(state.data()?.find((r) => r.id === equipmentId()) ?? {})}
+                file={
+                  state.data()?.find((r) => r.id === equipmentId())?.instruction_manual_file_name
+                }
+                onChange={() => void state.refresh()}
+              />
+            )}
+          </Each>
+        ) : null}
       </Panel>
       <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
       {loaded() && !state.data()?.length ? (

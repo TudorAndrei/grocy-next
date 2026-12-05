@@ -78,17 +78,24 @@ Editors open in side sheets with fixed submit controls.
   and notes. In-store mode enlarges checklist targets and reports collected items.
   Batch operations report individual failures and retain failed rows. Undo restores
   stock only; deleted shopping items are not recreated.
-- **Meals:** previous/next week navigation, recipe search, meal scheduling, ingredient
-  review, cooking confirmation and shopping for missing ingredients.
+- **Meals:** previous/next week navigation, recipe search, meal scheduling into a
+  chosen meal plan section (when the server has sections), ingredient review, cooking
+  confirmation and shopping for missing ingredients. The recipe list shows whether
+  stock covers each recipe (from the fulfillment report), and a recipe sheet can copy
+  the recipe.
 - **Chores:** one due-ordered list for tasks, recurring chores and batteries, with
-  task creation, completion, undo, and an optional completed-task view.
+  task creation, completion, undo, an optional completed-task view, and each chore's
+  assigned user. Chore and battery rows open an options sheet. A chore sheet can skip
+  the current turn, recalculate its assignment, track now or at the scheduled time, and
+  merge the chore into another after confirmation. The header recalculates every
+  chore's next assignment.
 - **Reviews:** pending nutrition changes appear from Stock. Compare current and
   proposed nutrients before approving; product sheets hold revision history.
 - **Journal:** stock bookings with product, type, period and date filters, and
   confirmed undo; a per-product summary; a spending report by product or product
   group over a date range; and chore and battery journals with undo. Desktop has a
   rail item; phones open it from Overview.
-- **Settings:** three tabs.
+- **Settings:** four tabs.
   - **Records:** connection and secondary household records. Catalog creation,
     editing and confirmed deletion. Editors cover the Grocy 4.5.0 columns: product
     sheets are split into Basics, Units, Stock levels, Due dates, Stock behaviour and
@@ -98,11 +105,29 @@ Editors open in side sheets with fixed submit controls.
   - **Custom data:** custom entities, custom fields grouped by the record type they
     extend, and custom records with a control for each field type.
   - **Users and keys:** users, a permission editor that follows the permission
-    hierarchy, and API keys. A new key shows once, with a copy action.
+    hierarchy, and API keys. A new key shows once, with a copy action, and can
+    expire on a chosen date (the default never expires).
+  - **Preferences:** your own user settings. Due-soon days for stock, chores, batteries
+    and tasks; the quick-use amount for products with none of their own; the shopping
+    list for items added below minimum stock; and whether the chore row tracks at the
+    scheduled time first, with Track now in its sheet. The stock overview, ruler, due
+    labels and Overview counts follow the due-soon values. A reset deletes the stored
+    values so the server defaults apply. The tab also shows the calendar subscription
+    link (with a copy action) and opens the calendar download.
 - **Printing and pictures:** product, stock entry, recipe, chore and battery labels,
   and the thermal shopping list print. These actions show only when the server
   enables the label or thermal printer. Product and recipe sheets show, replace and
   remove a picture chosen with the system photo picker.
+- **Grocycodes and files:** product, recipe, chore and battery sheets have Download
+  Grocycode, and an equipment record's editor adds, opens, replaces and removes its
+  instruction manual. NSH has no save dialog, so these open the server's file in the
+  system browser. A browser cannot send the API key as a header, so the address
+  carries it in the query (`GROCY-API-KEY`): it may stay in the browser's history and
+  in the server's access log. The calendar download uses the calendar sharing link,
+  which carries only its own calendar secret.
+- **Live refresh:** while the app is not in the background, the client reads the
+  server's database change time every 30 seconds and reloads the data on screen when
+  it moves. Its own changes do not trigger a reload. Disconnecting stops the polling.
 
 This client does not provide full Grocy Android or Grocy API screen parity.
 Barcode input supports manual entry and connected keyboard-style scanners. Batch
@@ -131,9 +156,8 @@ OpenFoodFacts: the server has a bundled `OpenFoodFactsBarcodeLookupPlugin` (set
 `GROCY_STOCK_BARCODE_LOOKUP_PLUGIN`), but this client does not call the external
 lookup yet. OpenBeautyFacts lookup does not exist.
 
-Rich-text editing, advanced recurrence, API key expiry dates, user pictures, and
-file or image values in custom records are available through the API but have no
-dedicated controls here. HTML descriptions are shown as plain text; they are never
+Rich-text editing, advanced recurrence, user pictures, and file or image values in
+custom records are available through the API but have no dedicated controls here. HTML descriptions are shown as plain text; they are never
 inserted as HTML.
 
 ## Verification
@@ -162,7 +186,9 @@ and formatting alongside the Python tools.
 quick-use retry/undo, inline product creation, batch purchase failure recovery,
 Settings editing/deletion, meal planning/cooking, household completion/undo, users,
 permissions and API keys, custom data, journal undo and spending, label and thermal
-printing, and picture changes. Run the same tests in a
+printing, picture changes, user preferences, chore merge/skip/assignment,
+recipe copy and fulfillment, meal plan sections, Grocycode and manual files, API key
+expiry, the calendar link and live refresh. Run the same tests in a
 browser with `nsh test frontend --target web --browser /path/to/chromium`.
 
 `nsh check` generates `.nsh/types` and uses NSH's pinned TypeScript checker.

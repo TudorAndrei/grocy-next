@@ -147,6 +147,14 @@ export class Api {
     }
     return response;
   }
+  /**
+   * An address the system browser can open for a file. A browser cannot send the
+   * key as a header, so it travels in the query: it reaches the browser's history
+   * and the server's access log. Use it only for files, never for data.
+   */
+  authorizedUrl(path: string): string {
+    return `${this.base}${path}${path.includes("?") ? "&" : "?"}GROCY-API-KEY=${encodeURIComponent(this.key.trim())}`;
+  }
   objects(entity: string) {
     return this.request<Row[]>(`/api/objects/${entity}`);
   }

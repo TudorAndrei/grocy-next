@@ -2,7 +2,7 @@ import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Api, plain, positive, type Row } from "../api";
 import { remote, operations, Feedback, LoadState } from "../data";
-import { Picture, PrintLabel } from "./Media";
+import { Grocycode, Picture, PrintLabel } from "./Media";
 import {
   Action,
   Choice,
@@ -75,6 +75,7 @@ export function Meals(p: { api: Api }) {
     plan = signal(false),
     day = signal(dateISO()),
     recipe = signal(""),
+    section = signal("-1"),
     servings = signal("1");
   const detail = signal<Row | null>(null),
     detailOpen = signal(false),
@@ -82,16 +83,19 @@ export function Meals(p: { api: Api }) {
     cookServings = signal("1"),
     meal = signal<Row | null>(null);
   const state = remote(async (s) => {
-    const [calendar, recipes] = await Promise.all([
+    const [calendar, recipes, fulfillment] = await Promise.all([
       p.api.request<Row>(`/api/v2/meal-plan/calendar?start=${start()}`, "GET", undefined, s),
       p.api.request<Row[]>("/api/v2/recipes/overview", "GET", undefined, s),
+      // Without it the list still shows the overview's own counts.
+      p.api.request<Row[]>("/api/recipes/fulfillment", "GET", undefined, s).catch(() => []),
     ]);
-    return { calendar, recipes };
+    return { calendar, recipes, fulfillment };
   });
   const op = operations(state.refresh);
   function add(dayValue: string) {
     day.set(dayValue);
     recipe.set("");
+    section.set("-1");
     servings.set("1");
     plan.set(true);
   }
@@ -113,15 +117,36 @@ export function Meals(p: { api: Api }) {
       }
     }, "");
   }
+  /** What stock covers of a recipe: the fulfillment report, else the overview's own count. */
+  const stock = (r: Row) => {
+    const found = (state.data()?.fulfillment ?? []).find(
+      (f: Row) => String(f.recipe_id ?? f.id) === String(r.id),
+    );
+    const missing = Number(found?.missing_products_count ?? r.missing_products_count) || 0;
+    return {
+      missing,
+      enough: found ? Number(found.need_fulfilled) === 1 : missing === 0,
+      listed: found ? Number(found.need_fulfilled_with_shopping_list) === 1 : false,
+    };
+  };
   const recipes = () =>
     state
       .data()
       ?.recipes.filter((r) => r.name.toLowerCase().includes(query().toLowerCase()))
-      .toSorted(
-        (a, b) =>
-          Number(a.missing_products_count) - Number(b.missing_products_count) ||
-          a.name.localeCompare(b.name),
-      ) ?? [];
+      .toSorted((a, b) => stock(a).missing - stock(b).missing || a.name.localeCompare(b.name)) ??
+    [];
+  /** Sections a meal can be planned into; the server's "no section" row is named for people. */
+  const sections = (): { value: string; title: string }[] => {
+    const rows: Row[] = state.data()?.calendar.sections ?? [];
+    if (!rows.length) return [];
+    const items = rows.map((r) => ({
+      value: String(r.id),
+      title: String(r.name || "") || "No section",
+    }));
+    return items.some((i) => i.value === "-1")
+      ? items
+      : [{ value: "-1", title: "No section" }, ...items];
+  };
   const events = (value: string): Row[] =>
     state.data()?.calendar.events.filter((r: Row) => r.start === value) ?? [];
   const unitName = (id: unknown, amount: number) => {
@@ -303,12 +328,14 @@ export function Meals(p: { api: Api }) {
                 {String(Number(r().desired_servings) || 1)}
               </Text>
               <View class="md:w-32 items-end">
-                {Number(r().missing_products_count) ? (
-                  <Text class="text-[13px] tabular-nums text-destructive">
-                    {`${r().missing_products_count} missing`}
-                  </Text>
+                {stock(r()).enough ? (
+                  <Text class="text-[13px] text-muted-foreground">Enough in stock</Text>
                 ) : (
-                  <Text class="text-[13px] text-muted-foreground">Ready to cook</Text>
+                  <Text
+                    class={`text-[13px] tabular-nums ${stock(r()).listed ? "text-due" : "text-destructive"}`}
+                  >
+                    {`${stock(r()).missing} missing${stock(r()).listed ? " · on list" : ""}`}
+                  </Text>
                 )}
               </View>
             </Button>
@@ -443,6 +470,7 @@ export function Meals(p: { api: Api }) {
                       day: day(),
                       recipe_id: Number(recipe()),
                       recipe_servings: positive(servings()),
+                      ...(sections().length ? { section_id: Number(section()) } : {}),
                       type: "recipe",
                     });
                     if (op.alive()) start.set(monday(day()));
@@ -470,6 +498,14 @@ export function Meals(p: { api: Api }) {
             );
           }}
         />
+        {sections().length ? (
+          <Choice
+            label="Section"
+            value={section()}
+            items={sections()}
+            onChange={(v) => section.set(v)}
+          />
+        ) : null}
         <Field label="Servings" numeric value={servings()} onChange={(v) => servings.set(v)} />
         {(state.data()?.recipes.length ?? 1) === 0 ? (
           <Note>No recipes yet. Add one in Settings, then plan it here.</Note>
@@ -545,6 +581,25 @@ export function Meals(p: { api: Api }) {
                 onChange={() => void state.refresh()}
               />
               <PrintLabel api={p.api} path={`/api/recipes/${id()}/printlabel`} quiet />
+              <Grocycode api={p.api} path={`/api/v2/recipes/${id()}/grocycode`} />
+              <Action
+                label="Copy recipe"
+                icon="plus"
+                quiet
+                disabled={op.busy()}
+                onPress={() =>
+                  void op
+                    .run(async () => {
+                      await p.api.post(`/api/recipes/${id()}/copy`);
+                    }, "Recipe copied.")
+                    .then((ok) => {
+                      if (ok) {
+                        detailOpen.set(false);
+                        tab.set("Recipes");
+                      }
+                    })
+                }
+              />
             </View>
           )}
         </Each>

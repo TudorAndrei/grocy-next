@@ -1,7 +1,8 @@
-import { effect, mount, signal, Storage, Scroll, Text, View } from "nsh";
+import { cleanup, effect, lifecycle, mount, signal, Storage, Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Api, message, type Row } from "./api";
-import { changes, remote } from "./data";
+import { changes, reloadAll, remote } from "./data";
+import { loadPrefs } from "./settings";
 import { Action, Count, dueDays, Field, Heading, Icon, Note, Tabs, type IconName } from "./ui";
 import { AppearanceChoice, restoreAppearance } from "./appearance";
 import { OfflineIndicator } from "./OfflineIndicator";
@@ -16,6 +17,7 @@ import { Overview } from "./screens/Overview";
 import { Journal } from "./screens/Journal";
 import { CustomData } from "./screens/CustomData";
 import { Access } from "./screens/Access";
+import { Preferences } from "./screens/Preferences";
 function App() {
   const client = signal<Api | null>(null),
     server = signal("http://127.0.0.1:8000"),
@@ -160,10 +162,33 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
     } as Record<string, number>;
   });
   const count = (name: string) => counts.data()?.[name] ?? 0;
+  void loadPrefs(p.api);
+  // Live refresh: the server's change time is cheap to read; reload what is on screen when it moves.
+  let changed = "";
+  async function watch(reload: boolean) {
+    if (lifecycle() === "background") return;
+    try {
+      const found = String(
+        (await p.api.request<Row>("/api/system/db-changed-time"))?.changed_time ?? "",
+      );
+      const moved = reload && changed && found && found !== changed;
+      if (found) changed = found;
+      if (moved) {
+        void loadPrefs(p.api);
+        reloadAll();
+      }
+    } catch {
+      // The next tick tries again; a lost connection shows on the next action.
+    }
+  }
+  void watch(false);
+  const timer = setInterval(() => void watch(true), 30000);
+  cleanup(() => clearInterval(timer));
   // Refetch the summaries when the destination changes or any screen saves.
   effect(() => {
     page();
-    changes();
+    // This client's own writes move the change time too; take them as the baseline.
+    if (changes()) void watch(false);
     void counts.refresh();
     void proposals.refresh();
   });
@@ -313,7 +338,7 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
                       <Note>Connected to {p.api.base}</Note>
                     </View>
                     <Tabs
-                      items={["Records", "Custom data", "Users and keys"]}
+                      items={["Records", "Custom data", "Users and keys", "Preferences"]}
                       value={settingsTab()}
                       onChange={(v) => settingsTab.set(v)}
                     />
@@ -323,6 +348,8 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
                           <CustomData api={p.api} />
                         ) : tab() === "Users and keys" ? (
                           <Access api={p.api} />
+                        ) : tab() === "Preferences" ? (
+                          <Preferences api={p.api} />
                         ) : (
                           <Catalog api={p.api} />
                         )

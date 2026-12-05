@@ -1,6 +1,12 @@
 import { cleanup, signal, Text, View } from "nsh";
 import { message } from "./api";
 import { Action, Icon, Note } from "./ui";
+/** The reloads of every mounted screen's data, so a change made elsewhere can refresh them all. */
+const mounted = new Set<() => void>();
+export function reloadAll() {
+  for (const reload of mounted) reload();
+}
+
 /** A request belongs to the mounted screen; old results never replace a newer load. */
 export function remote<T>(load: (signal: AbortSignal) => Promise<T>) {
   const data = signal<T | null>(null),
@@ -24,8 +30,13 @@ export function remote<T>(load: (signal: AbortSignal) => Promise<T>) {
       if (!current.signal.aborted) loading.set(false);
     }
   }
+  const reload = () => {
+    void refresh();
+  };
+  mounted.add(reload);
   cleanup(() => {
     alive = false;
+    mounted.delete(reload);
     controller?.abort();
   });
   void refresh();
