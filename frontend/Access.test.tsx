@@ -169,3 +169,25 @@ test("create an API key, copy it once, and refuse to delete the key in use", asy
   await app.waitFor("Cannot delete the API key used for this request");
   expect(app.texts()).toContain("This browser");
 });
+
+test("an API key can expire on a chosen date", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const app = await openAccess({
+    [`GET ${server}/api/users`]: { body: [admin, sam] },
+    [`GET ${server}/api/v2/api-keys`]: { body: [] },
+    [`POST ${server}/api/v2/api-keys`]: (req) => {
+      bodies.push(JSON.parse(req.body ?? "{}"));
+      return { body: { id: 3, api_key: "dated-key", user_id: 1 } };
+    },
+  });
+  const date = new Date();
+  date.setDate(date.getDate() + 30);
+  const expected = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  await app.press("API keys");
+  await app.press("New key");
+  await app.waitUntil(() => app.enabled("Create key"));
+  await app.press("In 30 days");
+  await app.press("Create key");
+  await app.waitFor("Copy this key now. It will not be shown again.");
+  expect(bodies).toEqual([{ user_id: 1, description: null, expires: `${expected}T23:59:59` }]);
+});
