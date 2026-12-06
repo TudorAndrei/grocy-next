@@ -319,10 +319,14 @@ export function Download(p: {
 }
 
 /** "Download Grocycode": the barcode image for a product, chore, battery or recipe. */
-export function Grocycode(p: { api: Api; path: string }) {
+export function Grocycode(p: {
+  api: Api;
+  kind: "products" | "recipes" | "chores" | "batteries";
+  id: unknown;
+}) {
   return (
     <Download
-      url={() => p.api.downloadUrl(`${p.path}?download=true`)}
+      url={() => p.api.downloadUrl(`/api/v2/${p.kind}/${p.id}/grocycode?download=true`)}
       label="Download Grocycode"
       done="Grocycode opened."
       quiet

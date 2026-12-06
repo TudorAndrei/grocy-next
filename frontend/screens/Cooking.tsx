@@ -565,8 +565,8 @@ export function Meals(p: { api: Api }) {
                 file={detail()?.cards?.[0]?.picture_file_name}
                 onChange={() => void state.refresh()}
               />
-              <PrintLabel api={p.api} path={`/api/recipes/${id()}/printlabel`} quiet />
-              <Grocycode api={p.api} path={`/api/v2/recipes/${id()}/grocycode`} />
+              <PrintLabel api={p.api} kind="recipes" id={id()} quiet />
+              <Grocycode api={p.api} kind="recipes" id={id()} />
               <Action
                 label="Copy recipe"
                 icon="plus"

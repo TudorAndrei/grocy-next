@@ -1219,9 +1219,7 @@ export function Stock(p: { api: Api }) {
                           quiet
                           compact
                           disabled={labels.busy()}
-                          onPress={() =>
-                            void labels.printLabel(`/api/stock/entry/${entry().id}/printlabel`)
-                          }
+                          onPress={() => void labels.printLabel("entries", entry().id)}
                         />
                       ) : null}
                     </View>
@@ -1261,8 +1259,8 @@ export function Stock(p: { api: Api }) {
                 }
               />
               <Feedback error={op.error()} success={op.success()} />
-              <PrintLabel api={p.api} path={`/api/stock/products/${product()}/printlabel`} />
-              <Grocycode api={p.api} path={`/api/v2/products/${product()}/grocycode`} />
+              <PrintLabel api={p.api} kind="products" id={product()} />
+              <Grocycode api={p.api} kind="products" id={product()} />
               <Action
                 label="Edit product details"
                 icon="pencil"

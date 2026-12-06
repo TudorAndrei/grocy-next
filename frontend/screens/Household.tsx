@@ -322,9 +322,7 @@ export function Household(p: { api: Api }) {
                             quiet
                             compact
                             disabled={labels.busy()}
-                            onPress={() =>
-                              void labels.printLabel(`/api/${r().kind}/${r().id}/printlabel`)
-                            }
+                            onPress={() => void labels.printLabel(r().kind, r().id)}
                           />
                         ) : null}
                         {r().kind !== "tasks" ? (
@@ -464,12 +462,8 @@ export function Household(p: { api: Api }) {
                 )}
               </View>
             ) : null}
-            <PrintLabel
-              api={p.api}
-              path={`/api/${sheet()!.kind}/${sheet()!.id}/printlabel`}
-              quiet
-            />
-            <Grocycode api={p.api} path={`/api/v2/${sheet()!.kind}/${sheet()!.id}/grocycode`} />
+            <PrintLabel api={p.api} kind={sheet()!.kind} id={sheet()!.id} quiet />
+            <Grocycode api={p.api} kind={sheet()!.kind} id={sheet()!.id} />
           </View>
         ) : null}
       </Panel>
