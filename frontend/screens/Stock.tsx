@@ -107,13 +107,13 @@ const sorts = [
 ];
 const sortTitle = (value: string) => sorts.find((s) => s.value === value)?.title.toLowerCase();
 
-/** Best-before date cell: red when overdue, "Never" for never-due dates. */
-const dateText = (r: Row) => {
-  if (!inStock(r)) return "";
+/** The best-before cell of a product in stock: no date, never due, or a date. */
+const bestBefore = (r: Row): { kind: "none" | "never" | "date"; text: string } | null => {
+  if (!inStock(r)) return null;
   const value = r.best_before_date as string | undefined;
-  if (!value) return t("No date");
-  if (isNever(value)) return t("Never");
-  return calendarDate(value);
+  if (!value) return { kind: "none", text: t("No date") };
+  if (isNever(value)) return { kind: "never", text: t("Never") };
+  return { kind: "date", text: calendarDate(value) };
 };
 
 /** Urgent dates (overdue or due soon) are drawn heavier in the desktop column. */
@@ -123,7 +123,7 @@ const urgentDate = (d: number | null) => d != null && d <= dueSoon("stock");
 const phoneDue = (r: Row) => {
   const d = daysLeft(r);
   if (!inStock(r)) return "";
-  if (d == null) return dateText(r) === t("Never") ? "" : t("no date");
+  if (d == null) return bestBefore(r)?.kind === "never" ? "" : t("no date");
   if (d < 0) return t("expired %s", relativeDays(d));
   if (d <= dueSoon("stock")) return relativeDays(d);
   return calendarDate(r.best_before_date);
@@ -584,9 +584,9 @@ export function Stock(p: { api: Api }) {
           </View>
           <View class="hidden md:flex w-[112px]">
             <Text
-              class={`text-sm tabular-nums ${d != null && d < 0 ? "text-destructive" : dateText(r) === "No date" || dateText(r) === "Never" ? "text-muted-foreground" : "text-ink-soft"}`}
+              class={`text-sm tabular-nums ${d != null && d < 0 ? "text-destructive" : bestBefore(r)?.kind === "date" ? "text-ink-soft" : "text-muted-foreground"}`}
             >
-              {dateText(r)}
+              {bestBefore(r)?.text ?? ""}
             </Text>
           </View>
           <View class="hidden md:flex w-[112px]">
