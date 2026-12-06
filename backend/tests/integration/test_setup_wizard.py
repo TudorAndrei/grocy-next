@@ -50,7 +50,7 @@ def test_setup_is_closed_on_seeded_database(client: TestClient):
 
 
 def test_setup_rejects_short_password(empty_client: TestClient):
-    assert _setup(empty_client, password="short").status_code in {400, 422}
+    assert _setup(empty_client, password="short").status_code == 422
     assert empty_client.get("/api/v2/setup").json() == {"needs_setup": True}
 
 

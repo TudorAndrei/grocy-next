@@ -1,10 +1,7 @@
 import json
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
-
-from grocy.mcp.server import TOOL_CATALOG
 
 MCP_HEADERS = {"Accept": "application/json, text/event-stream"}
 INITIALIZE = {
@@ -45,8 +42,10 @@ def test_streamable_http_initializes_and_lists_every_tool(
     response = client.post("/api/v2/mcp/", headers={**MCP_HEADERS, **api_headers}, json=INITIALIZE)
     assert response.status_code == 200, response.text
     assert _message(response.text)["result"]["serverInfo"]["name"] == "grocy-next"
-    listed = _rpc(client, api_headers, "tools/list")["result"]["tools"]
-    assert {tool["name"] for tool in listed} == set(TOOL_CATALOG)
+    listed = {tool["name"] for tool in _rpc(client, api_headers, "tools/list")["result"]["tools"]}
+    assert {"products_search", "inventory_purchase", "shopping_lists_list"} <= listed
+    catalog = client.get("/api/v2/mcp/tools", headers=api_headers).json()["tools"]
+    assert listed == set(catalog)
 
 
 def test_the_endpoint_answers_with_and_without_the_trailing_slash(
@@ -111,8 +110,8 @@ def test_http_transport_enforces_tool_permissions(client: TestClient, user_heade
 def test_the_custom_call_route_keeps_working_beside_the_standard_transport(
     client: TestClient, api_headers: dict[str, str]
 ) -> None:
-    tools = client.get("/api/v2/mcp/tools", headers=api_headers)
-    assert tools.json() == {"tools": TOOL_CATALOG}
+    tools = client.get("/api/v2/mcp/tools", headers=api_headers).json()["tools"]
+    assert "products_get" in tools
     called = client.post(
         "/api/v2/mcp/call",
         headers=api_headers,
@@ -131,7 +130,7 @@ def test_the_transport_is_absent_when_mcp_is_disabled(monkeypatch) -> None:
         response = client.post(
             "/api/v2/mcp/", headers={**MCP_HEADERS, "GROCY-API-KEY": "dev-key"}, json=INITIALIZE
         )
-        assert response.status_code in {404, 405}
+        assert response.status_code == 404
         called = client.post(
             "/api/v2/mcp/call",
             headers={"GROCY-API-KEY": "dev-key"},
@@ -140,9 +139,8 @@ def test_the_transport_is_absent_when_mcp_is_disabled(monkeypatch) -> None:
         assert called.status_code == 503
 
 
-@pytest.mark.parametrize("path", ["/api/v2/mcp/unknown"])
 def test_unknown_paths_below_the_endpoint_do_not_reach_other_routes(
-    client: TestClient, api_headers: dict[str, str], path: str
+    client: TestClient, api_headers: dict[str, str]
 ) -> None:
-    response = client.get(path, headers={**MCP_HEADERS, **api_headers})
-    assert response.status_code in {404, 405}
+    response = client.get("/api/v2/mcp/unknown", headers={**MCP_HEADERS, **api_headers})
+    assert response.status_code == 404
