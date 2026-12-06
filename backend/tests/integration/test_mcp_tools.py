@@ -83,7 +83,7 @@ def test_inventory_transfer_open_set_amount_and_undo(call: Tools) -> None:
     assert call.raw("stock_undo", booking_id=booking["id"]).status_code == 400
 
     purchased = call("inventory_purchase", product_id=1, amount=2)
-    undone = call("stock_undo", transaction_id=purchased["transaction_id"])
+    undone = call("stock_undo", transaction_id=purchased[0]["transaction_id"])
     assert undone["undone"] is True
     assert _stock(call) == 4
 

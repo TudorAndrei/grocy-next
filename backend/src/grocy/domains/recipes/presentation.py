@@ -127,12 +127,7 @@ async def recipe_view(session: AsyncSession, recipe_id: int) -> RecipeView:
         if position["is_nested_recipe_pos"]:
             nested_positions.setdefault(position["recipe_pos_id"], position)
 
-    conversions: dict[tuple[int, int, int], float] = {}
-    for conversion in await UnitsService(session).cached_conversions():
-        conversions.setdefault(
-            (conversion["product_id"], conversion["from_qu_id"], conversion["to_qu_id"]),
-            float(conversion["factor"]),
-        )
+    conversions = await UnitsService(session).cached_factor_table()
     products = {
         row["id"]: row for row in await db.rows(session, "SELECT id,name,qu_id_stock FROM products")
     }

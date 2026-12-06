@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import Depends, Request
 
@@ -25,7 +25,9 @@ from grocy.core.errors import GrocyError
 from grocy.core.php_values import empty, is_numeric, truthy
 from grocy.db.dates import parse_date
 from grocy.domains.products.barcodes import parse_product_code
-from grocy.domains.stock.service import StockService
+from grocy.domains.products.service import ProductsService
+from grocy.domains.shopping.service import DEFAULT_SHOPPING_LIST_ID
+from grocy.domains.stock.types import TransactionType
 
 
 @dataclass
@@ -40,7 +42,7 @@ class StockBody:
     shopping_location_id: int | None = None
     note: Any = None
     stock_label_type: int = 0
-    transaction_type: str = "purchase"
+    transaction_type: str = TransactionType.PURCHASE
     exact_amount: bool = False
     spoiled: bool = False
     allow_subproduct_substitution: bool = False
@@ -69,39 +71,49 @@ def _date(values: dict[str, Any], name: str) -> date | None:
     return parse_date(php_string(value)) if name in values and is_iso_date(value) else None
 
 
-async def stock_body(request: Request, actor: AuthenticatedActor, session: DbSession) -> StockBody:
-    stock = StockService(session)
-    action = "edit" if request.method == "PUT" else request.url.path.rsplit("/", 1)[-1]
-    barcode = request.path_params.get("barcode")
-    identity = (
-        await stock.products.id_from_barcode(barcode)
-        if barcode is not None
-        else request.path_params.get("product_id", request.path_params.get("entry_id"))
-    )
-    permission = {
-        "add": "PURCHASE",
-        "consume": "CONSUME",
-        "open": "OPEN",
-        "transfer": "TRANSFER",
-        "inventory": "INVENTORY",
-        "edit": "EDIT",
-    }[action]
-    require_permission(actor, "STOCK_" + permission, caught=barcode is not None)
+StockAction = Literal["add", "consume", "open", "transfer", "inventory", "edit"]
+
+_PERMISSIONS: dict[StockAction, str] = {
+    "add": "PURCHASE",
+    "consume": "CONSUME",
+    "open": "OPEN",
+    "transfer": "TRANSFER",
+    "inventory": "INVENTORY",
+    "edit": "EDIT",
+}
+_METHODS: dict[StockAction, str] = {
+    "add": "AddProduct",
+    "consume": "ConsumeProduct",
+    "open": "OpenProduct",
+    "transfer": "TransferProduct",
+    "inventory": "InventoryProduct",
+    "edit": "EditStockEntry",
+}
+
+
+async def stock_body(
+    action: StockAction,
+    request: Request,
+    actor: AuthenticatedActor,
+    session: DbSession,
+    *,
+    identity: Any = None,
+    barcode: str | None = None,
+) -> StockBody:
+    """The body of a stock action on a product id, a barcode, or a stock entry id.
+
+    Grocy resolves a barcode before it checks the action's permission.
+    """
+    if barcode is not None:
+        identity = await ProductsService(session).id_from_barcode(barcode)
+    require_permission(actor, "STOCK_" + _PERMISSIONS[action], caught=barcode is not None)
     try:
         values = await json_body(request)
     except GrocyError as error:
         if barcode is not None and error.status_code == 400:
             raise GrocyError(error.message, code=None) from error
         raise
-    method = {
-        "add": "AddProduct",
-        "consume": "ConsumeProduct",
-        "open": "OpenProduct",
-        "transfer": "TransferProduct",
-        "inventory": "InventoryProduct",
-        "edit": "EditStockEntry",
-    }[action]
-    function = "Grocy\\Services\\StockService::" + method
+    function = "Grocy\\Services\\StockService::" + _METHODS[action]
     name = "new_amount" if action == "inventory" else "amount"
     if name not in values:
         message = "An new amount is required" if action == "inventory" else "An amount is required"
@@ -126,7 +138,7 @@ async def stock_body(request: Request, actor: AuthenticatedActor, session: DbSes
         body.stock_label_type = _number(values, "stock_label_type") or 0
         body.note = values.get("note") or None
     if action == "add":
-        body.transaction_type = values.get("transaction_type") or "purchase"
+        body.transaction_type = values.get("transaction_type") or TransactionType.PURCHASE
     if action == "consume":
         spoiled = values.get("spoiled", False)
         if isinstance(spoiled, (dict, list)):
@@ -137,10 +149,11 @@ async def stock_body(request: Request, actor: AuthenticatedActor, session: DbSes
             _number(values, "location_id") if not empty(values.get("location_id")) else None
         )
         body.exact_amount = truthy(values.get("exact_amount"))
+        # Grocy's controller checks for "transaction_type" but reads "transactiontype".
         body.transaction_type = (
             values["transactiontype"]
             if "transaction_type" in values and not empty(values.get("transactiontype"))
-            else "consume"
+            else TransactionType.CONSUME
         )
     if action in {"consume", "open", "transfer"}:
         code = parse_product_code(barcode) if barcode is not None else None
@@ -161,16 +174,41 @@ async def stock_body(request: Request, actor: AuthenticatedActor, session: DbSes
     return body
 
 
-StockInput = Annotated[StockBody, Depends(stock_body)]
+def product_input(action: StockAction) -> Any:
+    async def parse(
+        product_id: str, request: Request, actor: AuthenticatedActor, session: DbSession
+    ) -> StockBody:
+        return await stock_body(action, request, actor, session, identity=product_id)
+
+    return Depends(parse)
+
+
+def barcode_input(action: StockAction) -> Any:
+    async def parse(
+        barcode: str, request: Request, actor: AuthenticatedActor, session: DbSession
+    ) -> StockBody:
+        return await stock_body(action, request, actor, session, barcode=barcode)
+
+    return Depends(parse)
+
+
+async def _entry_body(
+    entry_id: str, request: Request, actor: AuthenticatedActor, session: DbSession
+) -> StockBody:
+    return await stock_body("edit", request, actor, session, identity=entry_id)
+
+
+EditInput = Annotated[StockBody, Depends(_entry_body)]
 
 
 @dataclass
 class ShoppingBody:
-    list_id: int = 1
+    list_id: int = DEFAULT_SHOPPING_LIST_ID
     done_only: bool = False
     product_id: int = 0
     product_amount: Decimal = Decimal("1")
     note: Any = None
+    # Grocy's -1 means the product's purchase unit.
     qu_id: Any = -1
 
 

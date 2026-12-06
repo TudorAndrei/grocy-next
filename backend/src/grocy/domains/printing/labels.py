@@ -14,6 +14,7 @@ from grocy.core.php_values import truthy
 from grocy.db.native_schema import SCHEMA
 from grocy.db.rows import rows
 from grocy.domains.codes import grocycode
+from grocy.domains.system.service import translator
 
 _STOCK_ROW_KEYS = (
     "product",
@@ -124,7 +125,11 @@ async def send_label(payload: dict[str, Any]) -> None:
 
 
 async def stock_label(
-    product_id: int, details: dict[str, Any], entry: dict[str, Any], due_date: str | None
+    product_id: int,
+    details: dict[str, Any],
+    entry: dict[str, Any],
+    due_date: str | None,
+    locale: str,
 ) -> dict[str, Any]:
     payload = {
         "product": details["product"]["name"],
@@ -134,8 +139,7 @@ async def stock_label(
         **get_settings().label_printer_params,
     }
     if get_settings().feature_enabled("STOCK_BEST_BEFORE_DATE_TRACKING"):
-        # Grocy translates "DD" with the user's locale; this path has no locale yet.
-        payload["due_date"] = f"DD: {due_date or ''}"
+        payload["due_date"] = f"{translator(locale)('DD')}: {due_date or ''}"
     await send_label(payload)
     return payload
 

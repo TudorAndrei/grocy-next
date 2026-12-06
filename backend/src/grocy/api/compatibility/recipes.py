@@ -11,7 +11,6 @@ from grocy.compatibility.lessql import query_parameters, query_rows
 from grocy.compatibility.php import PhpJSONResponse, request_body
 from grocy.core.auth import DbSession
 from grocy.core.errors import GrocyError
-from grocy.domains.recipes.legacy import LegacyRecipesService
 from grocy.domains.recipes.service import RecipesService
 from grocy.domains.system.service import translator
 
@@ -63,7 +62,8 @@ async def recipe_consume(
     actor: CurrentActor,
     session: DbSession,
 ) -> Response:
-    await LegacyRecipesService(session).consume(actor, recipe_id)
+    await RecipesService(session).consume_resolved(actor, recipe_id)
+    await session.commit()
     return Response(status_code=204)
 
 
@@ -76,7 +76,7 @@ async def recipe_add_missing(
 ) -> Response:
     values = await request_body(request)
     excluded = values.get("excludedProductIds") if values is not None else None
-    await LegacyRecipesService(session).add_missing(recipe_id, excluded)
+    await RecipesService(session).add_missing_resolved(recipe_id, excluded)
     return Response(status_code=204)
 
 
@@ -85,11 +85,9 @@ async def recipe_copy(
     recipe_id: str, request: Request, actor: CurrentActor, session: DbSession
 ) -> dict[str, Any]:
     locale = await request_locale(request, session, actor.user_id)
-    return {
-        "created_object_id": await LegacyRecipesService(session).copy(
-            recipe_id, translator(locale)("Copy of %s")
-        )
-    }
+    created = await RecipesService(session).copy(recipe_id, translator(locale)("Copy of %s"))
+    await session.commit()
+    return {"created_object_id": created}
 
 
 @router.get("/api/v2/recipes/{recipe_id}/fulfillment")
@@ -110,8 +108,8 @@ async def scaled_recipe_consume(
     session: DbSession,
     servings: Annotated[Decimal | None, Query()] = None,
 ) -> Response:
-    recipes = RecipesService(session)
-    await recipes.consume(actor, recipe_id, servings=servings)
+    await RecipesService(session).consume(actor, recipe_id, servings=servings)
+    await session.commit()
     return Response(status_code=204)
 
 
@@ -126,12 +124,12 @@ async def scaled_recipe_add_missing(
     body: RecipeShoppingBody | None = None,
     servings: Annotated[Decimal | None, Query()] = None,
 ) -> Response:
-    recipes = RecipesService(session)
-    await recipes.add_missing_to_shopping_list(
+    await RecipesService(session).add_missing_to_shopping_list(
         recipe_id,
         servings=servings,
         excluded_product_ids=body.excludedProductIds if body else None,
     )
+    await session.commit()
     return Response(status_code=204)
 
 
@@ -148,4 +146,5 @@ async def create_recipe(
         base_servings=body.base_servings,
         positions=body.positions,
     )
+    await session.commit()
     return recipes.serialize(recipe)

@@ -35,6 +35,7 @@ from grocy.db.models.stock import StockEntry, StockLog
 from grocy.db.models.units import QuantityUnitConversion
 from grocy.db.models.users import ApiKey
 from grocy.db.native_schema import SCHEMA
+from grocy.db.session_info import actor_user_id
 from grocy.domains.custom_data import service as custom_data
 from grocy.domains.nutrition.cleanup import delete_product_nutrition
 from grocy.domains.shopping.service import ShoppingService
@@ -175,7 +176,7 @@ class GenericObjectsService:
 
     async def _after_write(self, entity: str) -> None:
         if ENTITY_RULES[entity].refresh_shopping:
-            await ShoppingService(self.session).auto_add_missing()
+            await ShoppingService(self.session).auto_add_missing(actor_user_id(self.session))
         await self.session.commit()
         self.session.expire_all()
 

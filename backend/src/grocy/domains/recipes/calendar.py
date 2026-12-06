@@ -14,7 +14,7 @@ from grocy.compatibility.php import (
 from grocy.compatibility.sanitizer import render_html
 from grocy.core.time import server_timestamp
 from grocy.db import rows as db
-from grocy.domains.stock.service import StockService
+from grocy.domains.stock.reads import StockReads
 from grocy.domains.units.service import UnitsService
 
 
@@ -34,7 +34,7 @@ async def mealplan_calendar(session: AsyncSession, parameters: dict[Any, Any]) -
     timespan = "day BETWEEN DATE(:start,:before) AND DATE(:start,:after)"
 
     recipes = await db.rows(session, "SELECT * FROM recipes WHERE type='normal'")
-    stock = StockService(session)
+    stock = StockReads(session)
     events = []
     for entry in await db.rows(session, "SELECT * FROM meal_plan WHERE " + timespan, bindings):
         recipe = find(recipes, "id", entry["recipe_id"])

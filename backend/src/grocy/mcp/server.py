@@ -48,9 +48,12 @@ async def dispatch(session, actor: Actor, name: str, arguments: dict[str, Any]) 
     if "actor" in inspect.signature(fn).parameters:
         args["actor"] = actor
     try:
-        if tool.write:
-            await begin_write(session)
-        return await fn(session, **args)
+        if not tool.write:
+            return await fn(session, **args)
+        await begin_write(session)
+        result = await fn(session, **args)
+        await session.commit()
+        return result
     except (ValueError, TypeError) as exc:
         raise GrocyError(str(exc), status_code=422, code="invalid_arguments") from exc
 

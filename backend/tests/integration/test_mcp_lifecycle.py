@@ -15,7 +15,7 @@ async def test_native_mcp_initializes_and_validates_actor(tmp_path, monkeypatch)
         result = await client.call_tool("products_get", {"product_id": 1})
         assert result.data["name"] == "Greek Yogurt"
         purchased = await client.call_tool("inventory_purchase", {"product_id": 1, "amount": 2})
-        assert purchased.data["amount"] == 2
+        assert [booking["amount"] for booking in purchased.data] == [2]
         product = await client.call_tool("products_get", {"product_id": 1})
         assert product.data["stock_amount"] == 2
     monkeypatch.setenv("GROCY_MCP_API_KEY", "invalid-key")
