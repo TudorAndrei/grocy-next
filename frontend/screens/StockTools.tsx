@@ -2,7 +2,7 @@ import { signal, Text, View } from "nsh";
 import { Api, type Row } from "../api";
 import { remote, operations, LoadState } from "../data";
 import { Action, Choice, Note, Panel, Subheading, Feedback } from "../ui";
-import { figure, findUnit, fullDate, isNever, money, shortDate, unitName } from "../format";
+import { findUnit, fullDate, isNever, money, quantity, shortDate } from "../format";
 import { t } from "../i18n";
 import { getRows } from "../queries";
 
@@ -144,7 +144,7 @@ export function MergeProduct(p: {
 }
 
 /** One product's total in a location. */
-type Content = { id: number; name: string; amount: number; unit: string; due: string };
+type Content = { id: number; name: string; amount: number; unit?: Row; due: string };
 
 function Contents(p: { api: Api; locationId: string; products: Row[]; units: Row[] }) {
   const state = remote((s) => getRows(p.api, `/api/stock/locations/${p.locationId}/entries`, s));
@@ -164,7 +164,7 @@ function Contents(p: { api: Api; locationId: string; products: Row[]; units: Row
           id,
           name: String(product?.name ?? t("Unknown product")),
           amount: Number(entry.amount),
-          unit: unitName(findUnit(p.units, product?.qu_id_stock)),
+          unit: findUnit(p.units, product?.qu_id_stock),
           due: date,
         });
     }
@@ -181,7 +181,7 @@ function Contents(p: { api: Api; locationId: string; products: Row[]; units: Row
               {item().name}
             </Text>
             <Text class="text-sm text-foreground tabular-nums">
-              {`${figure(item().amount)} ${item().unit}`.trim()}
+              {quantity(item().amount, item().unit)}
             </Text>
             <Text class="w-20 text-right text-[13px] text-muted-foreground tabular-nums">
               {isNever(item().due) ? t("Never") : item().due ? shortDate(item().due) : ""}
