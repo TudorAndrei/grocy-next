@@ -121,12 +121,12 @@ function Users(p: { api: Api }) {
         if (id() == null) {
           if (!d.password) throw new Error(t("Password is required."));
           body.password = d.password;
-          await p.api.request("/api/users", "POST", body);
+          await p.api.request(routes.users, "POST", body);
         } else {
           // Editing sends the whole profile; keep the current picture.
           body.password = d.password;
           body.picture_file_name = original()?.picture_file_name ?? null;
-          await p.api.request(`/api/users/${id()}`, "PUT", body);
+          await p.api.request(`${routes.users}/${id()}`, "PUT", body);
         }
       },
       id() == null ? "User added." : "User saved.",
@@ -200,7 +200,7 @@ function Users(p: { api: Api }) {
                 file={original()?.picture_file_name}
                 save={(file) =>
                   // The user route replaces the whole profile; an empty password keeps the current one.
-                  p.api.request(`/api/users/${userId()}`, "PUT", {
+                  p.api.request(`${routes.users}/${userId()}`, "PUT", {
                     username: original()?.username,
                     first_name: original()?.first_name ?? "",
                     last_name: original()?.last_name ?? "",
@@ -301,7 +301,7 @@ function Users(p: { api: Api }) {
                     onKeep={() => deleting.set(null)}
                     onConfirm={() =>
                       void op.run(async () => {
-                        await p.api.request(`/api/users/${u().id}`, "DELETE");
+                        await p.api.request(`${routes.users}/${u().id}`, "DELETE");
                         deleting.set(null);
                       }, "User deleted.")
                     }
@@ -377,7 +377,7 @@ function Permissions(p: {
   async function save() {
     const ok = await saving.run(
       () =>
-        p.api.request(`/api/users/${p.user.id}/permissions`, "PUT", {
+        p.api.request(`${routes.users}/${p.user.id}/permissions`, "PUT", {
           permissions: chosen().toSorted((a, b) => a - b),
         }),
       "Permissions saved.",
