@@ -152,7 +152,6 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
   const page = signal<Page>("Stock"),
     batchMode = signal<BatchMode>("Purchase"),
     settingsTab = signal("Records");
-  const pages = primaryPages;
   const proposals = remote((s) => nutritionProposals(p.api, s));
   const pending = () => proposals.data()?.length ?? 0;
   /** What is waiting to be acted on: items left on the default list, chores overdue or due today. */
@@ -218,7 +217,7 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
             selected={page() === "Overview"}
             onPress={() => page.set("Overview")}
           />
-          <Each of={pages}>
+          <Each of={primaryPages}>
             {(item) => (
               <Nav
                 label={item().name}
@@ -385,7 +384,7 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
           )}
         </Each>
         <View class="md:hidden flex-row bg-background border-t border-border pb-[env(safe-area-inset-bottom)]">
-          <Each of={pages}>
+          <Each of={primaryPages}>
             {(item) => (
               <View class="flex-1">
                 <Tab
