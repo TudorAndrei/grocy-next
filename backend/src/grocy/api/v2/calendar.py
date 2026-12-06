@@ -6,7 +6,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from grocy.api.auth import AuthenticatedActor
-from grocy.api.locale import accept_language, request_locale
+from grocy.api.locale import request_locale
 from grocy.api.v2.schemas import SqlValue
 from grocy.core.auth import DbSession
 from grocy.core.urls import request_base
@@ -51,5 +51,9 @@ async def calendar_context(
 ) -> CalendarContext:
     calendar = CalendarService(session)
     return CalendarContext.model_validate(
-        await calendar.context(actor.user_id, accept_language(request), request_base(request))
+        await calendar.context(
+            actor.user_id,
+            await request_locale(request, session, actor.user_id),
+            request_base(request),
+        )
     )

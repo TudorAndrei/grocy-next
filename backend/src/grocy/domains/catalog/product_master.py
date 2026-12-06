@@ -7,12 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.lessql import query_parameters
 from grocy.domains.custom_data import service as custom_data
-from grocy.domains.system.service import SystemService
-from grocy.domains.users.service import UsersService
+from grocy.domains.system.page import page_context
 
 
 async def products_master_context(
-    session: AsyncSession, user_id: int, raw_query: bytes, accept_language: str
+    session: AsyncSession, user_id: int, raw_query: bytes, locale: str
 ) -> dict[str, Any]:
     query = query_parameters(raw_query)
     filters = []
@@ -41,9 +40,4 @@ async def products_master_context(
         context[entity] = [dict(row) for row in rows.mappings()]
     context["userfields"] = await custom_data.fields(session, "products")
     context["userfield_values"] = await custom_data.value_rows(session, "products")
-    system = SystemService(session)
-    locale = await system.locale(user_id, accept_language)
-    context["user_settings"] = await UsersService(session).settings(user_id)
-    context["config"] = system.config(locale)
-    context["locale"] = locale
-    return context
+    return {**context, **await page_context(session, user_id, locale)}

@@ -14,9 +14,9 @@ from grocy.core.time import server_timestamp, server_timezone
 from grocy.core.urls import construct_url
 from grocy.db.models.users import ApiKey
 from grocy.domains.calendar.ical import calendar
-from grocy.domains.system.service import SystemService, translator
+from grocy.domains.system.page import page_context
+from grocy.domains.system.service import translator
 from grocy.domains.users.credentials import NATIVE_KEY_EXPIRY, native_key
-from grocy.domains.users.service import UsersService
 
 _KEY_TYPE = "special-purpose-calendar-ical"
 
@@ -62,14 +62,11 @@ class CalendarService:
             entries.setdefault(row["product_id"], row)
         return list(entries.values())
 
-    async def context(self, user_id: int, accept_language: str, base: str) -> dict[str, Any]:
-        locale = await SystemService(self.session).locale(user_id, accept_language)
-        user_settings = await UsersService(self.session).settings(user_id)
+    async def context(self, user_id: int, locale: str, base: str) -> dict[str, Any]:
+        page = await page_context(self.session, user_id, locale)
         return {
-            "events": await self.events(locale, base, presentation=user_settings),
-            "user_settings": user_settings,
-            "config": SystemService(self.session).config(locale),
-            "locale": locale,
+            "events": await self.events(locale, base, presentation=page["user_settings"]),
+            **page,
         }
 
     async def events(
