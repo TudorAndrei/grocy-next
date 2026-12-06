@@ -1,25 +1,21 @@
-import { expect, open, test } from "nsh/test";
-import { network, server } from "./test-fixtures";
+import { expect, test } from "nsh/test";
+import { network, openSignedIn, server } from "./test-fixtures";
 
-async function openSettings(extra: Record<string, unknown>, type: string) {
-  const app = await open("./App.tsx", { network: { ...network, ...extra } });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
-  await app.press("Settings");
-  await app.press("Record type");
-  await app.press(`${type} >> nth=0`);
-  return app;
-}
+/** Connects and opens Settings › `type` (its list row: the name may also be a destination). */
+const openRecordType = (extra: Record<string, unknown>, type: string) =>
+  openSignedIn({
+    network: { ...network, ...extra },
+    screen: ["Settings", "Record type", `${type} >> nth=0`],
+  });
 
 const users = [
   { id: 1, username: "admin", display_name: "Admin" },
   { id: 3, username: "sam", display_name: "Sam" },
 ];
 
-test("chore assignment picks users and the weekly period picks weekdays", async () => {
+test("a chore saves its stored choices, the users it is assigned to and its weekdays", async () => {
   let sent: any;
-  const app = await openSettings(
+  const app = await openRecordType(
     {
       [`GET ${server}/api/objects/chores`]: { body: [] },
       [`GET ${server}/api/users`]: { body: users },
@@ -43,15 +39,24 @@ test("chore assignment picks users and the weekly period picks weekdays", async 
   await app.waitFor("Assigned users");
   await app.press("Sam");
   await app.press("Admin");
+  await app.press("Track the date only");
   await app.press("Save record");
   await app.waitFor("Record saved.");
-  expect(sent.period_config).toBe("monday,friday");
-  expect(sent.assignment_config).toBe("1,3");
+  expect(sent).toMatchObject({
+    name: "Vacuum",
+    period_type: "weekly",
+    period_config: "monday,friday",
+    assignment_type: "random",
+    assignment_config: "1,3",
+    track_date_only: 1,
+    rollover: 0,
+    active: 1,
+  });
 });
 
 test("settings that do not apply are cleared when a chore is saved", async () => {
   let sent: any;
-  const app = await openSettings(
+  const app = await openRecordType(
     {
       [`GET ${server}/api/objects/chores`]: {
         body: [
@@ -93,7 +98,7 @@ test("a user's picture is added, replaced and removed in the user picture group"
     display_name: "Sam Lee",
     picture_file_name: null,
   };
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...network,
       [`GET ${server}/api/user`]: { body: [{ ...sam, id: 1 }] },
@@ -117,9 +122,6 @@ test("a user's picture is added, replaced and removed in the user picture group"
     },
   });
   app.onPick(() => [{ name: "sam.png", type: "image/png", data: new Uint8Array([1, 2, 3]) }]);
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Settings");
   await app.press("Users and keys");
   await app.press("Edit Sam Lee");
@@ -155,11 +157,14 @@ test("an image field uploads to user pictures, shows a thumbnail, and is saved a
     sort_number: 0,
   };
   const old = `${b64("old.png")}_${b64("Old shot.png")}`;
-  const custom = await open("./App.tsx", {
+  const custom = await openSignedIn({
     network: {
       ...network,
       [`GET ${server}/api/v2/custom-data/catalog`]: {
-        body: { entities: ["userentity-plants"], field_types: ["image", "file"] },
+        body: {
+          entities: ["userentity-plants"],
+          field_types: ["image", "file"],
+        },
       },
       [`GET ${server}/api/objects/userentities`]: {
         body: [{ id: 1, name: "plants", caption: "Plants" }],
@@ -191,9 +196,6 @@ test("an image field uploads to user pictures, shows a thumbnail, and is saved a
     },
   });
   custom.onPick(() => [{ name: "fern.png", type: "image/png", data: new Uint8Array([1, 2, 3]) }]);
-  await custom.press("Use development API key");
-  await custom.press("Connect");
-  await custom.waitFor("Oats");
   await custom.press("Settings");
   await custom.press("Custom data");
   await custom.waitFor("Old shot.png");
@@ -222,7 +224,7 @@ test("a file field is removed from the record and its file is deleted after the 
     sort_number: 0,
   };
   const value = `${b64("abc_manual.pdf")}_${b64("Care guide.pdf")}`;
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...network,
       [`GET ${server}/api/v2/custom-data/catalog`]: {
@@ -249,9 +251,6 @@ test("a file field is removed from the record and its file is deleted after the 
       },
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Settings");
   await app.press("Custom data");
   await app.waitFor("Care guide.pdf");

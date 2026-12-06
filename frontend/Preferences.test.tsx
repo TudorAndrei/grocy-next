@@ -1,5 +1,5 @@
-import { expect, open, test } from "nsh/test";
-import { network, server } from "./test-fixtures";
+import { expect, test } from "nsh/test";
+import { network, openSignedIn, server } from "./test-fixtures";
 
 const link = `${server}/api/calendar/ical?secret=abc123`;
 const calendar = {
@@ -22,7 +22,7 @@ const stored = {
 };
 
 async function openPreferences(settings: Record<string, string>, extra = {}) {
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...network,
       ...calendar,
@@ -30,9 +30,6 @@ async function openPreferences(settings: Record<string, string>, extra = {}) {
       ...extra,
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Settings");
   await app.press("Preferences");
   await app.waitFor("Save preferences");
@@ -93,17 +90,16 @@ test("an invalid day count is refused before anything is sent, and reset deletes
 });
 
 test("the due-soon preference changes what the overview counts", async () => {
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...network,
-      [`GET ${server}/api/user/settings`]: { body: { ...stored, stock_due_soon_days: "2" } },
+      [`GET ${server}/api/user/settings`]: {
+        body: { ...stored, stock_due_soon_days: "2" },
+      },
       [`GET ${server}/api/v2/shopping-lists`]: { body: [] },
       [`GET ${server}/api/objects/recipes`]: { body: [] },
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Overview");
   await app.waitFor("due within 2 days");
 });

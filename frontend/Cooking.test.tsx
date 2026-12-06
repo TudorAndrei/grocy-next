@@ -1,5 +1,5 @@
-import { expect, open, test } from "nsh/test";
-import { network, server } from "./test-fixtures";
+import { expect, test } from "nsh/test";
+import { network, openSignedIn, server } from "./test-fixtures";
 
 const recipes = [
   { id: 1, name: "Soup", desired_servings: 2, missing_products_count: 0 },
@@ -28,11 +28,18 @@ const fulfillment = [
 ];
 const view = {
   recipe_id: 1,
-  cards: [{ name: "Soup", desired_servings: 2, ingredients: [], preparation_html: "" }],
+  cards: [
+    {
+      name: "Soup",
+      desired_servings: 2,
+      ingredients: [],
+      preparation_html: "",
+    },
+  ],
 };
 
 async function openMeals(extra: Record<string, any>) {
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...network,
       [`GET ${server}/api/v2/recipes/overview`]: { body: recipes },
@@ -52,9 +59,6 @@ async function openMeals(extra: Record<string, any>) {
       ...extra,
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Meals");
   return app;
 }

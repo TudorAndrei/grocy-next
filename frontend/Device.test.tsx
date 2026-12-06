@@ -1,8 +1,12 @@
 import { expect, open, test } from "nsh/test";
 import { parseScanMessage, scanFailure } from "./scanner";
-import { network, server } from "./test-fixtures";
+import { network, openSignedIn, server } from "./test-fixtures";
 
-const lists = { [`GET ${server}/api/v2/shopping-lists`]: { body: [{ id: 1, name: "Weekly" }] } };
+const lists = {
+  [`GET ${server}/api/v2/shopping-lists`]: {
+    body: [{ id: 1, name: "Weekly" }],
+  },
+};
 const oats = { id: 1, product_id: 1, amount: 2, qu_id: 1, note: "", done: 0 };
 const milk = { id: 2, product_id: 2, amount: 1, qu_id: 2, note: "", done: 0 };
 
@@ -23,23 +27,17 @@ test("the system appearance selects the dark tokens and a saved choice overrides
 });
 
 test("choosing an appearance in Settings is applied and persisted", async () => {
-  const app = await open("./App.tsx", { network });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
+  const app = await openSignedIn({ network });
   await app.press("Settings");
   await app.press("Dark");
   expect(app.storage()["grocy.appearance"]).toBe("dark");
 });
 
 test("a scan that cannot run explains the manual route and keeps the field", async () => {
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network,
     modules: { nsh: { "WebView.available": () => false } },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Batch");
   await app.press("Scan barcode with camera");
   await app.waitFor(scanFailure("unavailable"));
@@ -53,7 +51,9 @@ test("scanner messages map to codes and to manual-entry guidance", () => {
     value: "4006381333931",
   });
   expect(parseScanMessage('{"type":"denied"}')).toEqual({ type: "denied" });
-  expect(parseScanMessage('{"type":"code","value":""}')).toEqual({ type: "error" });
+  expect(parseScanMessage('{"type":"code","value":""}')).toEqual({
+    type: "error",
+  });
   expect(parseScanMessage("not json")).toEqual({ type: "error" });
   expect(scanFailure("denied")).toContain("denied");
   expect(scanFailure("unsupported")).toContain("connected scanner");
@@ -63,12 +63,14 @@ test("offline checks queue, show the indicator, and replay in order on reconnect
   let down = false;
   const puts: string[] = [];
   const route = (path: string, body: unknown) => () => (down ? { error: "offline" } : { body });
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...network,
       ...lists,
       [`GET ${server}/api/v2/shopping-lists`]: route("lists", [{ id: 1, name: "Weekly" }]),
-      [`GET ${server}/api/v2/shopping-lists/1`]: route("list", { items: [oats, milk] }),
+      [`GET ${server}/api/v2/shopping-lists/1`]: route("list", {
+        items: [oats, milk],
+      }),
       [`GET ${server}/api/objects/products`]: route("products", [
         { id: 1, name: "Oats", qu_id_stock: 1 },
         { id: 2, name: "Whole Milk", qu_id_stock: 2 },
@@ -84,9 +86,6 @@ test("offline checks queue, show the indicator, and replay in order on reconnect
       },
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Shopping");
   await app.waitUntil(() => app.enabled("In-store mode"));
   await app.press("In-store mode");

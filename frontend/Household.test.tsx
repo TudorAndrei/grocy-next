@@ -1,5 +1,5 @@
-import { expect, open, test } from "nsh/test";
-import { network, server } from "./test-fixtures";
+import { expect, test } from "nsh/test";
+import { network, openSignedIn, server } from "./test-fixtures";
 
 const chores = [
   {
@@ -19,11 +19,10 @@ const household = {
 };
 
 async function openChores(extra: Record<string, any>) {
-  const app = await open("./App.tsx", { network: { ...network, ...household, ...extra } });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
-  await app.press("Chores");
+  const app = await openSignedIn({
+    network: { ...network, ...household, ...extra },
+    screen: "Chores",
+  });
   await app.waitFor("Clean fridge");
   return app;
 }
@@ -81,7 +80,10 @@ test("the track button follows the swap preference", async () => {
   const bodies: unknown[] = [];
   const app = await openChores({
     [`GET ${server}/api/user/settings`]: {
-      body: { chores_overview_swap_tracking_buttons: "1", chores_due_soon_days: "5" },
+      body: {
+        chores_overview_swap_tracking_buttons: "1",
+        chores_due_soon_days: "5",
+      },
     },
     [`POST ${server}/api/chores/2/execute`]: (req: any) => {
       bodies.push(JSON.parse(req.body ?? "{}"));

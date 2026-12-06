@@ -1,10 +1,10 @@
-import { expect, open, test } from "nsh/test";
-import { network, server } from "./test-fixtures";
+import { expect, test } from "nsh/test";
+import { network, openSignedIn, server } from "./test-fixtures";
 
 const basis = { quantity: "100", unit: "g" };
 
 test("a proposal comparison shows a changed micronutrient and allergen", async () => {
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...network,
       [`GET ${server}/api/v2/nutrition/proposals`]: {
@@ -51,9 +51,6 @@ test("a proposal comparison shows a changed micronutrient and allergen", async (
       },
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Review");
   await app.waitFor("Minerals");
   const texts = app.texts();

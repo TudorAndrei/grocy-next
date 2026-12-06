@@ -1,5 +1,5 @@
-import { expect, open, test } from "nsh/test";
-import { network, products, server } from "./test-fixtures";
+import { expect, test } from "nsh/test";
+import { network, openSignedIn, products, server } from "./test-fixtures";
 
 const printers = {
   [`GET ${server}/api/system/config`]: {
@@ -13,10 +13,13 @@ const printers = {
 const base64 = (name: string) => btoa(name);
 
 test("a product picture is uploaded, linked, replaced and removed after confirmation", async () => {
-  let saved = products.map((r) => ({ ...r, picture_file_name: null as string | null }));
+  let saved = products.map((r) => ({
+    ...r,
+    picture_file_name: null as string | null,
+  }));
   const uploads: string[] = [],
     deleted: string[] = [];
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...network,
       ...printers,
@@ -40,10 +43,13 @@ test("a product picture is uploaded, linked, replaced and removed after confirma
       },
     },
   });
-  app.onPick(() => [{ name: "oats box.png", type: "image/png", data: new Uint8Array([1, 2, 3]) }]);
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
+  app.onPick(() => [
+    {
+      name: "oats box.png",
+      type: "image/png",
+      data: new Uint8Array([1, 2, 3]),
+    },
+  ]);
   await app.press("View Oats");
   await app.press("Add picture");
   await app.waitFor("Picture saved.");
@@ -73,17 +79,28 @@ test("a product picture is uploaded, linked, replaced and removed after confirma
 
 test("product and stock entry labels print, and a missing printer explains what to check", async () => {
   let printed: string[] = [];
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...network,
       ...printers,
       [`GET ${server}/api/stock/products/*/entries`]: {
-        body: [{ id: 7, product_id: 1, amount: 3, location_id: 1, best_before_date: "2999-12-31" }],
+        body: [
+          {
+            id: 7,
+            product_id: 1,
+            amount: 3,
+            location_id: 1,
+            best_before_date: "2999-12-31",
+          },
+        ],
       },
       [`GET ${server}/api/stock/products/1/printlabel`]: (req) => {
         printed.push(req.url);
         return printed.length === 1
-          ? { status: 400, body: { error_message: "Label printer request failed" } }
+          ? {
+              status: 400,
+              body: { error_message: "Label printer request failed" },
+            }
           : { body: { product: "Oats" } };
       },
       [`GET ${server}/api/stock/entry/7/printlabel`]: (req) => {
@@ -92,9 +109,6 @@ test("product and stock entry labels print, and a missing printer explains what 
       },
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("View Oats");
   await app.press("Print label");
   await app.waitFor(
@@ -108,7 +122,7 @@ test("product and stock entry labels print, and a missing printer explains what 
 });
 
 test("labels stay hidden without a label printer and a client-side printer is explained", async () => {
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...network,
       [`GET ${server}/api/system/config`]: {
@@ -119,24 +133,21 @@ test("labels stay hidden without a label printer and a client-side printer is ex
       },
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("View Oats");
   await app.waitFor("Add picture");
   expect(app.texts()).not.toContain("Print label");
 
-  const client = await open("./App.tsx", {
+  const client = await openSignedIn({
     network: {
       ...network,
       [`GET ${server}/api/system/config`]: {
-        body: { FEATURE_FLAG_LABEL_PRINTER: true, LABEL_PRINTER_RUN_SERVER: false },
+        body: {
+          FEATURE_FLAG_LABEL_PRINTER: true,
+          LABEL_PRINTER_RUN_SERVER: false,
+        },
       },
     },
   });
-  await client.press("Use development API key");
-  await client.press("Connect");
-  await client.waitFor("Oats");
   await client.press("View Oats");
   await client.press("Print label");
   await client.waitFor(
@@ -147,26 +158,27 @@ test("labels stay hidden without a label printer and a client-side printer is ex
 
 test("a shopping list prints on the thermal printer and reports an unreachable printer", async () => {
   let attempts = 0;
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...network,
       ...printers,
-      [`GET ${server}/api/v2/shopping-lists`]: { body: [{ id: 4, name: "Groceries" }] },
+      [`GET ${server}/api/v2/shopping-lists`]: {
+        body: [{ id: 4, name: "Groceries" }],
+      },
       [`GET ${server}/api/v2/shopping-lists/4`]: { body: { items: [] } },
       [`GET ${server}/api/print/shoppinglist/thermal*`]: (req) => {
         expect(req.url).toBe(`${server}/api/print/shoppinglist/thermal?list=4&printHeader=true`);
         return ++attempts === 1
           ? {
               status: 400,
-              body: { error_message: "Cannot initialise NetworkPrintConnector: refused" },
+              body: {
+                error_message: "Cannot initialise NetworkPrintConnector: refused",
+              },
             }
           : { body: { result: "OK" } };
       },
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Shopping");
   await app.press("Print list");
   await app.waitFor(
@@ -178,16 +190,24 @@ test("a shopping list prints on the thermal printer and reports an unreachable p
 
 test("chores and batteries print labels from their rows", async () => {
   const printed: string[] = [];
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...network,
       ...printers,
       [`GET ${server}/api/v2/tasks/overview*`]: {
-        body: { rows: [{ id: 1, name: "Water plants", done: 0, due_date: null }] },
+        body: {
+          rows: [{ id: 1, name: "Water plants", done: 0, due_date: null }],
+        },
       },
       [`GET ${server}/api/v2/chores/overview`]: {
         body: {
-          rows: [{ chore_id: 2, name: "Clean fridge", next_estimated_execution_time: null }],
+          rows: [
+            {
+              chore_id: 2,
+              name: "Clean fridge",
+              next_estimated_execution_time: null,
+            },
+          ],
         },
       },
       [`GET ${server}/api/v2/batteries/overview`]: {
@@ -199,9 +219,6 @@ test("chores and batteries print labels from their rows", async () => {
       },
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Chores");
   await app.waitFor("Clean fridge");
   expect(app.shows("Print label for Water plants")).toBe(false);
@@ -221,7 +238,7 @@ test("an equipment manual is uploaded, opened, replaced and removed after confir
   ];
   const uploads: string[] = [],
     deleted: string[] = [];
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...network,
       [`GET ${server}/api/objects/equipment`]: () => ({ body: saved }),
@@ -240,11 +257,12 @@ test("an equipment manual is uploaded, opened, replaced and removed after confir
     },
   });
   app.onPick(() => [
-    { name: "blender manual.pdf", type: "application/pdf", data: new Uint8Array([1, 2, 3]) },
+    {
+      name: "blender manual.pdf",
+      type: "application/pdf",
+      data: new Uint8Array([1, 2, 3]),
+    },
   ]);
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Settings");
   await app.press("Record type");
   await app.press("Equipment");
@@ -278,10 +296,7 @@ test("an equipment manual is uploaded, opened, replaced and removed after confir
 });
 
 test("a product sheet downloads the product's Grocycode", async () => {
-  const app = await open("./App.tsx", { network });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
+  const app = await openSignedIn({ network });
   await app.press("View Oats");
   await app.press("Download Grocycode");
   await app.waitFor("Grocycode opened.");

@@ -1,3 +1,5 @@
+import { open, type App, type OpenOptions } from "nsh/test";
+
 export const server = "http://127.0.0.1:8000";
 export const products = [
   {
@@ -62,3 +64,29 @@ export const network = {
   [`GET ${server}/api/v2/nutrition/proposals`]: { body: [] },
   [`GET ${server}/api/v2/products/*/nutrition/revisions`]: { body: [] },
 };
+
+/**
+ * Opens the app as `open` does (on the fixture `network` when no network is given),
+ * connects with the development key, waits for the stock list, then presses `screen`
+ * (a destination, or the steps that lead to it) when given.
+ */
+export async function openSignedIn(
+  options: OpenOptions & { screen?: string | string[] } = {},
+): Promise<App> {
+  const { screen, ...rest } = options;
+  const app = await open("./App.tsx", { network, ...rest });
+  await app.press("Use development API key");
+  await app.press("Connect");
+  await app.waitFor("Oats");
+  for (const step of [screen ?? []].flat()) await app.press(step);
+  return app;
+}
+
+/**
+ * Waits for `message`, then for the open panel to finish closing. An action shows its
+ * message before the panel closes, and the closing panel still covers the screen.
+ */
+export async function waitForPanelClosed(app: App, message: string): Promise<void> {
+  await app.waitFor(message);
+  await app.waitFor("label:Close", { state: "gone" });
+}

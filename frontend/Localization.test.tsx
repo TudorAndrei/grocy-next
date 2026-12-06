@@ -1,7 +1,7 @@
-import { expect, open, test } from "nsh/test";
+import { expect, test } from "nsh/test";
 import type { Api } from "./api";
 import { format, loadLocalization, t, tn } from "./i18n";
-import { network, server } from "./test-fixtures";
+import { network, openSignedIn, server } from "./test-fixtures";
 
 const german = {
   locale: "de",
@@ -62,7 +62,9 @@ test("plural forms follow the catalog's rule and fall back to English rules", as
   await install(
     {
       "plural-forms": russian,
-      messages: { "": { "%s day": ["%s день", "%s дня", "%s дней", "%s дня"] } },
+      messages: {
+        "": { "%s day": ["%s день", "%s дня", "%s дней", "%s дня"] },
+      },
     },
     "ru",
   );
@@ -89,8 +91,8 @@ test("plural forms follow the catalog's rule and fall back to English rules", as
   await reset();
 });
 
-async function connect(localization: unknown, settings: Record<string, string> = {}, extra = {}) {
-  const app = await open("./App.tsx", {
+const connect = (localization: unknown, settings: Record<string, string> = {}, extra = {}) =>
+  openSignedIn({
     network: {
       ...network,
       [`GET ${server}/api/user/settings`]: { body: settings },
@@ -102,10 +104,6 @@ async function connect(localization: unknown, settings: Record<string, string> =
       ...extra,
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  return app;
-}
 
 test("the navigation shows the saved language once it loads", async () => {
   const app = await connect(english, { locale: "de" });
@@ -119,9 +117,13 @@ test("a server without translations keeps English", async () => {
   const app = await connect(
     { status: 500, body: { detail: "boom" } },
     {},
-    { [`GET ${server}/api/v2/localization`]: { status: 500, body: { detail: "boom" } } },
+    {
+      [`GET ${server}/api/v2/localization`]: {
+        status: 500,
+        body: { detail: "boom" },
+      },
+    },
   );
-  await app.waitFor("Oats");
   await app.waitFor("Shopping");
   await reset();
 });
@@ -138,7 +140,6 @@ test("changing the language in Preferences saves it and re-renders the navigatio
       },
     },
   );
-  await app.waitFor("Oats");
   await app.press("Settings");
   await app.press("Preferences");
   await app.waitFor("Save preferences");

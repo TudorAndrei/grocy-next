@@ -1,6 +1,6 @@
-import { expect, open, test } from "nsh/test";
+import { expect, test } from "nsh/test";
 import { scanFailure } from "./scanner";
-import { network, server } from "./test-fixtures";
+import { network, openSignedIn, server } from "./test-fixtures";
 
 const oats = { id: 1, product_id: 1, amount: 2, qu_id: 1, note: "", done: 0 };
 
@@ -25,19 +25,21 @@ function flaky(items: unknown[]) {
       { id: 1, name: "packs" },
       { id: 2, name: "litres" },
     ]),
-    [`POST ${server}/api/v2/shopping-lists/items`]: write("POST", { body: { id: 7 } }),
-    [`PUT ${server}/api/objects/shopping_list/*`]: write("PUT", { status: 204 }),
-    [`DELETE ${server}/api/objects/shopping_list/*`]: write("DELETE", { status: 204 }),
+    [`POST ${server}/api/v2/shopping-lists/items`]: write("POST", {
+      body: { id: 7 },
+    }),
+    [`PUT ${server}/api/objects/shopping_list/*`]: write("PUT", {
+      status: 204,
+    }),
+    [`DELETE ${server}/api/objects/shopping_list/*`]: write("DELETE", {
+      status: 204,
+    }),
   };
   return { state, net };
 }
 
 async function openShopping(net: Record<string, unknown>) {
-  const app = await open("./App.tsx", { network: net as any });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
-  await app.press("Shopping");
+  const app = await openSignedIn({ network: net as any, screen: "Shopping" });
   await app.waitUntil(() => app.enabled("In-store mode"));
   return app;
 }
@@ -113,13 +115,10 @@ test("Put away is refused offline and the checked item stays", async () => {
 });
 
 test("Stock barcode entry has a scan button that falls back to typing", async () => {
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network,
     modules: { nsh: { "WebView.available": () => false } },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Barcode entry");
   await app.press("Scan barcode with camera");
   await app.waitFor(scanFailure("unavailable"));

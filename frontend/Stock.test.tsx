@@ -1,5 +1,5 @@
-import { expect, open, test } from "nsh/test";
-import { network, products, server } from "./test-fixtures";
+import { expect, test } from "nsh/test";
+import { network, openSignedIn, products, server } from "./test-fixtures";
 const stockNetwork = {
   ...network,
   [`GET ${server}/api/objects/product_groups`]: { body: [] },
@@ -7,7 +7,7 @@ const stockNetwork = {
 
 test("barcode lookup recovers from unknown codes and opens a reviewed purchase", async () => {
   let booked = 0;
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...stockNetwork,
       [`GET ${server}/api/stock/products/by-barcode/unknown`]: {
@@ -23,9 +23,6 @@ test("barcode lookup recovers from unknown codes and opens a reviewed purchase",
       },
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Barcode entry");
   await app.type("Barcode", "unknown");
   await app.press("Look up barcode");
@@ -48,10 +45,7 @@ test("barcode lookup recovers from unknown codes and opens a reviewed purchase",
 });
 
 test("stock filters combine status and location and can reveal all products again", async () => {
-  const app = await open("./App.tsx", { network: stockNetwork });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
+  const app = await openSignedIn({ network: stockNetwork });
   await app.press("Filter and sort");
   await app.press("Stock status");
   await app.press("Out of stock");

@@ -1,10 +1,10 @@
-import { expect, open, test } from "nsh/test";
-import { network, products, server } from "./test-fixtures";
+import { expect, test } from "nsh/test";
+import { network, openSignedIn, products, server } from "./test-fixtures";
 
 test("batch inventory reviews barcode, preserves a failed zero count, and supports undo", async () => {
   let stock = 3,
     attempts = 0;
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...network,
       [`GET ${server}/api/stock/products/by-barcode/123`]: {
@@ -21,9 +21,6 @@ test("batch inventory reviews barcode, preserves a failed zero count, and suppor
       },
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Batch");
   await app.press("Inventory");
   await app.type("Scan or enter barcode", "123");
@@ -45,7 +42,7 @@ test("batch inventory reviews barcode, preserves a failed zero count, and suppor
 });
 
 test("overview uses server data and shortcuts select the correct batch action", async () => {
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...network,
       [`GET ${server}/api/v2/shopping-lists`]: {
@@ -54,9 +51,6 @@ test("overview uses server data and shortcuts select the correct batch action", 
       [`GET ${server}/api/objects/recipes`]: { body: [] },
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Overview");
   await app.waitFor("1 product in stock");
   await app.press("Consume");
@@ -67,7 +61,7 @@ test("overview uses server data and shortcuts select the correct batch action", 
 
 test("batch purchases show stock units when purchase units differ", async () => {
   let booked = 0;
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...network,
       [`GET ${server}/api/objects/products`]: {
@@ -82,9 +76,6 @@ test("batch purchases show stock units when purchase units differ", async () => 
       },
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Batch");
   await app.type("Scan or enter barcode", "123");
   await app.press("Look up barcode");

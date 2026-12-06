@@ -1,5 +1,5 @@
-import { expect, open, test } from "nsh/test";
-import { network, server } from "./test-fixtures";
+import { expect, test } from "nsh/test";
+import { network, openSignedIn, server } from "./test-fixtures";
 
 const types = [
   "checkbox",
@@ -20,7 +20,14 @@ const types = [
 
 /** A small household: one custom entity with a text, a number and a checkbox field. */
 function household() {
-  const entities = [{ id: 1, name: "warranties", caption: "Warranties", show_in_sidebar_menu: 1 }];
+  const entities = [
+    {
+      id: 1,
+      name: "warranties",
+      caption: "Warranties",
+      show_in_sidebar_menu: 1,
+    },
+  ];
   const fields = [
     {
       id: 1,
@@ -53,22 +60,20 @@ function household() {
       sort_number: 0,
     },
   ];
-  const rows: { id: number; userentity_id: number; values: Record<string, string> }[] = [
-    { id: 7, userentity_id: 1, values: { item: "Kettle", years: "2" } },
-  ];
+  const rows: {
+    id: number;
+    userentity_id: number;
+    values: Record<string, string>;
+  }[] = [{ id: 7, userentity_id: 1, values: { item: "Kettle", years: "2" } }];
   return { entities, fields, rows };
 }
 
 /** Connects and opens Settings › Custom data. */
-async function openCustomData(options: { network: Record<string, any> }) {
-  const app = await open("./App.tsx", { network: { ...network, ...options.network } });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
-  await app.press("Settings");
-  await app.press("Custom data");
-  return app;
-}
+const openCustomData = (options: { network: Record<string, any> }) =>
+  openSignedIn({
+    network: { ...network, ...options.network },
+    screen: ["Settings", "Custom data"],
+  });
 
 function routes(data: ReturnType<typeof household>, extra: Record<string, any> = {}) {
   return {
@@ -192,7 +197,11 @@ test("entities are created, and their deletion can be cancelled", async () => {
     network: routes(data, {
       [`POST ${server}/api/objects/userentities`]: (req: any) => {
         const body = JSON.parse(req.body ?? "{}");
-        expect(body).toMatchObject({ name: "plants", caption: "Plants", show_in_sidebar_menu: 1 });
+        expect(body).toMatchObject({
+          name: "plants",
+          caption: "Plants",
+          show_in_sidebar_menu: 1,
+        });
         data.entities.push({ id: 2, ...body });
         return { body: { created_object_id: "2" } };
       },
