@@ -2,7 +2,6 @@ from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Request, Response
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.api.auth import AuthenticatedActor, CurrentActor
@@ -19,7 +18,6 @@ from grocy.compatibility.lessql import query_parameters, query_rows
 from grocy.compatibility.php import (
     PhpJSONResponse,
     argument_error,
-    filter_bool,
     filter_int,
     int_argument,
     intval,
@@ -144,7 +142,7 @@ async def stock_product_locations(
     product_id: str, request: Request, _actor: CurrentActor, session: DbSession
 ) -> Response:
     return await _product_stock_rows(
-        product_id, request, session, "stock_current_locations", "GetProductStockLocations"
+        product_id, request, session, "GetProductStockLocations", next_use=False
     )
 
 
@@ -153,27 +151,18 @@ async def stock_entries(
     product_id: str, request: Request, _actor: CurrentActor, session: DbSession
 ) -> Response:
     return await _product_stock_rows(
-        product_id, request, session, "stock_next_use", "GetProductStockEntries"
+        product_id, request, session, "GetProductStockEntries", next_use=True
     )
 
 
 async def _product_stock_rows(
-    product_id: str, request: Request, session: AsyncSession, table: str, method: str
+    product_id: str, request: Request, session: AsyncSession, method: str, *, next_use: bool
 ) -> Response:
     identity = int_argument(product_id, "Grocy\\Services\\StockService::" + method, "productId")
-    parameters = query_parameters(request.scope["query_string"])
-    where = "product_id = ?"
-    bindings = (identity,)
-    if filter_bool(parameters.get("include_sub_products")):
-        where = (
-            "product_id = ? OR product_id IN "
-            "(SELECT sub_product_id FROM products_resolved WHERE parent_product_id = ?)"
-        )
-        bindings = (identity, identity)
-    if table == "stock_next_use":
-        where = f"({where}) AND open IN (0, 1)"
     return PhpJSONResponse(
-        await query_rows(session, table, parameters, where=where, bindings=bindings)
+        await StockReads(session).product_stock_rows(
+            identity, request.scope["query_string"], next_use=next_use
+        )
     )
 
 
@@ -433,20 +422,8 @@ async def stock_inventory_by_barcode(
 async def stock_location_entries(
     location_id: str, request: Request, _actor: CurrentActor, session: DbSession
 ) -> Response:
-    exists = await session.scalar(
-        text("SELECT 1 FROM locations WHERE id=:location AND active=1"), {"location": location_id}
-    )
-    if not exists:
-        raise GrocyError("Location does not exist", status_code=500, code=None)
     return PhpJSONResponse(
-        await query_rows(
-            session,
-            "stock",
-            query_parameters(request.scope["query_string"]),
-            where="location_id = ?",
-            bindings=(location_id,),
-            columns=SCHEMA["tables"]["stock"],
-        )
+        await StockReads(session).location_entries(location_id, request.scope["query_string"])
     )
 
 

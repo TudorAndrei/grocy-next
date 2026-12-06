@@ -6,7 +6,9 @@ from typing import Any, Literal
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.core.errors import NotFoundError
+from grocy.compatibility.lessql import query_parameters, query_rows
+from grocy.compatibility.php import filter_bool
+from grocy.core.errors import GrocyError, NotFoundError
 from grocy.core.php_values import truthy
 from grocy.db import rows as db
 from grocy.db.models.catalog import Product
@@ -21,6 +23,46 @@ class StockReads:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
         self.products = ProductsService(session)
+
+    async def product_stock_rows(
+        self, product_id: int, raw_query: bytes, *, next_use: bool
+    ) -> list[dict[str, Any]]:
+        """Grocy's stock rows of a product, with its sub products on request.
+
+        next_use reads the stock entries in use order, else the amounts per location.
+        """
+        parameters = query_parameters(raw_query)
+        where = "product_id = ?"
+        bindings: tuple[int, ...] = (product_id,)
+        if filter_bool(parameters.get("include_sub_products")):
+            where = (
+                "product_id = ? OR product_id IN "
+                "(SELECT sub_product_id FROM products_resolved WHERE parent_product_id = ?)"
+            )
+            bindings = (product_id, product_id)
+        table = "stock_current_locations"
+        if next_use:
+            table = "stock_next_use"
+            where = f"({where}) AND open IN (0, 1)"
+        return await query_rows(self.session, table, parameters, where=where, bindings=bindings)
+
+    async def location_entries(self, location_id: str, raw_query: bytes) -> list[dict[str, Any]]:
+        """Grocy's stock rows of one active location, filtered by the request query."""
+        exists = await db.value(
+            self.session,
+            "SELECT 1 FROM locations WHERE id=:location AND active=1",
+            {"location": location_id},
+        )
+        if not exists:
+            raise GrocyError("Location does not exist", status_code=500, code=None)
+        return await query_rows(
+            self.session,
+            "stock",
+            query_parameters(raw_query),
+            where="location_id = ?",
+            bindings=(location_id,),
+            columns=SCHEMA["tables"]["stock"],
+        )
 
     async def list_inventory(
         self,
