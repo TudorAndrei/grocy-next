@@ -15,7 +15,7 @@ def black_white_png(
     width: int, height: int, rectangles: Iterable[tuple[int, int, int, int]], *, palette: bool
 ) -> bytes | None:
     """Render barcode rectangles with the same PNG defaults as imagepng()."""
-    library = _library()
+    library = gd_library()
     if library is None:
         return None
     create = library.gdImageCreate if palette else library.gdImageCreateTrueColor
@@ -54,7 +54,8 @@ _FORMATS = {"GIF": "Gif", "JPEG": "Jpeg", "PNG": "Png", "WEBP": "Webp", "BMP": "
 
 
 @lru_cache
-def _library() -> c.CDLL | None:
+def gd_library() -> c.CDLL | None:
+    """libgd with the signatures that this module calls, or None when it is absent."""
     name = find_library("gd")
     if name is None:
         return None
@@ -120,7 +121,7 @@ def _dimensions(
 def picture_bytes(
     path: Path, image_format: str, orientation: int, width: str | None, height: str | None
 ) -> bytes | None:
-    library = _library()
+    library = gd_library()
     if library is None:
         return None
     suffix = _FORMATS.get(image_format)
