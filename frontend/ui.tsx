@@ -300,6 +300,46 @@ export function Feedback(p: { error: string; success: string }) {
   );
 }
 
+/**
+ * What the last action did, with a check (an alert when it `failed`), and its undo
+ * while `onUndo` is given. Without an undo, `onDismiss` puts a close button there.
+ */
+export function UndoNotice(p: {
+  text: string;
+  detail?: Msg;
+  failed?: boolean;
+  undoLabel: Msg;
+  busy: boolean;
+  onUndo?: () => void;
+  onDismiss?: () => void;
+}) {
+  return (
+    <View class="flex-row flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-secondary pl-3 pr-1.5 min-h-11 py-1">
+      <Icon
+        name={p.failed ? "alert" : "check"}
+        size={15}
+        tint={p.failed ? "destructive" : "foreground"}
+      />
+      <View class="flex-1 min-w-0 gap-0.5">
+        <Text class="text-sm text-foreground">{p.text}</Text>
+        {p.detail ? <Note>{tr(p.detail)}</Note> : null}
+      </View>
+      {p.onUndo ? (
+        <Action label={p.undoLabel} icon="undo" quiet disabled={p.busy} onPress={p.onUndo} />
+      ) : p.onDismiss ? (
+        <Action
+          label="Dismiss"
+          accessibilityLabel="Dismiss summary"
+          icon="x"
+          quiet
+          compact
+          onPress={p.onDismiss}
+        />
+      ) : null}
+    </View>
+  );
+}
+
 /** A small count beside a nav item, tab or filter; tabular figures. */
 export function Count(p: { value: number | string; strong?: boolean }) {
   return (

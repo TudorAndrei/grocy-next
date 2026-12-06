@@ -7,6 +7,7 @@ import { t } from "../i18n";
 import { message } from "../errors";
 import { productByBarcode } from "../queries";
 import { batchModes } from "../navigation";
+import type { productSheet } from "./StockSheet";
 
 type StockAction = (typeof batchModes)[keyof typeof batchModes];
 /** What a found barcode opens: the product, or one of the batch stock actions. */
@@ -35,10 +36,8 @@ export function barcodeEntry(p: {
   /** The products the screen holds; a code of another product reloads them first. */
   products: () => Row[];
   refresh: () => Promise<void>;
-  onProduct: (action: ScanAction, product: Row, stockAmount: number) => void;
-  /** Opens the purchase form filled with an online result and its barcode. */
-  onReview: (found: Row, barcode: string) => void;
-  onAdded: (productId: string) => void;
+  /** The product sheet that opens what a code finds. */
+  sheet: Pick<ReturnType<typeof productSheet>, "start" | "review" | "details">;
 }) {
   const barcode = signal(""),
     scanAction = signal<ScanAction>("details"),
@@ -66,7 +65,7 @@ export function barcodeEntry(p: {
       if (!item) throw new Error(t("No product was returned for this barcode."));
       if (!p.products().some((r) => Number(r.id) === Number(item.id))) await p.refresh();
       if (!p.op.alive()) return;
-      p.onProduct(scanAction(), item, result.stockAmount);
+      p.sheet.start(scanAction(), item, result.stockAmount);
       barcode.set("");
     } catch (error) {
       if (p.op.alive()) {
@@ -115,7 +114,7 @@ export function barcodeEntry(p: {
   function reviewFound() {
     const result = found();
     if (!result) return;
-    p.onReview(result, lookupBarcodeValue());
+    p.sheet.review(result, lookupBarcodeValue());
     found.set(null);
     unmatched.set("");
     barcode.set("");
@@ -134,7 +133,7 @@ export function barcodeEntry(p: {
       found.set(null);
       unmatched.set("");
       barcode.set("");
-      if (id) p.onAdded(id);
+      if (id) p.sheet.details({ product_id: id });
     }
   }
   const view = () => (

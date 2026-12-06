@@ -1,4 +1,4 @@
-import { signal, Text, View, type Signal } from "nsh";
+import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import type { Api, Row } from "../api";
 import { consumeAmount } from "../settings";
@@ -26,6 +26,9 @@ import { t, tn, raw, type Msg } from "../i18n";
 import { belowMin, bookStock, getRows, inStock } from "../queries";
 import type { ScanAction } from "./StockBarcode";
 
+/** A booking's message, and the transaction that undoes it ("" when the server gave none). */
+export type Booked = { text: string; transaction: string };
+
 /**
  * The Stock screen's product sheet: a product's details, its stock actions (purchase,
  * use, open, count, move), a purchase that creates the product, and the product's
@@ -40,10 +43,8 @@ export function productSheet(p: {
   stockRow: (productId: string) => Row | undefined;
   locationName: (locationId: unknown) => string;
   refresh: () => Promise<void>;
-  refreshAll: () => Promise<void>;
-  /** The screen's message after a booking, and the transaction its undo reverts. */
-  notice: Signal<string>;
-  undo: Signal<string>;
+  /** Told after each booking; null when a product opens, so an older booking's message goes. */
+  onBooked: (booked: Booked | null) => void;
 }) {
   const mode = signal(""),
     product = signal(""),
@@ -84,7 +85,7 @@ export function productSheet(p: {
     amount.set("1");
     date.set("");
     mode.set("details");
-    p.notice.set("");
+    p.onBooked(null);
     void entries.refresh();
   }
   async function book() {
@@ -128,8 +129,10 @@ export function productSheet(p: {
       transaction = await bookStock(p.api, id, action, count, body);
     }, "");
     if (ok) {
-      p.undo.set(transaction);
-      p.notice.set(action === "add" ? t("Purchase added.") : t("Stock updated."));
+      p.onBooked({
+        transaction,
+        text: action === "add" ? t("Purchase added.") : t("Stock updated."),
+      });
       if (action === "add" && keepOpen()) {
         purchase();
       } else mode.set("");
@@ -393,7 +396,7 @@ export function productSheet(p: {
                   keepName={String(selected()?.name ?? t("this product"))}
                   products={p.data()?.products ?? []}
                   onMerged={async () => {
-                    await p.refreshAll();
+                    await p.refresh();
                     await entries.refresh();
                   }}
                 />

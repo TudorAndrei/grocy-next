@@ -18,6 +18,7 @@ import {
   focusRing,
   wide,
   Feedback,
+  UndoNotice,
 } from "../ui";
 import {
   calendarDate,
@@ -32,7 +33,7 @@ import {
 import { Nutrition } from "./Nutrition";
 import { Ruler, type RulerItem } from "./Ruler";
 import { barcodeEntry } from "./StockBarcode";
-import { productSheet } from "./StockSheet";
+import { productSheet, type Booked } from "./StockSheet";
 import { LocationContents } from "./StockTools";
 import { t, tn } from "../i18n";
 import {
@@ -192,8 +193,7 @@ export function Stock(p: { api: Api }) {
     filtering = signal(false),
     scanner = signal(false),
     review = signal(false);
-  const undo = signal(""),
-    notice = signal(""),
+  const booked = signal<Booked | null>(null),
     op = operations(refreshAll);
   const contents = signal(false);
   const locationName = (id: unknown) =>
@@ -300,19 +300,15 @@ export function Stock(p: { api: Api }) {
     data: state.data,
     stockRow: (id) => allRows().find((r) => String(r.product_id) === id),
     locationName,
-    refresh: state.refresh,
-    refreshAll,
-    notice,
-    undo,
+    refresh: refreshAll,
+    onBooked: booked.set,
   });
   const barcode = barcodeEntry({
     api: p.api,
     op,
     products: () => state.data()?.products ?? [],
     refresh: state.refresh,
-    onProduct: sheet.start,
-    onReview: sheet.review,
-    onAdded: (id) => sheet.details({ product_id: id }),
+    sheet,
   });
   async function quick(r: Row) {
     const count = consumeAmount(r);
@@ -320,12 +316,11 @@ export function Stock(p: { api: Api }) {
     const ok = await op.run(async () => {
       transaction = await bookStock(p.api, r.product_id, "consume", count);
     }, "");
-    if (ok) {
-      undo.set(transaction);
-      notice.set(
-        t("Used %s %s of %s.", figure(count), unitName(r.stockUnit, count), r.product_name),
-      );
-    }
+    if (ok)
+      booked.set({
+        transaction,
+        text: t("Used %s %s of %s.", figure(count), unitName(r.stockUnit, count), r.product_name),
+      });
   }
 
   const row = (r: Row) => {
@@ -505,31 +500,21 @@ export function Stock(p: { api: Api }) {
       ) : null}
       <LoadState of={state} />
       <Feedback error={op.error()} success={op.success()} />
-      {notice() ? (
-        <View class="flex-row flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-secondary pl-3 pr-1.5 min-h-11 py-1">
-          <Icon name="check" size={15} tint="foreground" />
-          <View class="flex-1 min-w-0">
-            <Text class="text-sm text-foreground">{notice()}</Text>
-          </View>
-          {undo() ? (
-            <Action
-              label="Undo stock change"
-              icon="undo"
-              quiet
-              compact
-              disabled={op.busy()}
-              onPress={() =>
-                void op.run(async () => {
-                  await p.api.request(undoTransaction(undo()), "POST");
-                  if (op.alive()) {
-                    undo.set("");
-                    notice.set("");
-                  }
-                }, "Stock change undone.")
-              }
-            />
-          ) : null}
-        </View>
+      {booked() ? (
+        <UndoNotice
+          text={booked()!.text}
+          undoLabel="Undo stock change"
+          busy={op.busy()}
+          onUndo={
+            booked()!.transaction
+              ? () =>
+                  void op.run(async () => {
+                    await p.api.request(undoTransaction(booked()!.transaction), "POST");
+                    if (op.alive()) booked.set(null);
+                  }, "Stock change undone.")
+              : undefined
+          }
+        />
       ) : null}
       {state.loaded() && !count() ? (
         <Empty title="No products yet" detail="Your stock starts with your first purchase." />

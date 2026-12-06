@@ -7,13 +7,13 @@ import {
   Empty,
   Field,
   Heading,
-  Icon,
   Note,
   Panel,
   Search,
   Segments,
   Subheading,
   Feedback,
+  UndoNotice,
 } from "../ui";
 import { Item, Progress } from "./ShoppingItem";
 import { PrintList } from "../printing";
@@ -271,52 +271,37 @@ export function Shopping(p: { api: Api }) {
         success={op.success()}
       />
       {receipt() ? (
-        <View class="flex-row items-start gap-3 rounded-lg border border-border bg-card pl-3 pr-1.5 py-1.5">
-          <View class="pt-2.5">
-            <Icon
-              name={receiptFailed() ? "alert" : "check"}
-              size={15}
-              tint={receiptFailed() ? "destructive" : "foreground"}
-            />
-          </View>
-          <View class="flex-1 min-w-0 gap-0.5 py-2">
-            <Text class="text-sm text-foreground">{receipt()}</Text>
-            {transactions().length ? (
-              <Note>{t("Undo restores stock only, not the removed shopping items.")}</Note>
-            ) : null}
-          </View>
-          {transactions().length ? (
-            <Action
-              label="Undo stock changes"
-              icon="undo"
-              quiet
-              disabled={op.busy()}
-              onPress={() =>
-                void op.run(async () => {
-                  const pending = transactions().slice();
-                  while (pending.length) {
-                    await p.api.request(undoTransaction(pending[0]), "POST");
-                    pending.shift();
-                    if (op.alive()) transactions.set(pending.slice());
-                  }
-                  if (op.alive()) {
-                    receiptFailed.set(false);
-                    receipt.set(t("Stock changes undone. Shopping items have not been restored."));
-                  }
-                }, "")
-              }
-            />
-          ) : (
-            <Action
-              label="Dismiss"
-              accessibilityLabel="Dismiss summary"
-              icon="x"
-              quiet
-              compact
-              onPress={() => receipt.set("")}
-            />
-          )}
-        </View>
+        <UndoNotice
+          text={receipt()}
+          failed={receiptFailed()}
+          detail={
+            transactions().length
+              ? "Undo restores stock only, not the removed shopping items."
+              : undefined
+          }
+          undoLabel="Undo stock changes"
+          busy={op.busy()}
+          onUndo={
+            transactions().length
+              ? () =>
+                  void op.run(async () => {
+                    const pending = transactions().slice();
+                    while (pending.length) {
+                      await p.api.request(undoTransaction(pending[0]), "POST");
+                      pending.shift();
+                      if (op.alive()) transactions.set(pending.slice());
+                    }
+                    if (op.alive()) {
+                      receiptFailed.set(false);
+                      receipt.set(
+                        t("Stock changes undone. Shopping items have not been restored."),
+                      );
+                    }
+                  }, "")
+              : undefined
+          }
+          onDismiss={() => receipt.set("")}
+        />
       ) : null}
       <View class="gap-2">
         {list() ? (

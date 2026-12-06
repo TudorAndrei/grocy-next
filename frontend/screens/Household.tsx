@@ -20,6 +20,7 @@ import {
   Panel,
   Subheading,
   Toggle,
+  UndoNotice,
   focusRing,
   Feedback,
 } from "../ui";
@@ -209,24 +210,17 @@ export function Household(p: { api: Api }) {
       <Feedback error={op.error()} success={undo() ? "" : op.success()} />
       <Feedback error={labels.error()} success={labels.success()} />
       {undo() ? (
-        <View class="flex-row items-center gap-2 rounded-lg bg-secondary pl-3 pr-1 py-1 min-h-11">
-          <Icon name="check" size={15} tint="foreground" />
-          <Text class="flex-1 min-w-0 text-sm text-foreground">
-            {op.success() || t("Recorded.")}
-          </Text>
-          <Action
-            label="Undo last completion"
-            icon="undo"
-            quiet
-            disabled={op.busy()}
-            onPress={() =>
-              void op.run(async () => {
-                await p.api.request(undo(), "POST");
-                if (op.alive()) undo.set("");
-              }, "Completion undone.")
-            }
-          />
-        </View>
+        <UndoNotice
+          text={op.success() || t("Recorded.")}
+          undoLabel="Undo last completion"
+          busy={op.busy()}
+          onUndo={() =>
+            void op.run(async () => {
+              await p.api.request(undo(), "POST");
+              if (op.alive()) undo.set("");
+            }, "Completion undone.")
+          }
+        />
       ) : null}
       {state.data()?.length ? (
         <View>
