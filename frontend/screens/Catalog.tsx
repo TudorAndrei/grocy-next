@@ -7,7 +7,7 @@ import { Manual } from "../files";
 import { RichText, hasMarkup } from "../rich";
 import { Choice, DateField, Field, Icon, Note, Toggle, ItemRow, focusRing, wide } from "../ui";
 import { raw, t, tn } from "../i18n";
-import { routes, getRows } from "../queries";
+import { routes, getRows, userName } from "../queries";
 import { RecordList } from "../records";
 
 type Option = { value: string; title: string };
@@ -501,7 +501,7 @@ function FieldControl(p: {
       .filter((r) => p.exclude == null || Number(r.id) !== p.exclude)
       .map((r) => ({
         value: String(r.id),
-        title: String(r.name || r.display_name || r.username || r.id),
+        title: f.relation === "users" ? userName(r) : String(r.name || r.id),
       }));
     return (
       <Choice
@@ -542,7 +542,7 @@ function FieldControl(p: {
         <Each of={p.options}>
           {(u) => (
             <Toggle
-              label={raw(String(u().display_name || u().username || u().id))}
+              label={raw(userName(u()))}
               checked={chosen().includes(String(u().id))}
               onChange={(v) => {
                 const id = String(u().id);

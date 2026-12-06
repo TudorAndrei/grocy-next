@@ -20,7 +20,7 @@ import {
 } from "../ui";
 import { addDays, dateISO, isNever, shortDate } from "../format";
 import { t, raw, type Msg } from "../i18n";
-import { routes, getRows, currentUserId } from "../queries";
+import { routes, getRows, currentUserId, userName } from "../queries";
 import { RecordList } from "../records";
 
 /** Plain names for Grocy's permission hierarchy, by permission name. */
@@ -61,8 +61,6 @@ const has = (r?: Row) => Boolean(r && Number(r.has_permission));
 const keyName = (k: Row) => String(k.description || t("Key %s", k.id));
 type Permission = { id: number; name: string; parent: number | null; depth: number };
 const label = (perm: Permission): Msg => permissionLabels[perm.name] ?? raw(perm.name);
-const userName = (u?: Row | null) =>
-  u ? String(u.display_name || u.username || t("User %s", u.id)) : "";
 
 /**
  * Saves `changes` to a user. The user route replaces the whole profile, so the rest

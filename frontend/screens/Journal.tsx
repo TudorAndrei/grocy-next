@@ -16,7 +16,7 @@ import {
 } from "../ui";
 import { dateISO, money, quantity, shortDate, when, plain } from "../format";
 import { t, raw } from "../i18n";
-import { currency, undoCharge, undoExecution } from "../queries";
+import { currency, undoCharge, undoExecution, userName } from "../queries";
 
 /** How many journal rows appear before "Show more". */
 const PAGE = 50;
@@ -552,10 +552,8 @@ function HouseholdJournal(p: { api: Api; kind: keyof typeof household }) {
     void state.refresh();
   };
   const rows = () => (state.data()?.rows ?? []) as Row[];
-  const person = (id: unknown) => {
-    const user = ((state.data()?.users ?? []) as Row[]).find((u) => String(u.id) === String(id));
-    return user ? String(user.display_name || user.username || "") : "";
-  };
+  const person = (id: unknown) =>
+    userName(((state.data()?.users ?? []) as Row[]).find((u) => String(u.id) === String(id)));
   const named = (name: unknown, id: unknown) => String(name ?? `${t(kind.name)} ${id}`);
   return (
     <View class="gap-4">

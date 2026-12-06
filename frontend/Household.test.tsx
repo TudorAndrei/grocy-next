@@ -55,6 +55,15 @@ test("chores show their assignee, skip a turn, and recalculate assignments", asy
   expect(executions[0]).toEqual({ skipped: true });
 });
 
+test("a chore assignee without a display name is shown by username", async () => {
+  const app = await openChores({
+    [`GET ${server}/api/v2/chores/overview`]: {
+      body: { rows: chores, users: [{ id: 1, username: "sam", display_name: "" }] },
+    },
+  });
+  expect(app.texts()).toContain("sam");
+});
+
 test("a chore is merged into another only after confirmation", async () => {
   const merges: string[] = [];
   const app = await openChores({

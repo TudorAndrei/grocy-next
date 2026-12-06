@@ -1,5 +1,6 @@
 import type { Api, Row } from "./api";
 import { dueIn } from "./format";
+import { t } from "./i18n";
 import { dueSoon } from "./settings";
 
 /*
@@ -88,7 +89,7 @@ export async function householdItems(
       id: r.chore_id,
       kind: "chores",
       date: r.next_estimated_execution_time,
-      place: users.find((u) => u.id === r.next_execution_assigned_to_user_id)?.display_name ?? "",
+      place: userName(users.find((u) => u.id === r.next_execution_assigned_to_user_id)),
     })),
     ...batteries.rows.map((r: Row) => ({
       ...r,
@@ -171,6 +172,10 @@ export function dueSoonByDate(r: Row) {
   const days = dueIn(r.best_before_date);
   return inStock(r) && days >= 0 && days <= dueSoon("stock");
 }
+
+/** How a user is named: the display name, else the username, else "User 3"; "" for no user. */
+export const userName = (u?: Row | null) =>
+  u ? String(u.display_name || u.username || t("User %s", u.id)) : "";
 
 /** The signed-in user's id; null when the server does not say, so nothing is marked as yours. */
 export async function currentUserId(api: Api, signal?: AbortSignal): Promise<number | null> {
