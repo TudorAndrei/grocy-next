@@ -4,6 +4,7 @@ import { remote, operations, LoadState } from "../data";
 import {
   Action,
   Choice,
+  Confirm,
   Empty,
   Field,
   Heading,
@@ -519,32 +520,20 @@ export function Shopping(p: { api: Api }) {
         {editing() ? (
           <View class="gap-3 pt-5 border-t border-border">
             {removing() ? (
-              <View class="gap-3">
-                <Text class="text-sm text-foreground">
-                  {t("Remove %s from this list? Stock will stay the same.", title(editing()!))}
-                </Text>
-                <View class="flex-row flex-wrap gap-2">
-                  <Action
-                    label="Confirm remove item"
-                    icon="trash"
-                    danger
-                    disabled={op.busy()}
-                    onPress={() =>
-                      void op
-                        .run(() => removeItem(p.api, editing()!.id), "Item removed.")
-                        .then((ok) => {
-                          if (ok) adding.set(false);
-                        })
-                    }
-                  />
-                  <Action
-                    label="Keep item"
-                    quiet
-                    disabled={op.busy()}
-                    onPress={() => removing.set(false)}
-                  />
-                </View>
-              </View>
+              <Confirm
+                text={["Remove %s from this list? Stock will stay the same.", title(editing()!)]}
+                keep="Keep item"
+                confirm="Confirm remove item"
+                busy={op.busy()}
+                onKeep={() => removing.set(false)}
+                onConfirm={() =>
+                  void op
+                    .run(() => removeItem(p.api, editing()!.id), "Item removed.")
+                    .then((ok) => {
+                      if (ok) adding.set(false);
+                    })
+                }
+              />
             ) : (
               <View class="flex-row -ml-3">
                 <Action
@@ -621,9 +610,9 @@ export function Shopping(p: { api: Api }) {
         <View class="gap-3 pt-5 border-t border-border">
           <Subheading title="Clear items" />
           {clearing() ? (
-            <View class="gap-3">
-              <Text class="text-sm text-foreground">
-                {clearing() === "done"
+            <Confirm
+              text={raw(
+                clearing() === "done"
                   ? tn(
                       "Remove the %s checked item from %s? Stock stays the same. Use Put away first to book them into stock.",
                       "Remove the %s checked items from %s? Stock stays the same. Use Put away first to book them into stock.",
@@ -637,39 +626,27 @@ export function Shopping(p: { api: Api }) {
                       items().length,
                       items().length,
                       listTitle(),
-                    )}
-              </Text>
-              <View class="flex-row flex-wrap gap-2">
-                <Action
-                  label={
-                    clearing() === "done" ? "Confirm clear checked items" : "Confirm clear list"
-                  }
-                  icon="trash"
-                  danger
-                  disabled={op.busy()}
-                  onPress={() =>
-                    void op
-                      .run(
-                        () =>
-                          p.api.request("/api/stock/shoppinglist/clear", "POST", {
-                            list_id: Number(list()),
-                            done_only: clearing() === "done",
-                          }),
-                        clearing() === "done" ? "Checked items cleared." : "List cleared.",
-                      )
-                      .then((ok) => {
-                        if (ok) tidying.set(false);
-                      })
-                  }
-                />
-                <Action
-                  label="Keep items"
-                  quiet
-                  disabled={op.busy()}
-                  onPress={() => clearing.set("")}
-                />
-              </View>
-            </View>
+                    ),
+              )}
+              keep="Keep items"
+              confirm={clearing() === "done" ? "Confirm clear checked items" : "Confirm clear list"}
+              busy={op.busy()}
+              onKeep={() => clearing.set("")}
+              onConfirm={() =>
+                void op
+                  .run(
+                    () =>
+                      p.api.request("/api/stock/shoppinglist/clear", "POST", {
+                        list_id: Number(list()),
+                        done_only: clearing() === "done",
+                      }),
+                    clearing() === "done" ? "Checked items cleared." : "List cleared.",
+                  )
+                  .then((ok) => {
+                    if (ok) tidying.set(false);
+                  })
+              }
+            />
           ) : (
             <View class="flex-row flex-wrap gap-2">
               <Action
@@ -730,35 +707,23 @@ export function Shopping(p: { api: Api }) {
         {!newList() ? (
           <View class="gap-3 pt-5 border-t border-border">
             {deleting() ? (
-              <View class="gap-3">
-                <Text class="text-sm text-foreground">
-                  {t("Delete %s? This cannot be undone.", listTitle())}
-                </Text>
-                <View class="flex-row flex-wrap gap-2">
-                  <Action
-                    label="Confirm delete list"
-                    icon="trash"
-                    danger
-                    disabled={op.busy()}
-                    onPress={() =>
-                      void op
-                        .run(async () => {
-                          await p.api.remove("shopping_lists", list());
-                          if (op.alive()) list.set("");
-                        }, "List deleted.")
-                        .then((ok) => {
-                          if (ok) managing.set(false);
-                        })
-                    }
-                  />
-                  <Action
-                    label="Keep list"
-                    quiet
-                    disabled={op.busy()}
-                    onPress={() => deleting.set(false)}
-                  />
-                </View>
-              </View>
+              <Confirm
+                text={["Delete %s? This cannot be undone.", listTitle()]}
+                keep="Keep list"
+                confirm="Confirm delete list"
+                busy={op.busy()}
+                onKeep={() => deleting.set(false)}
+                onConfirm={() =>
+                  void op
+                    .run(async () => {
+                      await p.api.remove("shopping_lists", list());
+                      if (op.alive()) list.set("");
+                    }, "List deleted.")
+                    .then((ok) => {
+                      if (ok) managing.set(false);
+                    })
+                }
+              />
             ) : (
               <View class="gap-1 items-start">
                 <View class="-ml-3">
