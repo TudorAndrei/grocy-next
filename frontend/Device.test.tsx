@@ -27,9 +27,13 @@ test("the system appearance selects the dark tokens and a saved choice overrides
 });
 
 test("choosing an appearance in Settings is applied and persisted", async () => {
-  const app = await openSignedIn({ network });
-  await app.press("Settings");
+  const dark = await openSignedIn({ network, colorScheme: "dark", screen: "Settings" });
+  const darkColor = dark.viewStyle("Disconnect")?.backgroundColor;
+  dark.dispose();
+  const app = await openSignedIn({ network, screen: "Settings" });
+  expect(app.viewStyle("Disconnect")?.backgroundColor).not.toBe(darkColor);
   await app.press("Dark");
+  await app.waitUntil(() => app.viewStyle("Disconnect")?.backgroundColor === darkColor);
   expect(app.storage()["grocy.appearance"]).toBe("dark");
 });
 
