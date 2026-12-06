@@ -4,7 +4,7 @@ import { Action } from "./ui";
 import { t, tn } from "./i18n";
 
 /** The text of the indicator, or "" when nothing is offline or waiting. */
-export function offlineLabel(count: number, offline: boolean): string {
+function offlineLabel(count: number, offline: boolean): string {
   if (!count && !offline) return "";
   if (offline) {
     return count

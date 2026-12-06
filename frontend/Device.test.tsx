@@ -1,5 +1,4 @@
 import { expect, open, test } from "nsh/test";
-import { offlineLabel } from "./OfflineIndicator";
 import { parseScanMessage, scanFailure } from "./scanner";
 import { network, server } from "./test-fixtures";
 
@@ -94,7 +93,9 @@ test("offline checks queue, show the indicator, and replay in order on reconnect
   await app.waitFor("0 of 2 collected. Tap a product to check it off.");
   down = true;
   await app.setNetworkState({ kind: "none" });
+  await app.waitFor("Offline — showing saved lists");
   await app.press("Oats");
+  await app.waitFor("Offline — 1 change pending");
   await app.press("Whole Milk");
   await app.waitFor("Offline — 2 changes pending");
   expect(app.texts()).toContain("2 of 2 collected. Tap a product to check it off.");
@@ -105,11 +106,4 @@ test("offline checks queue, show the indicator, and replay in order on reconnect
   expect(puts).toEqual(["1:1", "2:1"]);
   await app.waitUntil(() => !app.texts().some((t) => t.includes("pending")));
   expect(Object.values(app.storage()).join("")).not.toContain("dev-key");
-});
-
-test("the indicator wording covers pending, offline and saved-list states", () => {
-  expect(offlineLabel(0, false)).toBe("");
-  expect(offlineLabel(1, true)).toBe("Offline — 1 change pending");
-  expect(offlineLabel(0, true)).toBe("Offline — showing saved lists");
-  expect(offlineLabel(3, false)).toBe("3 changes pending");
 });

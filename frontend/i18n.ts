@@ -23,7 +23,7 @@ type Rule = (n: number) => number;
 const tokens = /\s*(\d+|n|&&|\|\||==|!=|<=|>=|[-+*/%<>!?:()])/y;
 
 /** Compiles a gettext `plural=` expression without eval; null when it is not understood. */
-export function pluralRule(forms?: string | null): Rule | null {
+function pluralRule(forms?: string | null): Rule | null {
   const found = /plural\s*=\s*([^;]+)/.exec(forms ?? "");
   if (!found) return null;
   const source = found[1]!.trim();
@@ -200,7 +200,7 @@ export function formatDate(
 }
 
 /** Installs a catalog; null returns every text to English. */
-export function setCatalog(next: Catalog | null, code = "en") {
+function setCatalog(next: Catalog | null, code = "en") {
   catalog.set(next && typeof next === "object" ? next : null);
   locale.set(code);
 }
