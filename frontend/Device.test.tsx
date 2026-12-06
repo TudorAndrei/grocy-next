@@ -40,7 +40,9 @@ test("a scan that cannot run explains the manual route and keeps the field", asy
   });
   await app.press("Batch");
   await app.press("Scan barcode with camera");
-  await app.waitFor(scanFailure("unavailable"));
+  await app.waitFor(
+    "Camera scanning is not available on this device. Type the barcode or use a connected scanner instead.",
+  );
   await app.type("Scan or enter barcode", "123");
   expect(app.value("Scan or enter barcode")).toBe("123");
 });

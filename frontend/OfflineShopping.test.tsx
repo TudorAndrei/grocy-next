@@ -1,5 +1,4 @@
 import { expect, test } from "nsh/test";
-import { scanFailure } from "./scanner";
 import { network, openSignedIn, server, waitForPanelClosed } from "./test-fixtures";
 
 const oats = { id: 1, product_id: 1, amount: 2, qu_id: 1, note: "", done: 0 };
@@ -118,7 +117,9 @@ test("Stock barcode entry has a scan button that falls back to typing", async ()
   });
   await app.press("Barcode entry");
   await app.press("Scan barcode with camera");
-  await app.waitFor(scanFailure("unavailable"));
+  await app.waitFor(
+    "Camera scanning is not available on this device. Type the barcode or use a connected scanner instead.",
+  );
   await app.type("Barcode", "123");
   expect(app.value("Barcode")).toBe("123");
 });
