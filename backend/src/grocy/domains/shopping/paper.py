@@ -23,7 +23,8 @@ from grocy.domains.files import storage
 from grocy.domains.files.mime import content_type
 from grocy.domains.files.storage import GROCY_FILES
 from grocy.domains.printing.assets import print_font_styles
-from grocy.domains.shopping.service import ShoppingService, native_list_selection
+from grocy.domains.shopping.pages import native_list_selection
+from grocy.domains.shopping.service import ShoppingService
 from grocy.domains.system.localization import translator
 from grocy.domains.users import settings as user_settings
 from grocy.vendor import vendor_path

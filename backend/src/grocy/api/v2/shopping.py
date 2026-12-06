@@ -18,6 +18,7 @@ from grocy.api.v2.schemas import (
     StockBooking,
     UnitConversion,
 )
+from grocy.domains.shopping.pages import ShoppingPages
 from grocy.domains.shopping.paper import ShoppingPaper
 from grocy.domains.shopping.service import DEFAULT_SHOPPING_LIST_ID, ShoppingService
 
@@ -122,10 +123,10 @@ async def shopping_lists(
 async def native_shopping_context(
     request: Request, actor: AuthenticatedActor, session: DbSession
 ) -> NativeShoppingContext:
-    shopping = ShoppingService(session)
+    pages = ShoppingPages(session)
     locale = await request_locale(request, session, actor.user_id)
     return NativeShoppingContext.model_validate(
-        await shopping.native_context(request.scope.get("query_string", b""), locale)
+        await pages.native_context(request.scope.get("query_string", b""), locale)
     )
 
 
@@ -202,16 +203,14 @@ async def native_shopping_paper_draft(
 async def shopping_list_editor(
     _actor: AuthenticatedActor, session: DbSession, list_id: int | None = None
 ) -> ShoppingListEditor:
-    shopping = ShoppingService(session)
-    return ShoppingListEditor.model_validate(await shopping.editor(list_id))
+    return ShoppingListEditor.model_validate(await ShoppingPages(session).editor(list_id))
 
 
 @router.get("/shopping-lists/items/editor")
 async def shopping_item_editor(
     _actor: AuthenticatedActor, session: DbSession, item_id: int | None = None
 ) -> ShoppingItemEditor:
-    shopping = ShoppingService(session)
-    return ShoppingItemEditor.model_validate(await shopping.item_editor(item_id))
+    return ShoppingItemEditor.model_validate(await ShoppingPages(session).item_editor(item_id))
 
 
 @router.get("/shopping-lists/{shopping_list_id}/print", response_class=HTMLResponse)
@@ -266,7 +265,7 @@ async def shopping_notes_editor(
     session: DbSession,
 ) -> HTMLResponse:
     locale = await request_locale(request, session, actor.user_id)
-    return HTMLResponse(await ShoppingService(session).notes_editor(shopping_list_id, locale))
+    return HTMLResponse(await ShoppingPages(session).notes_editor(shopping_list_id, locale))
 
 
 class ShoppingAddBody(BaseModel):

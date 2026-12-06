@@ -6,54 +6,21 @@ from typing import Any
 
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.concurrency import run_in_threadpool
 
-from grocy.compatibility.lessql import query_parameters
-from grocy.compatibility.php import column_index_error, loose_equals, pdo_parameter, php_round
+from grocy.compatibility.php import loose_equals, php_round
 from grocy.core.actor import Actor
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.core.php_values import truthy
 from grocy.db import rows as db
 from grocy.db.models.catalog import Product
 from grocy.db.models.shopping import ShoppingList, ShoppingListItem
-from grocy.domains.content_editor import editor_document
-from grocy.domains.custom_data import service as custom_data
-from grocy.domains.products import lookups
-from grocy.domains.products.barcode_plugins import barcode_lookup_plugin_name
 from grocy.domains.products.service import ProductsService
 from grocy.domains.stock import records
 from grocy.domains.stock.bookings import StockBookings
 from grocy.domains.stock.reads import StockReads
 from grocy.domains.stock.types import require_positive
-from grocy.domains.units.service import PICKER_COLUMNS, UnitsService
+from grocy.domains.units.service import UnitsService
 from grocy.domains.users import settings as user_settings
-
-
-def native_list_selection(raw_query: bytes) -> tuple[Any, str | None]:
-    """Keep the raw selector separately from LessQL's single PDO binding."""
-    selected = query_parameters(raw_query).get("list", DEFAULT_SHOPPING_LIST_ID)
-    # Explicit equality does not expand arrays to IN. array_merge renumbers
-    # integer keys, and PDO accepts the exact named placeholder with one colon.
-    binding = None
-    if isinstance(selected, dict):
-        position = 0
-        for key, value in selected.items():
-            if isinstance(key, int):
-                valid = position == 0
-                position += 1
-            else:
-                valid = key in {"1", ":1"}
-            if not valid:
-                raise column_index_error(caught=False)
-            binding = pdo_parameter(value)
-    else:
-        binding = pdo_parameter(selected)
-    return selected, binding
-
-
-def notes_editor(description: str, locale: str) -> str:
-    return editor_document(description, locale, label="Notes", channel="grocy-shopping-notes")
-
 
 DEFAULT_SHOPPING_LIST_ID = 1
 
@@ -61,6 +28,23 @@ DEFAULT_SHOPPING_LIST_ID = 1
 def round_amount(value: Any) -> Decimal:
     """PHP round($amount, 2), which Grocy applies to amounts it adds to a shopping list."""
     return Decimal(repr(php_round(float(value), 2)))
+
+
+_ITEM_FIELDS = ("id", "product_id", "amount", "note", "done", "qu_id")
+
+
+def item_view(item: dict[str, Any], display_factor: float) -> dict[str, Any]:
+    """A shopping list item with its amount in the item's unit and in the stock unit."""
+    return {
+        "id": item["id"],
+        "product_id": item["product_id"],
+        "amount": float(item["amount"]) * display_factor,
+        "stock_amount": float(item["amount"]),
+        "display_factor": display_factor,
+        "note": item["note"],
+        "done": bool(item["done"]),
+        "qu_id": item["qu_id"],
+    }
 
 
 class Existing(Enum):
@@ -90,97 +74,6 @@ class ShoppingService:
             self.session, "SELECT id,name FROM shopping_lists ORDER BY name COLLATE NOCASE"
         )
 
-    async def notes_editor(self, shopping_list_id: int, locale: str) -> str:
-        shopping_list = await self.ensure_list(shopping_list_id)
-        return await run_in_threadpool(notes_editor, shopping_list.description or "", locale)
-
-    async def native_context(self, raw_query: bytes, locale: str) -> dict[str, Any]:
-        """ShoppingList's raw PDO selection, distinct from the modern integer resource."""
-        selected, binding = native_list_selection(raw_query)
-        rows = await db.rows(
-            self.session,
-            "SELECT id,product_id,amount,note,done,qu_id FROM uihelper_shopping_list "
-            "WHERE shopping_list_id=:list_id ORDER BY product_name COLLATE NOCASE",
-            {"list_id": binding},
-        )
-        factors = await self.display_factors(binding)
-        items = [
-            {
-                "id": row["id"],
-                "product_id": row["product_id"],
-                "amount": float(row["amount"]) * factors[row["id"]],
-                "stock_amount": float(row["amount"]),
-                "display_factor": factors[row["id"]],
-                "note": row["note"],
-                "done": bool(row["done"]),
-                "qu_id": row["qu_id"],
-            }
-            for row in rows
-        ]
-        lists = await self.lists()
-        shopping = next((row for row in lists if loose_equals(row["id"], selected)), None)
-        return {
-            "list_id": selected,
-            "list": shopping,
-            "items": items,
-            "lists": lists,
-            "products": await lookups.product_choices(self.session),
-            "units": await lookups.unit_choices(self.session, active_only=False),
-            "notes_document": await run_in_threadpool(
-                notes_editor, (shopping["description"] or "") if shopping else "", locale
-            ),
-        }
-
-    async def editor(self, list_id: int | None = None) -> dict:
-        shopping = None
-        if list_id is not None:
-            row = await self.session.get(ShoppingList, list_id)
-            if row is None:
-                raise NotFoundError(f"Shopping list {list_id} not found")
-            shopping = {"id": row.id, "name": row.name}
-        return {
-            "list": shopping,
-            "fields": await custom_data.fields(
-                self.session, "shopping_lists", columns=custom_data.EDITOR_COLUMNS
-            ),
-            "values": await custom_data.values(self.session, "shopping_lists", list_id)
-            if list_id is not None
-            else {},
-        }
-
-    async def item_editor(self, item_id: int | None = None) -> dict:
-        item = None
-        if item_id is not None:
-            row = await self.session.get(ShoppingListItem, item_id)
-            if row is None:
-                raise NotFoundError(f"Shopping item {item_id} not found")
-            item = {
-                "id": row.id,
-                "shopping_list_id": row.shopping_list_id,
-                "product_id": row.product_id,
-                "amount": float(row.amount),
-                "qu_id": row.qu_id,
-                "note": row.note,
-            }
-
-        return {
-            "item": item,
-            "barcode_lookup_plugin_name": await barcode_lookup_plugin_name(),
-            "lists": await self.lists(),
-            "products": await lookups.product_choices(self.session),
-            "units": await lookups.unit_choices(self.session, active_only=True),
-            "barcodes": await lookups.product_barcodes(self.session),
-            "conversions": await UnitsService(self.session).cached_conversions(
-                columns=PICKER_COLUMNS
-            ),
-            "fields": await custom_data.fields(
-                self.session, "shopping_list", columns=custom_data.EDITOR_COLUMNS
-            ),
-            "values": await custom_data.values(self.session, "shopping_list", item_id)
-            if item_id is not None
-            else {},
-        }
-
     async def display_factors(self, shopping_list_id: int | str | None) -> dict[int, float]:
         """Per item: the factor from the product's stock unit to the item's unit, else 1."""
         rows = await db.rows(
@@ -209,16 +102,7 @@ class ShoppingService:
             "name": shopping_list.name,
             "description": shopping_list.description,
             "items": [
-                {
-                    "id": item.id,
-                    "product_id": item.product_id,
-                    "amount": float(item.amount) * factors[item.id],
-                    "stock_amount": float(item.amount),
-                    "display_factor": factors[item.id],
-                    "note": item.note,
-                    "done": bool(item.done),
-                    "qu_id": item.qu_id,
-                }
+                item_view({field: getattr(item, field) for field in _ITEM_FIELDS}, factors[item.id])
                 for item in items
             ],
         }
