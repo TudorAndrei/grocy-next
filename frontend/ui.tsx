@@ -102,7 +102,6 @@ export function Action(p: {
   danger?: boolean;
   quiet?: boolean;
   icon?: IconName;
-  shortcut?: string;
   compact?: boolean;
   accessibilityLabel?: Msg;
 }) {
@@ -131,17 +130,6 @@ export function Action(p: {
         />
       ) : null}
       <Text class={`text-sm font-medium ${text}`}>{tr(p.label)}</Text>
-      {p.shortcut ? (
-        <View
-          class={`hidden md:flex ml-1 px-1.5 rounded border ${p.primary ? "border-primary-foreground/20" : "border-border"}`}
-        >
-          <Text
-            class={`text-[11px] ${p.primary ? "text-primary-foreground" : "text-muted-foreground"}`}
-          >
-            {p.shortcut}
-          </Text>
-        </View>
-      ) : null}
     </Button>
   );
 }
