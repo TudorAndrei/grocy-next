@@ -1,5 +1,7 @@
 """Find the actor of an API request, with the credential rules of its API family."""
 
+import base64
+import json
 import os
 from typing import Annotated, Any
 
@@ -12,13 +14,12 @@ from grocy.api.permissions import require_request_permission
 from grocy.api.session import get_db_session
 from grocy.compatibility.auth import select_key, select_session
 from grocy.compatibility.lessql import cookie_parameters, query_parameters
-from grocy.compatibility.native_runtime import authenticate_native_request
+from grocy.compatibility.native_runtime import native_action_response, native_context
 from grocy.compatibility.php import php_error
 from grocy.core import download_links
 from grocy.core.actor import Actor
-from grocy.core.auth import MissingKeyUser, actor_for_user, key_actor
 from grocy.core.config import OPEN_MODES, Settings, get_settings
-from grocy.core.errors import UnauthorizedError
+from grocy.core.errors import GrocyError, UnauthorizedError
 from grocy.core.php_values import truthy
 from grocy.core.request_context import (
     api_path,
@@ -28,7 +29,17 @@ from grocy.core.request_context import (
     joined_header,
 )
 from grocy.core.routing import is_calendar_feed, is_next_api
-from grocy.domains.users.credentials import SESSION_COOKIE, first_user_id, user_id_by_name
+from grocy.domains.users.credentials import (
+    SESSION_COOKIE,
+    KeyType,
+    MissingKeyUser,
+    actor_for_user,
+    extension_type,
+    first_user_id,
+    key_actor,
+    key_candidates,
+    user_id_by_name,
+)
 from grocy.domains.users.service import UsersService
 
 # OpenAPI names the default key header. Requests are read with the configured name.
@@ -37,30 +48,22 @@ DocumentedKeyHeader = Annotated[
 ]
 
 
-async def authenticate_request(
-    request: Request, session: AsyncSession, key: str | None = None
-) -> Actor:
-    """The request's actor. `key` is a key that the caller already read from the request."""
+async def authenticate_request(request: Request, session: AsyncSession) -> Actor:
     if actor := current_actor(request):
         return actor
     if actor := await _download_token_actor(request, session):
         return actor
     settings = get_settings()
-    if not is_next_api(request.url.path):
+    if not is_next_api(api_path(request)):
         if settings.use_native_php:
-            return await authenticate_native_request(request, session)
+            return await _native_request_actor(request, session)
         return await _release_request_actor(request, session)
-    key = key or request.headers.get(settings.api_key_header)
+    key = request.headers.get(settings.api_key_header)
     query_key = request.query_params.get(settings.api_key_header)
-    candidates = [
-        (key, "default"),
-        (key, "grocy-next"),
-        (query_key, "default"),
-        (query_key, "grocy-next"),
-    ]
-    for candidate, key_type in candidates:
-        if candidate and (actor := await key_actor(session, candidate, key_type)):
-            return actor
+    for candidate, kind in key_candidates(key, query_key, calendar_feed=False):
+        for key_type in (kind, extension_type(kind)):
+            if candidate and (actor := await key_actor(session, candidate, key_type)):
+                return actor
     if not settings.use_native_php:
         return await _release_request_actor(request, session)
     raise UnauthorizedError("Invalid API key" if key or query_key else "Missing API key")
@@ -150,22 +153,78 @@ async def _proxy_user_actor(request: Request, session: AsyncSession) -> Actor:
 async def _release_key_actor(request: Request, session: AsyncSession) -> Actor:
     settings = get_settings()
     parameters = query_parameters(request.scope.get("query_string", b""))
-    candidates = [
-        (joined_header(request, settings.api_key_header), "default"),
-        (parameters.get(settings.api_key_header), "default"),
-    ]
-    if is_calendar_feed(request.url.path):
-        candidates.append((parameters.get("secret"), "special-purpose-calendar-ical"))
+    candidates = key_candidates(
+        joined_header(request, settings.api_key_header),
+        parameters.get(settings.api_key_header),
+        parameters.get("secret"),
+        calendar_feed=is_calendar_feed(api_path(request)),
+    )
     for candidate, kind in candidates:
         selected, user_id = await select_key(session, candidate, kind)
         if selected:
             if user_id is None:
                 raise MissingKeyUser("Invalid API key")
             return await actor_for_user(session, user_id)
-        extension_type = "calendar" if kind == "special-purpose-calendar-ical" else "grocy-next"
         if (key := _extension_key(candidate)) and (
-            actor := await key_actor(session, key, extension_type)
+            actor := await key_actor(session, key, extension_type(kind))
         ):
+            return actor
+    raise UnauthorizedError("Invalid API key")
+
+
+async def _native_request_actor(request: Request, session: AsyncSession) -> Actor:
+    """Authenticate with Grocy's own PHP middleware, after the extension key types."""
+    settings = get_settings()
+    try:
+        header = joined_header(request, settings.api_key_header).decode()
+    except UnicodeDecodeError:
+        header = ""
+    context = native_context(request)
+    bypass = context.get("mode", "production") in OPEN_MODES or context.get("disable_auth", False)
+    if (
+        not bypass
+        and truthy(header)
+        and (actor := await key_actor(session, header, KeyType.APPLICATION))
+    ):
+        return actor
+    response = await native_action_response(
+        request,
+        session,
+        "authenticate",
+        "",
+        1,
+        arguments={"header": settings.api_key_header},
+        body=b"",
+    )
+    body = json.loads(bytes(response.body))
+    if response.status_code != 200:
+        raise GrocyError(
+            body["error_message"],
+            status_code=response.status_code,
+            code=None,
+            details=body.get("error_details"),
+        )
+    if body["selected"]:
+        if body["user_id"] is None:
+            raise MissingKeyUser("Invalid API key")
+        if context.get("direct_database"):
+            return Actor(user_id=body["user_id"], username="", is_admin=False)
+        return await actor_for_user(session, body["user_id"], allow_missing=bypass)
+    # PHP sends each key that it read as base64.
+    candidates = key_candidates(
+        body["header"],
+        body["query_key"],
+        body["secret"],
+        calendar_feed=is_calendar_feed(api_path(request)),
+    )
+    for candidate, kind in candidates:
+        if not isinstance(candidate, str):
+            continue
+        try:
+            key = base64.b64decode(candidate).decode()
+        except UnicodeDecodeError:
+            continue
+        if truthy(key) and (actor := await key_actor(session, key, extension_type(kind))):
             return actor
     raise UnauthorizedError("Invalid API key")
 

@@ -1,4 +1,4 @@
-"""Administrator bootstrap and API key creation.
+"""API keys, sessions, logins, administrator bootstrap, and the actor of a credential.
 
 Two key formats exist on purpose. Application keys use token_urlsafe(32) and the
 grocy-next key type. Native Grocy keys use the 50-character Grocy alphabet and
@@ -10,22 +10,56 @@ import secrets
 import string
 import time
 from datetime import UTC, datetime
+from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
+from grocy.core.actor import Actor
 from grocy.core.config import get_settings, setup_token
-from grocy.core.errors import ConflictError, GrocyError, NotFoundError
-from grocy.core.time import server_timezone
-from grocy.db.models.users import ApiKey, User, UserPermission
+from grocy.core.errors import ConflictError, GrocyError, NotFoundError, UnauthorizedError
+from grocy.core.permissions import resolve_permissions
+from grocy.core.time import server_now, server_timezone, utc_now
+from grocy.db.change_signal import AUTHENTICATION_WRITE
+from grocy.db.models.users import ApiKey, ImportedApiKey, User, UserPermission
+from grocy.db.session_info import set_actor_user_id
 from grocy.domains.users.ldap import DirectoryUser
 from grocy.domains.users.ldap import authenticate_user as authenticate_directory_user
 from grocy.domains.users.passwords import hash_password, verify_password
 
+
+class KeyType(StrEnum):
+    """The api_keys.key_type values."""
+
+    NATIVE = "default"
+    APPLICATION = "grocy-next"
+    # Calendar subscription keys of earlier Grocy Next releases.
+    CALENDAR = "calendar"
+    # The key of Grocy's calendar sharing link.
+    ICAL = "special-purpose-calendar-ical"
+
+
+def extension_type(key_type: KeyType) -> KeyType:
+    """The Grocy Next key type that is also accepted where Grocy accepts `key_type`."""
+    return KeyType.CALENDAR if key_type is KeyType.ICAL else KeyType.APPLICATION
+
+
+def key_candidates(
+    header: Any, query_key: Any, secret: Any = None, *, calendar_feed: bool
+) -> list[tuple[Any, KeyType]]:
+    """The keys of a request in Grocy's order, each with the Grocy key type it selects.
+
+    Each caller tries a candidate as its Grocy type first, then as extension_type().
+    """
+    candidates = [(header, KeyType.NATIVE), (query_key, KeyType.NATIVE)]
+    if calendar_feed:
+        candidates.append((secret, KeyType.ICAL))
+    return candidates
+
+
 ADMIN_PERMISSION_ID = 1
-KEY_TYPE = "grocy-next"
 NATIVE_KEY_EXPIRY = "2999-12-31 23:59:59"
 BOOTSTRAP_KEY_DESCRIPTION = "Bootstrap development key"
 
@@ -34,8 +68,7 @@ SESSION_LIFETIME = 2592000  # Grocy's 30 days, in seconds
 # Grocy's "stay logged in" cookie and session expire at the end of 32-bit time.
 PERMANENT_SESSION_EXPIRY = 2147483647
 
-_NATIVE_KEY_CHARACTERS = string.digits + string.ascii_lowercase + string.ascii_uppercase
-_SESSION_KEY_CHARACTERS = string.ascii_letters + string.digits
+_KEY_CHARACTERS = string.digits + string.ascii_lowercase + string.ascii_uppercase
 
 
 def application_key() -> str:
@@ -43,7 +76,7 @@ def application_key() -> str:
 
 
 def native_key() -> str:
-    return "".join(secrets.choice(_NATIVE_KEY_CHARACTERS) for _ in range(50))
+    return "".join(secrets.choice(_KEY_CHARACTERS) for _ in range(50))
 
 
 def create_api_key(
@@ -58,7 +91,7 @@ def create_api_key(
     row = ApiKey(
         user_id=user_id,
         api_key=api_key or application_key(),
-        key_type=KEY_TYPE,
+        key_type=KeyType.APPLICATION,
         description=description,
         expires=expires,
     )
@@ -99,7 +132,7 @@ async def create_native_key(
     session: AsyncSession,
     user_id: int,
     *,
-    key_type: str = "default",
+    key_type: KeyType = KeyType.NATIVE,
     description: str | None = None,
 ) -> tuple[int | None, str]:
     """Add a Grocy-format key (ApiKeyService::CreateApiKey); the caller commits."""
@@ -199,7 +232,7 @@ async def end_login(
     """Remove the login's application key and browser session; the caller commits."""
     if api_key:
         await session.execute(
-            delete(ApiKey).where(ApiKey.api_key == api_key, ApiKey.key_type == KEY_TYPE)
+            delete(ApiKey).where(ApiKey.api_key == api_key, ApiKey.key_type == KeyType.APPLICATION)
         )
     if session_key:
         await session.execute(
@@ -212,7 +245,7 @@ async def create_session(
     session: AsyncSession, user_id: int, expires_at: float | None = None
 ) -> str:
     """Add a browser session row (SessionService::CreateSession); the caller commits."""
-    key = "".join(secrets.choice(_SESSION_KEY_CHARACTERS) for _ in range(50))
+    key = "".join(secrets.choice(_KEY_CHARACTERS) for _ in range(50))
     expiry = time.time() + SESSION_LIFETIME if expires_at is None else expires_at
     await session.execute(
         text("INSERT INTO sessions(session_key,user_id,expires) VALUES (:key,:user,:expires)"),
@@ -225,3 +258,85 @@ async def create_session(
         },
     )
     return key
+
+
+class MissingKeyUser(UnauthorizedError):
+    """A selected credential has no user, so no later credential can replace it."""
+
+
+async def authenticate_key(
+    session: AsyncSession, key: str, *, key_type: KeyType | None = None
+) -> Actor:
+    """The actor of a key with Grocy Next's expiry rules: none, or later than now in UTC.
+
+    Without `key_type` a native or an application key matches. Grocy's own key rules
+    are compatibility.auth.select_key.
+    """
+    types = [key_type] if key_type is not None else [KeyType.NATIVE, KeyType.APPLICATION]
+    stmt = (
+        select(
+            ApiKey.user_id,
+            User.id,
+            or_(ApiKey.expires.is_(None), ApiKey.expires >= utc_now()),
+            ApiKey.expires.is_(None),
+            ImportedApiKey.api_key_id,
+        )
+        .select_from(ApiKey)
+        .outerjoin(User, ApiKey.user_id == User.id)
+        .outerjoin(ImportedApiKey, ImportedApiKey.api_key_id == ApiKey.id)
+        .where(ApiKey.api_key == key, ApiKey.key_type.in_(types))
+    )
+    identity = (await session.execute(stmt)).first()
+    if identity is None:
+        raise UnauthorizedError("Invalid API key")
+    user_id, existing_user_id, is_valid, never_expires, imported = identity
+    # A key imported from Grocy always has an expiry there.
+    if key_type is not KeyType.CALENDAR and imported is not None and never_expires:
+        raise UnauthorizedError("Invalid API key")
+    if not is_valid:
+        raise UnauthorizedError("API key expired")
+    # Grocy writes last_used in server-local time.
+    await session.execute(
+        update(ApiKey)
+        .where(ApiKey.api_key == key)
+        .values(last_used=server_now())
+        .execution_options(**AUTHENTICATION_WRITE)
+    )
+    await session.commit()
+    if existing_user_id is None:
+        raise MissingKeyUser("Invalid API key")
+    return await actor_for_user(session, user_id, key=key)
+
+
+async def key_actor(session: AsyncSession, key: str, key_type: KeyType) -> Actor | None:
+    """The actor of a valid key, or None so that the caller can try its next credential."""
+    try:
+        return await authenticate_key(session, key, key_type=key_type)
+    except MissingKeyUser:
+        raise
+    except UnauthorizedError:
+        return None
+
+
+async def actor_for_user(
+    session: AsyncSession, user_id: int, *, key: str | None = None, allow_missing: bool = False
+) -> Actor:
+    result = await session.execute(select(User.username).where(User.id == user_id))
+    username = result.scalar_one_or_none() if allow_missing else result.scalar_one()
+    set_actor_user_id(session, user_id)
+    ids = set(
+        (
+            await session.execute(
+                select(UserPermission.permission_id).where(UserPermission.user_id == user_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return Actor(
+        user_id=user_id,
+        username=username or "",
+        api_key=key,
+        is_admin=ADMIN_PERMISSION_ID in ids,
+        permissions=resolve_permissions(ids),
+    )

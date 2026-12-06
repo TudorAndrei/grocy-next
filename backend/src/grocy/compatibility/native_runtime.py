@@ -1,7 +1,6 @@
 """Run Grocy's PHP controllers for one request and relay their responses."""
 
 import base64
-import json
 from typing import Any
 from urllib.parse import quote_from_bytes
 
@@ -10,13 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.generic import NativeStatements
 from grocy.compatibility.php_worker import NativeWorker, StatementExecutor
-from grocy.core.actor import Actor
-from grocy.core.auth import MissingKeyUser, actor_for_user, key_actor
-from grocy.core.config import OPEN_MODES, get_settings
-from grocy.core.errors import GrocyError, UnauthorizedError
-from grocy.core.php_values import truthy
-from grocy.core.request_context import joined_header
-from grocy.core.routing import is_calendar_feed
+from grocy.core.config import get_settings
 from grocy.db.session import sqlite_file
 
 
@@ -136,58 +129,3 @@ async def native_action_response(
             request, session, route, object_id, user_id, arguments=arguments, body=body
         )
     )
-
-
-async def authenticate_native_request(request: Request, session: AsyncSession) -> Actor:
-    """Authenticate with Grocy's own PHP middleware, after the extension key types."""
-    settings = get_settings()
-    try:
-        header = joined_header(request, settings.api_key_header).decode()
-    except UnicodeDecodeError:
-        header = ""
-    context = native_context(request)
-    bypass = context.get("mode", "production") in OPEN_MODES or context.get("disable_auth", False)
-    if not bypass and truthy(header) and (actor := await key_actor(session, header, "grocy-next")):
-        return actor
-    response = await native_action_response(
-        request,
-        session,
-        "authenticate",
-        "",
-        1,
-        arguments={"header": settings.api_key_header},
-        body=b"",
-    )
-    body = json.loads(bytes(response.body))
-    if response.status_code != 200:
-        raise GrocyError(
-            body["error_message"],
-            status_code=response.status_code,
-            code=None,
-            details=body.get("error_details"),
-        )
-    if body["selected"]:
-        if body["user_id"] is None:
-            raise MissingKeyUser("Invalid API key")
-        if context.get("direct_database"):
-            return Actor(
-                user_id=body["user_id"],
-                username="",
-                is_admin=False,
-            )
-        return await actor_for_user(session, body["user_id"], allow_missing=bypass)
-    # Application keys retain their extension expiry rules and calendar scope.
-    for key, key_type in [
-        (body["header"], "grocy-next"),
-        (body["query_key"], "grocy-next"),
-        (body["secret"] if is_calendar_feed(request.url.path) else None, "calendar"),
-    ]:
-        if not isinstance(key, str):
-            continue
-        try:
-            key = base64.b64decode(key).decode()
-        except UnicodeDecodeError:
-            continue
-        if truthy(key) and (actor := await key_actor(session, key, key_type)):
-            return actor
-    raise UnauthorizedError("Invalid API key")

@@ -6,12 +6,27 @@ from starlette.requests import Request
 from starlette.routing import Mount, Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from grocy.api.auth import authenticate_request
+from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, error_response
 from grocy.core.request_context import set_actor
 from grocy.db.session import get_session_factory
-from grocy.mcp.server import authenticate_http, create_mcp_server
+from grocy.mcp.server import create_mcp_server
 
 MCP_HTTP_PATH = "/api/v2/mcp"
+
+
+def _bearer_as_key(scope: Scope) -> Scope:
+    """Accept an Authorization bearer token as the API key when the key header is empty."""
+    name = get_settings().api_key_header.lower().encode()
+    headers = scope["headers"]
+    if any(key == name and value for key, value in headers):
+        return scope
+    scheme, _, token = Request(scope).headers.get("Authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        return scope
+    kept = [(key, value) for key, value in headers if key != name]
+    return {**scope, "headers": [*kept, (name, token.strip().encode("latin-1"))]}
 
 
 class McpAuthGate:
@@ -27,10 +42,11 @@ class McpAuthGate:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http":
+            scope = _bearer_as_key(scope)
             request = Request(scope)
             try:
                 async with get_session_factory()() as session:
-                    set_actor(request, await authenticate_http(request, session))
+                    set_actor(request, await authenticate_request(request, session))
             except GrocyError as error:
                 response = error_response(
                     error,

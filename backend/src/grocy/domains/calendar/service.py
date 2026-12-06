@@ -15,9 +15,7 @@ from grocy.db import rows as db
 from grocy.domains.calendar.ical import calendar
 from grocy.domains.system.page import page_context
 from grocy.domains.system.service import translator
-from grocy.domains.users.credentials import create_native_key
-
-_KEY_TYPE = "special-purpose-calendar-ical"
+from grocy.domains.users.credentials import KeyType, create_native_key
 
 
 def _name(row: dict[str, Any] | None) -> str:
@@ -199,11 +197,11 @@ class CalendarService:
         keys = await db.rows(
             self.session,
             "SELECT * FROM `api_keys` WHERE (key_type = ? AND expires > ?)",
-            (_KEY_TYPE, server_timestamp()),
+            (KeyType.ICAL, server_timestamp()),
         )
         if keys:
             key = php_string(keys[0]["api_key"])
         else:
-            _, key = await create_native_key(self.session, user_id, key_type=_KEY_TYPE)
+            _, key = await create_native_key(self.session, user_id, key_type=KeyType.ICAL)
             await self.session.commit()
         return construct_url(base, "/api/calendar/ical?secret=" + key)
