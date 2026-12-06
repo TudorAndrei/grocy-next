@@ -20,7 +20,7 @@ from grocy.core.errors import GrocyError
 from grocy.core.time import server_timezone
 
 
-class InputPurifier:
+class PhpActionWorker:
     """One PHP CLI worker on stdin and stdout, restarted after any failure."""
 
     def __init__(
@@ -37,7 +37,7 @@ class InputPurifier:
         self._process: asyncio.subprocess.Process | None = None
         self._stderr: asyncio.Task[None] | None = None
         self._cache: TemporaryDirectory[str] | None = None
-        self._channel = ControlChannel("PHP purifier", self._send_line, self._read_message)
+        self._channel = ControlChannel("PHP action worker", self._send_line, self._read_message)
 
     async def start(self) -> None:
         async with self._lock:
@@ -48,7 +48,7 @@ class InputPurifier:
             return
         await self._stop()
         if self._cache is None:
-            self._cache = TemporaryDirectory(prefix="grocy-purifier-")
+            self._cache = TemporaryDirectory(prefix="grocy-php-action-")
         try:
             self._process = await asyncio.create_subprocess_exec(
                 self.executable,
@@ -69,9 +69,9 @@ class InputPurifier:
             self._stderr = asyncio.create_task(drain_stderr(self._process))
             async with asyncio.timeout(10):
                 if self._process.stdout is None:
-                    raise RuntimeError("The PHP purifier has no output pipe")
+                    raise RuntimeError("The PHP action worker has no output pipe")
                 hello = json.loads(await self._process.stdout.readline())
-            runtime_version(hello, "PHP purifier")
+            runtime_version(hello, "PHP action worker")
         except BaseException:
             await self._stop()
             raise
@@ -79,7 +79,7 @@ class InputPurifier:
     def _pipes(self) -> tuple[asyncio.StreamWriter, asyncio.StreamReader]:
         process = self._process
         if process is None or process.stdin is None or process.stdout is None:
-            raise RuntimeError("The PHP purifier is not running")
+            raise RuntimeError("The PHP action worker is not running")
         return process.stdin, process.stdout
 
     async def _send_line(self, line: bytes) -> None:
@@ -93,7 +93,7 @@ class InputPurifier:
         while not data.endswith(b"\n"):
             chunk = await stdout.read(65536)
             if not chunk:
-                raise RuntimeError("The PHP purifier stopped before it sent a response")
+                raise RuntimeError("The PHP action worker stopped before it sent a response")
             data.extend(chunk)
         return json.loads(data)
 
@@ -116,7 +116,7 @@ class InputPurifier:
         arguments: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         # Grocy's current user is a PHP constant, so each action runs in its own worker.
-        worker = InputPurifier(self.executable, user_id=user_id, datapath=datapath)
+        worker = PhpActionWorker(self.executable, user_id=user_id, datapath=datapath)
         try:
             return await worker._request(
                 body,
@@ -155,7 +155,7 @@ class InputPurifier:
                 raise
             except (OSError, RuntimeError, ValueError, KeyError) as error:
                 await self._stop()
-                raise GrocyError("Input purifier is unavailable", status_code=503) from error
+                raise GrocyError("The PHP action worker is unavailable", status_code=503) from error
             except BaseException:
                 await self._stop()
                 raise

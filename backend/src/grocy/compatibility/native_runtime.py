@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from grocy.compatibility.generic import NativeStatements
 from grocy.compatibility.http_request import NativeHttpRequests
 from grocy.compatibility.php_worker import NativeWorker, StatementExecutor
-from grocy.compatibility.purifier import InputPurifier
+from grocy.compatibility.purifier import PhpActionWorker
 from grocy.core.config import get_settings
 
 _HTTP = "grocy_native_http"
@@ -42,7 +42,7 @@ def native_worker(request: Request) -> NativeWorker | None:
     if worker is not None:
         return worker
     settings = get_settings()
-    return InputPurifier(settings.php_executable) if settings.use_native_php else None
+    return PhpActionWorker(settings.php_executable) if settings.use_native_php else None
 
 
 def native_context(request: Request) -> dict[str, Any]:

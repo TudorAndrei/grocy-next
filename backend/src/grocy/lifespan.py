@@ -8,7 +8,7 @@ from fastapi import FastAPI
 
 from grocy.compatibility.http_request import NativeHttpRequests
 from grocy.compatibility.native_runtime import set_native_http
-from grocy.compatibility.purifier import InputPurifier
+from grocy.compatibility.purifier import PhpActionWorker
 from grocy.core.config import get_settings, setup_token
 from grocy.db.session import close_engines, get_session_factory, prepare_database
 from grocy.domains.users.credentials import has_ever_had_users
@@ -34,7 +34,7 @@ async def lifespan(_app: FastAPI | None = None) -> AsyncGenerator[None]:
     if settings.use_native_php:
         http = NativeHttpRequests(settings.php_executable, settings.datapath.resolve())
         # Fail at startup, not at the first request, when PHP or its extensions are missing.
-        check = InputPurifier(settings.php_executable)
+        check = PhpActionWorker(settings.php_executable)
         await check.start()
         await check.close()
     try:
