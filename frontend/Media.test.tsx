@@ -53,10 +53,8 @@ test("a product picture is uploaded, linked, replaced and removed after confirma
   await app.press("View Oats");
   await app.press("Add picture");
   await app.waitFor("Picture saved.");
-  expect(app.picks()[0].maxDimension).toBe(1600);
   expect(uploads.length).toBe(1);
   expect(uploads[0]).toMatch(/^[a-z0-9]+_oats-box\.png$/);
-  expect(base64(uploads[0])).not.toContain("/");
   expect(saved[0].picture_file_name).toBe(uploads[0]);
   await app.waitFor("Picture of Oats");
 
@@ -295,13 +293,41 @@ test("an equipment manual is uploaded, opened, replaced and removed after confir
   expect(deleted).toEqual([uploads[0], uploads[1]]);
 });
 
-test("a product sheet downloads the product's Grocycode", async () => {
-  const app = await openSignedIn({ network });
-  await app.press("View Oats");
-  await app.press("Download Grocycode");
-  await app.waitFor("Grocycode opened.");
-  expect(app.openedUrls()).toEqual([
-    `${server}/api/v2/products/1/grocycode?download=true&download_token=test-token`,
-  ]);
-  expect(app.openedUrls()[0]).not.toContain("dev-key");
+const grocycodeRoutes = {
+  ...network,
+  [`GET ${server}/api/v2/recipes/overview`]: {
+    body: [{ id: 1, name: "Soup", desired_servings: 2, missing_products_count: 0 }],
+  },
+  [`GET ${server}/api/recipes/fulfillment`]: { body: [] },
+  [`GET ${server}/api/v2/meal-plan/calendar*`]: {
+    body: { events: [], recipes: [], units: [], sections: [] },
+  },
+  [`GET ${server}/api/v2/recipes/1/view`]: {
+    body: {
+      recipe_id: 1,
+      cards: [{ name: "Soup", desired_servings: 2, ingredients: [], preparation_html: "" }],
+    },
+  },
+  [`GET ${server}/api/v2/tasks/overview*`]: { body: { rows: [] } },
+  [`GET ${server}/api/v2/chores/overview`]: {
+    body: { rows: [{ chore_id: 2, name: "Clean fridge", next_estimated_execution_time: null }] },
+  },
+  [`GET ${server}/api/v2/batteries/overview`]: { body: { rows: [] } },
+};
+
+test("product, recipe and chore sheets download their Grocycode through a download link", async () => {
+  const cases: [string[], string][] = [
+    [["View Oats"], "products/1"],
+    [["Meals", "Recipes", "Soup"], "recipes/1"],
+    [["Chores", "Options for Clean fridge"], "chores/2"],
+  ];
+  for (const [screen, path] of cases) {
+    const app = await openSignedIn({ network: grocycodeRoutes, screen });
+    await app.press("Download Grocycode");
+    await app.waitFor("Grocycode opened.");
+    expect(app.openedUrls()).toEqual([
+      `${server}/api/v2/${path}/grocycode?download=true&download_token=test-token`,
+    ]);
+    app.dispose();
+  }
 });

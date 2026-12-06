@@ -98,13 +98,3 @@ test("the track button follows the swap preference", async () => {
   await app.waitUntil(() => bodies.length === 2);
   expect(bodies[1]).toEqual({});
 });
-
-test("the chore sheet downloads the chore's Grocycode", async () => {
-  const app = await openChores({});
-  await app.press("Options for Clean fridge");
-  await app.press("Download Grocycode");
-  await app.waitFor("Grocycode opened.");
-  expect(app.openedUrls()).toEqual([
-    `${server}/api/v2/chores/2/grocycode?download=true&download_token=test-token`,
-  ]);
-});
