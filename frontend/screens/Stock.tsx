@@ -53,6 +53,7 @@ import {
   getRows,
   inStock,
   stockVolatile,
+  undoTransaction,
 } from "../queries";
 
 const belowMin = (r: Row) =>
@@ -814,7 +815,7 @@ export function Stock(p: { api: Api }) {
               disabled={op.busy()}
               onPress={() =>
                 void op.run(async () => {
-                  await p.api.request(`/api/stock/transactions/${undo()}/undo`, "POST");
+                  await p.api.request(undoTransaction(undo()), "POST");
                   if (op.alive()) {
                     undo.set("");
                     notice.set("");

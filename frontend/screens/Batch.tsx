@@ -17,7 +17,7 @@ import {
 } from "../ui";
 import { t } from "../i18n";
 import { findUnit, unitName } from "../format";
-import { productByBarcode, routes, getRows } from "../queries";
+import { productByBarcode, routes, getRows, undoTransaction } from "../queries";
 import { batchModes, type BatchMode } from "../navigation";
 
 type Booking = {
@@ -280,10 +280,7 @@ export function Batch(p: { api: Api; initialMode?: BatchMode }) {
                       disabled={op.busy()}
                       onPress={() =>
                         void op.run(async () => {
-                          await p.api.request(
-                            `/api/stock/transactions/${entry().transaction}/undo`,
-                            "POST",
-                          );
+                          await p.api.request(undoTransaction(entry().transaction), "POST");
                           if (op.alive()) history.set(history().filter((r) => r.id !== entry().id));
                         }, "Booking undone.")
                       }
