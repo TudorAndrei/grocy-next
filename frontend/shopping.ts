@@ -1,4 +1,4 @@
-import type { Api, Row } from "./api";
+import { objectPath, type Api, type Row } from "./api";
 import { Unreachable } from "./errors";
 import type { CachePolicy, Queued } from "./offline";
 import { routes } from "./queries";
@@ -15,8 +15,14 @@ function fills(template: string, path: string) {
     b = path.split("/");
   return a.length === b.length && a.every((part, i) => part.startsWith("{") || part === b[i]);
 }
-const kept = [routes.shoppingLists, routes.shoppingList, routes.products, routes.units];
-const itemPath = (id: number | string) => `${routes.shoppingItem}/${id}`;
+const kept = [
+  routes.shoppingLists,
+  routes.shoppingList,
+  objectPath("products"),
+  objectPath("quantity_units"),
+];
+const itemRoute = objectPath("shopping_list");
+const itemPath = (id: number | string) => objectPath("shopping_list", id);
 
 /** What the shopping screen reads offline, with queued item changes shown on a kept list. */
 export const shoppingCache: CachePolicy = {
@@ -33,8 +39,8 @@ export const shoppingCache: CachePolicy = {
           items = [...items, { ...body, id: e.temp, done: 0 }];
         continue;
       }
-      if (!e.path.startsWith(`${routes.shoppingItem}/`)) continue;
-      const id = Number(e.path.slice(routes.shoppingItem.length + 1));
+      if (!e.path.startsWith(`${itemRoute}/`)) continue;
+      const id = Number(e.path.slice(itemRoute.length + 1));
       items =
         e.method === "DELETE"
           ? items.filter((r) => Number(r.id) !== id)

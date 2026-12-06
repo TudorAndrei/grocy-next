@@ -129,10 +129,11 @@ Editors open in side sheets with fixed submit controls.
   and the server's own error text are never translated. Dates the client formats
   itself (due dates, the week view, the date picker, spending totals) use the locale
   through `Intl` when the runtime has it, and the previous formatting when it does not.
-  Not yet translated: the word order of messages assembled from several pieces
-  (for example a quantity followed by a unit name), singular nouns inserted into
-  messages such as "Add location", and the date picker's weekday initials outside the
-  browser. Right-to-left layout is not applied.
+  Record type nouns inserted into messages such as "Add location" are translated as
+  separate msgids (`location`, `locations`). Not yet translated: the word order of
+  messages assembled from several pieces (for example a quantity followed by a unit
+  name), and the date picker's weekday initials outside the browser. Right-to-left
+  layout is not applied.
 - **Printing and pictures:** product, stock entry, recipe, chore and battery labels,
   and the thermal shopping list print. These actions show only when the server
   enables the label or thermal printer. Product and recipe sheets show, replace and

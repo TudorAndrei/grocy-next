@@ -193,8 +193,13 @@ test("fields are grouped by the record type they extend and can be added and del
 
 test("entities are created, and their deletion can be cancelled", async () => {
   const data = household();
+  let deleted = 0;
   const app = await openCustomData({
     network: routes(data, {
+      [`DELETE ${server}/api/objects/userentities/*`]: () => {
+        deleted++;
+        return { status: 204 };
+      },
       [`POST ${server}/api/objects/userentities`]: (req: any) => {
         const body = JSON.parse(req.body ?? "{}");
         expect(body).toMatchObject({
@@ -220,4 +225,6 @@ test("entities are created, and their deletion can be cancelled", async () => {
   await app.waitFor("Delete Warranties? This cannot be undone.");
   await app.press("Keep entity");
   expect(app.texts()).not.toContain("Confirm delete");
+  expect(app.texts()).toContain("Warranties");
+  expect(deleted).toBe(0);
 });

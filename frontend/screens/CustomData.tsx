@@ -518,7 +518,6 @@ function Records(p: { api: Api; name: string }) {
   const fields = () => (state.data()?.fields ?? []) as Row[];
   const rows = () => (state.data()?.rows ?? []) as Row[];
   const caption = () => String(state.data()?.userentity?.caption || p.name);
-  const editable = () => fields();
   /** Files a saved record no longer uses; they are deleted once the save succeeds. */
   let unused: string[] = [];
   function edit(row?: Row) {
@@ -526,7 +525,7 @@ function Records(p: { api: Api; name: string }) {
     id.set(row ? Number(row.id) : undefined);
     draft.set(
       Object.fromEntries(
-        editable().map((f) => [
+        fields().map((f) => [
           String(f.name),
           row?.values?.[f.name] != null
             ? String(row.values[f.name])
@@ -542,7 +541,7 @@ function Records(p: { api: Api; name: string }) {
   async function save() {
     const ok = await op.run(async () => {
       const body: Row = {};
-      for (const f of editable()) {
+      for (const f of fields()) {
         const value = String(draft()[f.name] ?? "").trim();
         const label = String(f.caption || f.name);
         if (truthy(f.input_required) && (!value || (f.type === "checkbox" && value !== "1")))
@@ -614,7 +613,7 @@ function Records(p: { api: Api; name: string }) {
                 )}
               </Note>
             ) : null}
-            <Each of={editable()}>
+            <Each of={fields()}>
               {(f) => (
                 <ValueField
                   api={p.api}

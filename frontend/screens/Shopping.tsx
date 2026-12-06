@@ -21,7 +21,7 @@ import { PrintList } from "../printing";
 import { t, tn, raw } from "../i18n";
 import { findUnit, quantity, unitName, positive } from "../format";
 import { message } from "../errors";
-import { isDone, routes, getRows, shoppingList, undoTransaction } from "../queries";
+import { isDone, shoppingList, undoTransaction } from "../queries";
 import { addItem, removeItem, saveItem } from "../shopping";
 
 /** The actions that add a group of stock products to the list. */
@@ -62,8 +62,8 @@ export function Shopping(p: { api: Api }) {
   const state = remote(async (s) => {
     const [shopping, products, units] = await Promise.all([
       shoppingList(p.api, list(), s),
-      getRows(p.api, routes.products, s),
-      getRows(p.api, routes.units, s),
+      p.api.list("products", s),
+      p.api.list("quantity_units", s),
     ]);
     if (!s.aborted) list.set(shopping.id);
     return { lists: shopping.lists, products, units, items: shopping.items };

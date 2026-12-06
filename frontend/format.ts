@@ -64,6 +64,13 @@ export function dueDays(value?: string | null): number | null {
 /** Days from today to a date, for sorting and thresholds: no date counts as never due. */
 export const dueIn = (value?: string | null) => dueDays(value) ?? Infinity;
 
+export type DueLevel = "overdue" | "soon" | "later";
+/** A due date `days` away: overdue before today, soon within `soon` days, later after; null with no date. */
+export function dueLevel(days: number | null, soon: number): DueLevel | null {
+  if (days == null) return null;
+  return days < 0 ? "overdue" : days <= soon ? "soon" : "later";
+}
+
 /** "in 2 days", "3 days ago", "today", "in 2 months". */
 export function relativeDays(days: number): string {
   if (days === 0) return t("today");

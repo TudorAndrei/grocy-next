@@ -1,7 +1,7 @@
 import { Image, Scroll, Text, View, signal, token, windowSize, type JSX } from "nsh";
 import { dueSoon, type DueKind } from "./settings";
 import { dateLocale, formatDate, t, tr, type Msg } from "./i18n";
-import { dueDays, dueLabel, isNever, shortDate } from "./format";
+import { dueDays, dueLabel, dueLevel, isNever, shortDate } from "./format";
 import { Button, Input, Select, Sheet, DatePicker, Checkbox } from "nsh/base";
 import "./assets/fonts/Geist-400.woff2";
 import "./assets/fonts/Geist-500.woff2";
@@ -469,13 +469,12 @@ export function Field(p: {
   );
 }
 
-/** A search input with a leading icon and an optional keyboard hint. */
+/** A search input with a leading icon. */
 export function Search(p: {
   label: Msg;
   value: string;
   onChange: (text: string) => void;
   placeholder?: Msg;
-  hint?: Msg;
   onSubmit?: () => void;
 }) {
   return (
@@ -493,11 +492,6 @@ export function Search(p: {
         onSubmit={p.onSubmit}
         class="min-h-11 md:min-h-9 rounded-lg border border-input bg-card pl-9 pr-12 py-1.5 text-[15px] md:text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-2 focus:outline-ring/30"
       />
-      {p.hint ? (
-        <View class="hidden md:flex absolute right-2 px-1.5 rounded border border-border bg-background">
-          <Text class="text-[11px] text-muted-foreground">{tr(p.hint)}</Text>
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -743,8 +737,12 @@ export function DateField(p: {
 }
 /** The colour of a due date `days` away: destructive when overdue, amber within `soon` days, muted after or with no date. */
 export function dueTone(days: number | null, soon: number): string {
-  if (days == null) return "text-muted-foreground";
-  return days < 0 ? "text-destructive" : days <= soon ? "text-due" : "text-muted-foreground";
+  const level = dueLevel(days, soon);
+  return level === "overdue"
+    ? "text-destructive"
+    : level === "soon"
+      ? "text-due"
+      : "text-muted-foreground";
 }
 /** Due text, coloured by `dueTone`. */
 export function Due(p: { value?: string | null; soon?: DueKind }) {

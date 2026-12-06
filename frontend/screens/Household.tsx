@@ -26,7 +26,7 @@ import {
 } from "../ui";
 import { addDays, dateISO, dueIn } from "../format";
 import { t, raw } from "../i18n";
-import { householdItems, undoCharge, undoExecution } from "../queries";
+import { householdItems, isDone, undoCharge, undoExecution } from "../queries";
 
 const groups = ["Overdue", "Today", "This week", "Later", "No date"];
 /** Each kind of household work: how it is shown, how it is done, and how that is undone. */
@@ -44,8 +44,8 @@ const kinds: Record<
   tasks: {
     label: "Task",
     icon: "circle-check",
-    action: (r) => (Number(r.done) ? "undo" : "complete"),
-    undo: (r) => `/api/tasks/${r.id}/${Number(r.done) ? "complete" : "undo"}`,
+    action: (r) => (isDone(r) ? "undo" : "complete"),
+    undo: (r) => `/api/tasks/${r.id}/${isDone(r) ? "complete" : "undo"}`,
   },
   chores: {
     label: "Chore",
@@ -107,7 +107,7 @@ function Kind(p: { kind: string }) {
 }
 
 const group = (r: Row) =>
-  Number(r.done)
+  isDone(r)
     ? "Completed"
     : dueIn(r.date) < 0
       ? "Overdue"
@@ -245,20 +245,20 @@ export function Household(p: { api: Api }) {
                       <View class="min-h-[60px] md:min-h-[52px] flex-row items-center gap-3 md:gap-4 border-b border-border py-2 md:py-1">
                         <Complete
                           name={r().name}
-                          done={!!Number(r().done)}
-                          filled={!!Number(r().done) || pending() === key(r())}
+                          done={isDone(r())}
+                          filled={isDone(r()) || pending() === key(r())}
                           disabled={op.busy()}
                           onPress={() => complete(r())}
                         />
                         <View class="flex-1 min-w-0 gap-1 md:gap-0">
                           <Text
-                            class={`text-[15px] font-medium ${Number(r().done) ? "text-muted-foreground line-through" : "text-foreground"}`}
+                            class={`text-[15px] font-medium ${isDone(r()) ? "text-muted-foreground line-through" : "text-foreground"}`}
                           >
                             {r().name}
                           </Text>
                           <View class="md:hidden flex-row flex-wrap items-center gap-x-2 gap-y-0.5">
                             <Kind kind={r().kind} />
-                            {r().date && !Number(r().done) ? (
+                            {r().date && !isDone(r()) ? (
                               <Due value={r().date} soon={r().kind} />
                             ) : null}
                             {r().place ? (
@@ -270,7 +270,7 @@ export function Household(p: { api: Api }) {
                           <Kind kind={r().kind} />
                         </View>
                         <View class="hidden md:flex w-40">
-                          {Number(r().done) ? (
+                          {isDone(r()) ? (
                             <Text class="text-[13px] text-muted-foreground">{t("Completed")}</Text>
                           ) : r().date ? (
                             <Due value={r().date} soon={r().kind} />

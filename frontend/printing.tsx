@@ -2,7 +2,7 @@ import { View } from "nsh";
 import type { Api } from "./api";
 import { operations, remote } from "./data";
 import { Action, Feedback } from "./ui";
-import { t, type Msg } from "./i18n";
+import { t } from "./i18n";
 import { truthy } from "./format";
 import { message } from "./errors";
 import { systemConfig } from "./queries";
@@ -20,7 +20,7 @@ const labelRoutes = {
 export type LabelKind = keyof typeof labelRoutes;
 
 /** Which printers the server has: hidden until the configuration says so. */
-export function printers(api: Api) {
+function printers(api: Api) {
   const state = remote(() => systemConfig(api));
   return {
     label: () => truthy(state.data()?.FEATURE_FLAG_LABEL_PRINTER),
@@ -83,18 +83,12 @@ export function printing(api: Api) {
 }
 
 /** "Print label" for a product, stock entry, recipe, chore or battery. */
-export function PrintLabel(p: {
-  api: Api;
-  kind: LabelKind;
-  id: unknown;
-  label?: Msg;
-  quiet?: boolean;
-}) {
+export function PrintLabel(p: { api: Api; kind: LabelKind; id: unknown; quiet?: boolean }) {
   const job = printing(p.api);
   return (
     <View class="gap-2" style={{ display: job.label() ? "flex" : "none" }}>
       <Action
-        label={p.label ?? "Print label"}
+        label="Print label"
         quiet={p.quiet}
         disabled={job.busy()}
         onPress={() => void job.printLabel(p.kind, p.id)}

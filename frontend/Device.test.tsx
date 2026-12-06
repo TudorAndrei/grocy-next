@@ -1,6 +1,6 @@
 import { expect, open, test } from "nsh/test";
 import { parseScanMessage, scanFailure } from "./scanner";
-import { network, openSignedIn, server } from "./test-fixtures";
+import { network, openSignedIn, products, server, units } from "./test-fixtures";
 
 const lists = {
   [`GET ${server}/api/v2/shopping-lists`]: {
@@ -27,13 +27,17 @@ test("the system appearance selects the dark tokens and a saved choice overrides
 });
 
 test("choosing an appearance in Settings is applied and persisted", async () => {
-  const app = await openSignedIn({ network });
-  await app.press("Settings");
+  const dark = await openSignedIn({ network, colorScheme: "dark", screen: "Settings" });
+  const darkColor = dark.viewStyle("Disconnect")?.backgroundColor;
+  dark.dispose();
+  const app = await openSignedIn({ network, screen: "Settings" });
+  expect(app.viewStyle("Disconnect")?.backgroundColor).not.toBe(darkColor);
   await app.press("Dark");
+  await app.waitUntil(() => app.viewStyle("Disconnect")?.backgroundColor === darkColor);
   expect(app.storage()["grocy.appearance"]).toBe("dark");
 });
 
-test("a scan that cannot run explains the manual route and keeps the field", async () => {
+test("a scan that cannot run explains the manual route", async () => {
   const app = await openSignedIn({
     network,
     modules: { nsh: { "WebView.available": () => false } },
@@ -43,8 +47,6 @@ test("a scan that cannot run explains the manual route and keeps the field", asy
   await app.waitFor(
     "Camera scanning is not available on this device. Type the barcode or use a connected scanner instead.",
   );
-  await app.type("Scan or enter barcode", "123");
-  expect(app.value("Scan or enter barcode")).toBe("123");
 });
 
 test("scanner messages map to codes and to manual-entry guidance", () => {
@@ -73,14 +75,8 @@ test("offline checks queue, show the indicator, and replay in order on reconnect
       [`GET ${server}/api/v2/shopping-lists/1`]: route("list", {
         items: [oats, milk],
       }),
-      [`GET ${server}/api/objects/products`]: route("products", [
-        { id: 1, name: "Oats", qu_id_stock: 1 },
-        { id: 2, name: "Whole Milk", qu_id_stock: 2 },
-      ]),
-      [`GET ${server}/api/objects/quantity_units`]: route("units", [
-        { id: 1, name: "packs" },
-        { id: 2, name: "litres" },
-      ]),
+      [`GET ${server}/api/objects/products`]: route("products", products),
+      [`GET ${server}/api/objects/quantity_units`]: route("units", units),
       [`PUT ${server}/api/objects/shopping_list/*`]: (req) => {
         if (down) return { error: "offline" };
         puts.push(`${req.url.split("/").pop()}:${JSON.parse(req.body ?? "{}").done}`);

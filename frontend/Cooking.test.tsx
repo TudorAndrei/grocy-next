@@ -72,10 +72,11 @@ test("recipes show what stock covers, from the fulfillment report", async () => 
 });
 
 test("a recipe is copied and the copy is listed", async () => {
-  const copied: string[] = [];
+  let listed = recipes;
   const app = await openMeals({
-    [`POST ${server}/api/recipes/1/copy`]: (req: any) => {
-      copied.push(req.url.slice(server.length));
+    [`GET ${server}/api/v2/recipes/overview`]: () => ({ body: listed }),
+    [`POST ${server}/api/recipes/1/copy`]: () => {
+      listed = [...recipes, { ...recipes[0], id: 9, name: "Soup (copy)" }];
       return { body: { created_object_id: 9 } };
     },
   });
@@ -83,7 +84,7 @@ test("a recipe is copied and the copy is listed", async () => {
   await app.press("Soup");
   await app.press("Copy recipe");
   await app.waitFor("Recipe copied.");
-  expect(copied).toEqual(["/api/recipes/1/copy"]);
+  await app.waitFor("Soup (copy)");
 });
 test("a meal is planned into a chosen section", async () => {
   const planned: Record<string, unknown>[] = [];

@@ -24,11 +24,12 @@ import {
   calendarDate,
   dueDays,
   dueIn,
+  dueLevel,
   figure,
   findUnit,
   isNever,
+  quantity,
   relativeDays,
-  unitName,
 } from "../format";
 import { Nutrition } from "./Nutrition";
 import { Ruler, type RulerItem } from "./Ruler";
@@ -41,7 +42,6 @@ import {
   bookStock,
   nutritionProposals,
   routes,
-  getRows,
   inStock,
   stockFlags,
   stockVolatile,
@@ -54,8 +54,8 @@ const byName = (a: Row, b: Row) => String(a.product_name).localeCompare(String(b
 /** Days to best before for sorting and thresholds: undated and empty products come last. */
 const dueOrder = (r: Row) => (inStock(r) ? dueIn(r.best_before_date) : Infinity);
 const urgency = (a: Row, b: Row) => dueOrder(a) - dueOrder(b) || byName(a, b);
-const attention = (r: Row) =>
-  Number(r.amount) < Number(r.min_stock_amount) || dueOrder(r) <= dueSoon("stock");
+/** Overdue, expired, due soon or below minimum: the flags the status segments count. */
+const attention = (r: Row) => r.flags.overdue || r.flags.expired || r.flags.due || r.flags.missing;
 
 /**
  * One status filter, two views of it: the urgent statuses are segments above
@@ -92,26 +92,26 @@ const bestBefore = (r: Row): { kind: "none" | "never" | "date"; text: string } |
 };
 
 /** Urgent dates (overdue or due soon) are drawn heavier in the desktop column. */
-const urgentDate = (d: number | null) => d != null && d <= dueSoon("stock");
+const urgentDate = (d: number | null) => {
+  const level = dueLevel(d, dueSoon("stock"));
+  return level === "overdue" || level === "soon";
+};
 
 /** Phone meta: urgent dates as relative words, others as the date. */
 const phoneDue = (r: Row) => {
   const d = daysLeft(r);
   if (!inStock(r)) return "";
   if (d == null) return bestBefore(r)?.kind === "never" ? "" : t("no date");
-  if (d < 0) return t("expired %s", relativeDays(d));
-  if (d <= dueSoon("stock")) return relativeDays(d);
+  const level = dueLevel(d, dueSoon("stock"));
+  if (level === "overdue") return t("expired %s", relativeDays(d));
+  if (level === "soon") return relativeDays(d);
   return calendarDate(r.best_before_date);
 };
 
 const MinNote = (q: { r: Row }) => (
   <View class="flex-row items-center gap-1.5">
     <Text class="text-xs text-muted-foreground tabular-nums">
-      {t(
-        "min %s %s",
-        figure(q.r.min_stock_amount),
-        unitName(q.r.stockUnit, Number(q.r.min_stock_amount)),
-      ).trim()}
+      {t("min %s", quantity(q.r.min_stock_amount, q.r.stockUnit))}
     </Text>
     <View class="hidden md:flex w-11 h-[3px] rounded-full bg-border overflow-hidden">
       <View
@@ -158,13 +158,13 @@ export function Stock(p: { api: Api }) {
   const state = remote(async (s) => {
     const [overview, products, locations, units] = await Promise.all([
       p.api.v2(routes.stockOverview, { signal: s }),
-      getRows(p.api, routes.products, s),
-      getRows(p.api, routes.locations, s),
-      getRows(p.api, routes.units, s),
+      p.api.list("products", s),
+      p.api.list("locations", s),
+      p.api.list("quantity_units", s),
     ]);
     return { overview, products, locations, units };
   });
-  const groups = remote((s) => getRows(p.api, routes.productGroups, s));
+  const groups = remote((s) => p.api.list("product_groups", s));
   const proposals = remote((s) => nutritionProposals(p.api, s));
   onWrite(() => void proposals.refresh());
   const volatile = remote((s) => stockVolatile(p.api, s));
@@ -298,7 +298,7 @@ export function Stock(p: { api: Api }) {
     if (ok)
       booked.set({
         transaction,
-        text: t("Used %s %s of %s.", figure(count), unitName(r.stockUnit, count), r.product_name),
+        text: t("Used %s of %s.", quantity(count, r.stockUnit), r.product_name),
       });
   }
 
@@ -360,7 +360,7 @@ export function Stock(p: { api: Api }) {
           </View>
           <View class="hidden md:flex w-[112px]">
             <Text
-              class={`text-sm tabular-nums ${d != null && d < 0 ? "text-destructive" : bestBefore(r)?.kind === "date" ? "text-ink-soft" : "text-muted-foreground"}`}
+              class={`text-sm tabular-nums ${dueLevel(d, dueSoon("stock")) === "overdue" ? "text-destructive" : bestBefore(r)?.kind === "date" ? "text-ink-soft" : "text-muted-foreground"}`}
             >
               {bestBefore(r)?.text ?? ""}
             </Text>
@@ -376,7 +376,7 @@ export function Stock(p: { api: Api }) {
         <View class="w-16 md:w-[68px] shrink-0 items-end md:pr-1">
           {Number(r.amount) >= use && !Number(r.enable_tare_weight_handling) ? (
             <Button
-              accessibilityLabel={t("Use %s %s", use, r.product_name)}
+              accessibilityLabel={t("Use %s %s", figure(use), r.product_name)}
               disabled={op.busy()}
               onPress={() => void quick(r)}
               class={`shrink-0 min-h-11 md:min-h-8 min-w-[52px] px-2.5 rounded-lg border border-input bg-card items-center justify-center hover:border-foreground active:bg-accent ${focusRing} disabled:opacity-40`}
@@ -385,7 +385,7 @@ export function Stock(p: { api: Api }) {
                 style={{ numberOfLines: 1 }}
                 class="text-[13px] font-medium text-foreground tabular-nums"
               >
-                {t("Use %s", use)}
+                {t("Use %s", figure(use))}
               </Text>
             </Button>
           ) : null}

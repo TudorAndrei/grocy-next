@@ -41,6 +41,8 @@ type Definition = {
   title: string;
   /** Singular, lower case: "Add location", "New location". */
   one: string;
+  /** Plural, lower case: "No locations yet", "Search locations". */
+  many: string;
   fields: FieldDef[];
   /** A row's title when its own name does not say enough. */
   rowTitle?: (r: Row, related: Related) => string;
@@ -136,6 +138,7 @@ const definitions: Record<string, Definition> = {
   products: {
     title: "Products",
     one: "product",
+    many: "products",
     rowMeta: (r, related) => [
       related("locations", r.location_id),
       related("quantity_units", r.qu_id_stock),
@@ -180,6 +183,7 @@ const definitions: Record<string, Definition> = {
   locations: {
     title: "Locations",
     one: "location",
+    many: "locations",
     rowMeta: (r) => [Number(r.is_freezer) === 1 ? t("Freezer") : ""],
     fields: [
       text("name", "Location name", true),
@@ -191,12 +195,14 @@ const definitions: Record<string, Definition> = {
   quantity_units: {
     title: "Quantity units",
     one: "quantity unit",
+    many: "quantity units",
     rowMeta: (r) => [r.name_plural ? t("Plural %s", r.name_plural) : ""],
     fields: [text("name", "Singular name", true), text("name_plural", "Plural name", true)],
   },
   quantity_unit_conversions: {
     title: "Unit conversions",
     one: "unit conversion",
+    many: "unit conversions",
     rowTitle: (r, related) => {
       const from = related("quantity_units", r.from_qu_id),
         to = related("quantity_units", r.to_qu_id);
@@ -216,16 +222,19 @@ const definitions: Record<string, Definition> = {
   product_groups: {
     title: "Product groups",
     one: "product group",
+    many: "product groups",
     fields: [text("name", "Group name", true), note("description", "Description")],
   },
   shopping_locations: {
     title: "Stores",
     one: "store",
+    many: "stores",
     fields: [text("name", "Store name", true), note("description", "Description")],
   },
   product_barcodes: {
     title: "Barcodes",
     one: "barcode",
+    many: "barcodes",
     rowMeta: (r, related) => [related("products", r.product_id)],
     fields: [
       relation("product_id", "Product", "products", true),
@@ -237,6 +246,7 @@ const definitions: Record<string, Definition> = {
   recipes: {
     title: "Recipes",
     one: "recipe",
+    many: "recipes",
     fields: [
       text("name", "Recipe name", true),
       choice("type", "Type", recipeTypes, "normal"),
@@ -249,6 +259,7 @@ const definitions: Record<string, Definition> = {
   recipes_pos: {
     title: "Recipe ingredients",
     one: "recipe ingredient",
+    many: "recipe ingredients",
     rowTitle: (r, related) => related("products", r.product_id) || t("Ingredient %s", r.id),
     rowMeta: (r, related) => [
       [r.amount, related("quantity_units", r.qu_id)].filter(Boolean).join(" "),
@@ -266,6 +277,7 @@ const definitions: Record<string, Definition> = {
   recipes_nestings: {
     title: "Included recipes",
     one: "included recipe",
+    many: "included recipes",
     rowTitle: (r, related) =>
       related("recipes", r.includes_recipe_id) || t("Included recipe %s", r.id),
     rowMeta: (r, related) => [
@@ -281,11 +293,13 @@ const definitions: Record<string, Definition> = {
   shopping_lists: {
     title: "Shopping lists",
     one: "shopping list",
+    many: "shopping lists",
     fields: [text("name", "List name", true), note("description", "Notes")],
   },
   meal_plan_sections: {
     title: "Meal plan sections",
     one: "meal plan section",
+    many: "meal plan sections",
     rowMeta: (r) => [r.time_info],
     fields: [
       text("name", "Section name", true),
@@ -296,6 +310,7 @@ const definitions: Record<string, Definition> = {
   tasks: {
     title: "Tasks",
     one: "task",
+    many: "tasks",
     fields: [
       text("name", "Task name", true),
       note("description", "Description"),
@@ -308,11 +323,13 @@ const definitions: Record<string, Definition> = {
   task_categories: {
     title: "Task categories",
     one: "task category",
+    many: "task categories",
     fields: [text("name", "Category name", true), note("description", "Description")],
   },
   chores: {
     title: "Chores",
     one: "chore",
+    many: "chores",
     fields: [
       section("Basics", text("name", "Chore name", true)),
       note("description", "Description"),
@@ -340,6 +357,7 @@ const definitions: Record<string, Definition> = {
   batteries: {
     title: "Batteries",
     one: "battery",
+    many: "batteries",
     rowMeta: (r) => [r.used_in],
     fields: [
       text("name", "Battery name", true),
@@ -352,6 +370,7 @@ const definitions: Record<string, Definition> = {
   equipment: {
     title: "Equipment",
     one: "equipment",
+    many: "equipment",
     fields: [text("name", "Equipment name", true), note("description", "Description")],
   },
 };
@@ -410,7 +429,7 @@ export function Catalog(p: { api: Api }) {
           >
             <Text class="text-[13px] text-muted-foreground">{t("Record type")}</Text>
             <Text class="flex-1 text-[15px] font-medium text-foreground">
-              {definitions[entity()].title}
+              {t(definitions[entity()].title)}
             </Text>
             <Icon name={picking() ? "chevron-down" : "chevron-right"} size={15} />
           </Button>
@@ -446,7 +465,7 @@ function TypeList(p: {
       <Each of={groups}>
         {(g) => (
           <View class="gap-0.5 px-1 md:px-0">
-            <Text class="px-2.5 pb-1 text-[13px] text-muted-foreground">{g().title}</Text>
+            <Text class="px-2.5 pb-1 text-[13px] text-muted-foreground">{t(g().title)}</Text>
             <Each of={g().entities}>
               {(e) => (
                 <Button
@@ -457,7 +476,7 @@ function TypeList(p: {
                   <Text
                     class={`text-[15px] md:text-sm ${p.value === e() ? "font-medium text-foreground" : "text-ink-soft"}`}
                   >
-                    {definitions[e()].title}
+                    {t(definitions[e()].title)}
                   </Text>
                   {p.checked && p.value === e() ? (
                     <Icon name="check" size={15} tint="foreground" />
@@ -654,7 +673,7 @@ function Records(p: { api: Api; entity: string }) {
     definition.rowTitle?.(r, related) ||
     r.name ||
     r.barcode ||
-    (r.product_id ? t("Product %s", r.product_id) : `${t(definition.title)} ${r.id}`);
+    (r.product_id ? t("Product %s", r.product_id) : t("Record %s", r.id));
   /** One muted line of what tells records apart, from their own fields. */
   const meta = (r: Row): string =>
     [
@@ -672,17 +691,17 @@ function Records(p: { api: Api; entity: string }) {
       op={op}
       text={(r) => [title(r), meta(r)].join(" ")}
       searchLabel="Search records"
-      searchPlaceholder={["Search %s", definition.title.toLowerCase()]}
+      searchPlaceholder={["Search %s", t(definition.many)]}
       empty={{
-        title: ["No %s yet", definition.title.toLowerCase()],
-        detail: ["Add the first %s and it will be listed here.", definition.one],
+        title: ["No %s yet", t(definition.many)],
+        detail: ["Add the first %s and it will be listed here.", t(definition.one)],
       }}
-      noMatch={(q) => ["Nothing in %s matches “%s”.", definition.title.toLowerCase(), q]}
-      addLabel={["Add %s", definition.one]}
+      noMatch={(q) => ["Nothing in %s matches “%s”.", t(definition.many), q]}
+      addLabel={["Add %s", t(definition.one)]}
       onAdd={() => edit()}
       editor={{
         open: editing(),
-        title: id() == null ? ["New %s", definition.one] : ["Edit %s", definition.one],
+        title: id() == null ? ["New %s", t(definition.one)] : ["Edit %s", t(definition.one)],
         saveLabel: "Save record",
         saveDisabled: options.loading() || Boolean(options.error()),
         onSave: () => void save(),

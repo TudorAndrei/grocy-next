@@ -1,28 +1,22 @@
 import type { Api, Row } from "./api";
-import { dueIn } from "./format";
+import { dueDays, dueIn, dueLevel } from "./format";
 import { t } from "./i18n";
 import { dueSoon } from "./settings";
 
 /*
- * The routes and reads that more than one screen uses. The offline cache takes its
- * routes from here too, so a screen and the cache always name the same address.
+ * The routes and reads that more than one screen uses. Object store records are read
+ * with Api.list, whose addresses come from objectPath. The offline cache takes its
+ * routes from here and from objectPath, so a screen and the cache name the same address.
  */
 export const routes = {
-  products: "/api/objects/products",
-  units: "/api/objects/quantity_units",
-  locations: "/api/objects/locations",
-  productGroups: "/api/objects/product_groups",
-  recipes: "/api/objects/recipes",
   users: "/api/users",
   stockOverview: "/api/v2/stock/overview",
   shoppingLists: "/api/v2/shopping-lists",
   shoppingList: "/api/v2/shopping-lists/{shopping_list_id}",
   shoppingItems: "/api/v2/shopping-lists/items",
-  /** One shopping item in Grocy's object store, followed by its id. */
-  shoppingItem: "/api/objects/shopping_list",
 } as const;
 
-/** A list of rows from a compatibility route. */
+/** A list of rows from a compatibility route outside the object store (that is Api.list). */
 export const getRows = (api: Api, path: string, signal?: AbortSignal) =>
   api.request<Row[]>(path, "GET", undefined, signal);
 
@@ -101,7 +95,7 @@ export async function householdItems(
   ];
 }
 /** Household work still open and due today or earlier. */
-export const isDueToday = (r: Row) => !Number(r.done) && dueIn(r.date) <= 0;
+export const isDueToday = (r: Row) => !isDone(r) && dueIn(r.date) <= 0;
 /**
  * Books a stock action (`add`, `consume`, `open`, `inventory`, `transfer`) for a product.
  * Inventory sends the counted amount as `new_amount`. Returns the transaction id to
@@ -165,11 +159,9 @@ export const inStock = (r: Row) => Number(r.amount) > 0;
 /** Below its minimum stock amount (a product with a minimum of zero never is). */
 export const belowMin = (r: Row) =>
   Number(r.min_stock_amount) > 0 && Number(r.amount) < Number(r.min_stock_amount);
-/** In stock and due within the due-soon days, judged by the date alone. */
-function dueSoonByDate(r: Row) {
-  const days = dueIn(r.best_before_date);
-  return inStock(r) && days >= 0 && days <= dueSoon("stock");
-}
+/** The due level of a product in stock, judged by its best-before date alone. */
+const levelByDate = (r: Row) =>
+  inStock(r) ? dueLevel(dueDays(r.best_before_date), dueSoon("stock")) : null;
 type Flag = keyof Volatile;
 /**
  * Whether a product (a row with `product_id`) is due soon, overdue, expired or below
@@ -187,8 +179,8 @@ export function stockFlags(r: Row, list: Volatile | null): Record<Flag, boolean>
     };
   }
   return {
-    due: dueSoonByDate(r),
-    overdue: inStock(r) && dueIn(r.best_before_date) < 0,
+    due: levelByDate(r) === "soon",
+    overdue: levelByDate(r) === "overdue",
     expired: false,
     missing: belowMin(r),
   };
