@@ -1,4 +1,4 @@
-import { cleanup, Image, openUrl, Picker, signal, Text, View } from "nsh";
+import { cleanup, effect, Image, openUrl, Picker, signal, Text, View } from "nsh";
 import { Api } from "./api";
 import { operations } from "./data";
 import { Action, Confirm, Feedback, Note } from "./ui";
@@ -15,7 +15,73 @@ import { message } from "./errors";
 export function fileKey(name: string): string {
   return btoa(String.fromCharCode(...new TextEncoder().encode(name)));
 }
-const filePath = (group: string, name: string) => `/api/files/${group}/${fileKey(name)}`;
+/** The address of a file by its encoded name (the form `fileKey` gives). */
+export const keyPath = (group: string, key: string) => `/api/files/${group}/${key}`;
+/** The address of a file by its stored name. */
+export const filePath = (group: string, name: string) => keyPath(group, fileKey(name));
+
+/** The text a `fileKey` encodes; the input itself when it is not base64. */
+function unb64(text: string): string {
+  try {
+    return new TextDecoder().decode(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)));
+  } catch {
+    return text;
+  }
+}
+/**
+ * A custom field's file or image value, `base64(stored name)_base64(shown name)`: the
+ * stored file's encoded `key` and the `name` people see.
+ */
+export function fieldFile(value: string) {
+  const [key = "", shownName = ""] = value.split("_");
+  return { key, name: shownName ? unb64(shownName) : unb64(key) };
+}
+/** The value a custom field keeps for a file stored as `stored` and shown as `shown`. */
+export const fieldFileValue = (stored: string, shown: string) =>
+  `${fileKey(stored)}_${fileKey(shown)}`;
+
+/**
+ * A picture from the server, scaled to fit `size`, as a local address that follows
+ * `path` ("" for none). Each address is released when it is replaced or unmounted.
+ */
+export function preview(api: Api, path: () => string, size: number) {
+  const url = signal(""),
+    error = signal("");
+  let shown = "",
+    wanted = "",
+    alive = true;
+  const show = (value: string) => {
+    if (shown) URL.revokeObjectURL(shown);
+    shown = value;
+    url.set(value);
+  };
+  cleanup(() => {
+    alive = false;
+    if (shown) URL.revokeObjectURL(shown);
+  });
+  effect(() => {
+    const next = path();
+    if (next === wanted) return;
+    wanted = next;
+    error.set("");
+    if (!next) return show("");
+    void (async () => {
+      try {
+        const response = await api.raw(
+          `${next}?force_serve_as=picture&best_fit_width=${size}&best_fit_height=${size}`,
+        );
+        const blob = await response.blob();
+        if (alive && wanted === next) show(URL.createObjectURL(blob));
+      } catch (e) {
+        if (alive && wanted === next) {
+          show("");
+          error.set(message(e));
+        }
+      }
+    })();
+  });
+  return { url, error };
+}
 
 /** A stored name the server accepts, unique, whose encoded form has no path separator. */
 export function storedName(original: string, type: string, fallback: string): string {
@@ -137,19 +203,6 @@ export function Picture(p: {
   save?: (file: string | null) => Promise<unknown>;
   onChange?: (file: string | null) => void;
 }) {
-  let active = true;
-  const url = signal(""),
-    loadError = signal("");
-  let shown = "";
-  function show(value: string) {
-    if (shown) URL.revokeObjectURL(shown);
-    shown = value;
-    url.set(value);
-  }
-  cleanup(() => {
-    active = false;
-    if (shown) URL.revokeObjectURL(shown);
-  });
   const slot = fileSlot({
     api: p.api,
     group: p.group,
@@ -157,43 +210,24 @@ export function Picture(p: {
     file: p.file,
     link: (file) =>
       p.save ? p.save(file) : p.api.save(p.entity, { picture_file_name: file }, p.id),
-    onChange: (file) => {
-      p.onChange?.(file);
-      void load();
-    },
+    onChange: p.onChange,
     saved: "Picture saved.",
     removed: "Picture removed.",
   });
-  async function load() {
-    loadError.set("");
-    if (!slot.file()) return show("");
-    try {
-      const response = await p.api.raw(
-        `${filePath(p.group, slot.file())}?force_serve_as=picture&best_fit_width=640&best_fit_height=640`,
-      );
-      const blob = await response.blob();
-      if (active) show(URL.createObjectURL(blob));
-    } catch (e) {
-      if (active) {
-        show("");
-        loadError.set(message(e));
-      }
-    }
-  }
-  void load();
+  const picture = preview(p.api, () => (slot.file() ? filePath(p.group, slot.file()) : ""), 640);
   return (
     <View class="gap-3">
-      {url() ? (
+      {picture.url() ? (
         <Image
-          src={url()}
+          src={picture.url()}
           accessibilityLabel={t("Picture of %s", p.name)}
           class="w-full h-48 rounded-xl border border-border bg-secondary"
         />
-      ) : slot.file() && !loadError() ? (
+      ) : slot.file() && !picture.error() ? (
         <View class="w-full h-48 rounded-xl bg-secondary" />
       ) : null}
-      {loadError() ? (
-        <Note error>{t("The picture could not be loaded. %s", loadError())}</Note>
+      {picture.error() ? (
+        <Note error>{t("The picture could not be loaded. %s", picture.error())}</Note>
       ) : null}
       {slot.removing() ? (
         <Confirm
