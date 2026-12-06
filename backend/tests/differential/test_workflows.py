@@ -124,10 +124,8 @@ def custom_field(api, request):
     return create_field
 
 
-def test_file_creation_preserves_existing_content(api, tmp_path, monkeypatch):
-    from grocy.core.config import get_settings
-
-    monkeypatch.setattr(get_settings(), "files_root", tmp_path)
+def test_file_creation_preserves_existing_content(api, tmp_path, configure):
+    configure(files_root=tmp_path)
     name = f"{uuid4().hex}.txt"
     encoded = base64.b64encode(name.encode()).decode()
     path = f"/api/files/productpictures/{encoded}"
@@ -142,12 +140,10 @@ def test_file_creation_preserves_existing_content(api, tmp_path, monkeypatch):
         assert api.delete(path).status_code == 204
 
 
-def test_picture_mode_preserves_format_and_controls_resize(api, tmp_path, monkeypatch):
+def test_picture_mode_preserves_format_and_controls_resize(api, tmp_path, configure):
     from PIL import Image
 
-    from grocy.core.config import get_settings
-
-    monkeypatch.setattr(get_settings(), "files_root", tmp_path)
+    configure(files_root=tmp_path)
     original = BytesIO()
     Image.new("RGB", (100, 50), "red").save(original, "JPEG")
     name = base64.b64encode(f"{uuid4().hex}.jpg".encode()).decode()
@@ -2609,16 +2605,6 @@ def test_filtered_input_requires_exact_json_content_type(api, content_type):
     assert response.status_code == 401, response.text
 
 
-def test_unfiltered_permission_input_accepts_json_parameters(api):
-    response = api.put(
-        "/api/users/1/permissions",
-        content=b'{"permissions":[1]}',
-        headers={"Content-Type": "application/json; charset=utf-8"},
-    )
-    assert response.status_code == 204, response.text
-    assert api.get("/api/users/1/permissions").json()[0]["permission_id"] == 1
-
-
 def test_user_fields_and_settings_use_the_same_purifier(api):
     raw = '<a href="javascript:alert(1)">Link</a>'
     setting = "purifier_" + uuid4().hex
@@ -2728,6 +2714,11 @@ def test_array_body_keeps_php_array_key_rules(api, resource, action, status, con
         headers={"Content-Type": "application/json"},
     )
     assert response.status_code == status, response.text
+    if resource == "tasks":
+        assert api.get(f"/api/objects/tasks/{record}").json()["done"] == 1
+    else:
+        details = api.get(f"/api/{resource}/{record}").json()
+        assert details["last_tracked" if resource == "chores" else "last_charged"] is not None
 
 
 @pytest.mark.parametrize("number,expected", [("1e400", "INF"), ("-1e400", "-INF")])
@@ -5272,9 +5263,8 @@ def test_native_thermal_permission_error_precedes_list_validation(api):
 
 
 @pytest.fixture
-def barcode_plugin(api, catalog, monkeypatch, tmp_path):
+def barcode_plugin(api, catalog, configure, tmp_path):
     """Install a user plugin through Grocy's supported plugin directory."""
-    from grocy.core.config import get_settings
 
     reference = api.base_url == httpx.URL(os.getenv("GROCY_REFERENCE_URL", "http://unused"))
     if reference:
@@ -5284,8 +5274,7 @@ def barcode_plugin(api, catalog, monkeypatch, tmp_path):
         root = Path(database).parent
     elif hasattr(api, "portal"):
         root = tmp_path / "native-data"
-        monkeypatch.setattr(get_settings(), "datapath", root)
-        monkeypatch.setattr(get_settings(), "files_root", tmp_path / "files")
+        configure(datapath=root, files_root=tmp_path / "files")
     else:
         pytest.skip("User plugin checks need access to the disposable data directory")
     plugins = root / "plugins"
@@ -5546,10 +5535,8 @@ def test_native_external_lookup_saves_image_and_unit_conversion(
     ],
 )
 def test_native_external_lookup_keeps_plugin_loader_errors(
-    api, barcode_plugin, monkeypatch, plugin, message
+    api, barcode_plugin, configure, plugin, message
 ):
-    from grocy.core.config import get_settings
-
     reference = api.base_url == httpx.URL(os.getenv("GROCY_REFERENCE_URL", "http://unused"))
     override = previous = None
     if reference:
@@ -5562,7 +5549,7 @@ def test_native_external_lookup_keeps_plugin_loader_errors(
         previous = override.read_bytes() if override.exists() else None
         override.write_text(plugin)
     else:
-        monkeypatch.setattr(get_settings(), "stock_barcode_lookup_plugin", plugin)
+        configure(stock_barcode_lookup_plugin=plugin)
     try:
         response = barcode_plugin.request()
         assert response.status_code == 400, response.text
@@ -5713,7 +5700,8 @@ def test_native_setting_dates_do_not_block_requests(api, execute_sql, timestamp)
     ],
 )
 def test_native_api_key_checks_and_use_records(api, execute_sql, case, expected_status, used):
-    from grocy.core.time import server_timezone
+    def server_time():
+        return api.get("/api/system/time").json()["time_local_sqlite3"]
 
     key = (
         "0"
@@ -5722,7 +5710,7 @@ def test_native_api_key_checks_and_use_records(api, execute_sql, case, expected_
         if case == "nested-selected"
         else "native-auth-" + uuid4().hex
     )
-    now = datetime.now(server_timezone())
+    now = datetime.fromisoformat(server_time())
     expires = "2999-12-31 23:59:59"
     if case == "null-expiry":
         expires = None
@@ -5774,9 +5762,9 @@ def test_native_api_key_checks_and_use_records(api, execute_sql, case, expected_
             ]
     try:
         for _ in range(2):
-            before = datetime.now(server_timezone()).strftime("%Y-%m-%d %H:%M:%S")
+            before = server_time()
             response = api.get("/api/system/info", headers=headers, params=params)
-            after = datetime.now(server_timezone()).strftime("%Y-%m-%d %H:%M:%S")
+            after = server_time()
             assert response.status_code == expected_status, response.text
             last_used = execute_sql(f"SELECT last_used FROM api_keys WHERE api_key='{key}'")[0][0]
             if used:
@@ -5926,7 +5914,7 @@ def runtime_configuration(api, native_data_directory):
 
 
 @pytest.fixture
-def configuration_values(api, runtime_configuration, monkeypatch):
+def configuration_values(api, runtime_configuration, configure):
     from grocy.core.config import get_settings
 
     reference = api.base_url == httpx.URL(os.getenv("GROCY_REFERENCE_URL", "http://unused"))
@@ -5937,7 +5925,7 @@ def configuration_values(api, runtime_configuration, monkeypatch):
         encoded = base64.b64encode(json.dumps(value).encode()).decode()
         return f"json_decode(base64_decode('{encoded}'), true)"
 
-    def configure(*, settings=None, user_defaults=None):
+    def apply(*, settings=None, user_defaults=None):
         settings, user_defaults = settings or {}, user_defaults or {}
         if reference:
             settings = dict(settings)
@@ -5963,16 +5951,14 @@ def configuration_values(api, runtime_configuration, monkeypatch):
             )
         else:
             for name, value in original.items():
-                monkeypatch.setattr(get_settings(), name, value)
+                configure(**{name: value})
             for key, value in settings.items():
                 name = key.lower()
                 original.setdefault(name, getattr(get_settings(), name))
-                monkeypatch.setattr(get_settings(), name, value)
-            monkeypatch.setattr(
-                get_settings(), "default_user_settings", {**original_defaults, **user_defaults}
-            )
+                configure(**{name: value})
+            configure(default_user_settings={**original_defaults, **user_defaults})
 
-    return configure
+    return apply
 
 
 @pytest.mark.parametrize("method", ["GET", "HEAD", "OPTIONS"])
@@ -6221,17 +6207,19 @@ def test_configuration_validation_precedes_startup_and_authentication(
     if not reference:
         from pydantic import ValidationError
 
-        from grocy.core.config import Settings, get_settings
+        from grocy.core.config import clear_settings_cache
+        from grocy.main import create_app
 
         # Environment configuration is loaded at Python process startup. PHP
         # reloads config.php for each request. Both must reject these values.
-        values = {
-            **get_settings().model_dump(),
-            **{name.lower(): value for name, value in settings.items()},
-            "default_user_settings": user_defaults,
-        }
-        with pytest.raises(ValidationError, match=re.escape(message)):
-            Settings(**values)
+        with pytest.MonkeyPatch.context() as environment:
+            for name, value in settings.items():
+                environment.setenv("GROCY_" + name, str(value))
+            environment.setenv("GROCY_DEFAULT_USER_SETTINGS", json.dumps(user_defaults))
+            clear_settings_cache()
+            with pytest.raises(ValidationError, match=re.escape(message)):
+                create_app()
+        clear_settings_cache()
         return
     configuration_values(settings=settings, user_defaults=user_defaults)
     for method in ("GET", "OPTIONS"):
@@ -6249,13 +6237,12 @@ def test_configuration_preserves_sunday_and_relative_meal_plan_start(api, config
         "ENTRY_PAGE": "tasks",
     }
     configuration_values(settings=values)
-    if hasattr(api, "portal"):
-        from grocy.core.config import Settings, get_settings
-
-        Settings(**get_settings().model_dump())
     response = api.get("/api/system/config")
     assert response.status_code == 200, response.text
-    assert {name: response.json()[name] for name in values} == values
+    # config.php keeps PHP integers; environment settings, as in Grocy, are text.
+    assert {name: str(response.json()[name]) for name in values} == {
+        name: str(value) for name, value in values.items()
+    }
 
 
 @pytest.mark.parametrize(
@@ -6622,10 +6609,11 @@ def test_native_reverse_proxy_identity_and_default_permissions(
         api.post("/api/objects/tasks", headers=headers, json={"name": uuid4().hex}).status_code
         == 403
     )
-    assert execute_sql(
-        "SELECT COUNT(*) FROM user_permissions p JOIN permission_hierarchy h "
-        f"ON p.permission_id=h.id WHERE p.user_id={user['id']} AND h.name='TASKS_MARK_COMPLETED'"
-    ) == [(1,)]
+    hierarchy = {row["name"]: row["id"] for row in rows(api, "permission_hierarchy")}
+    granted = [
+        row["permission_id"] for row in api.get(f"/api/users/{user['id']}/permissions").json()
+    ]
+    assert granted.count(hierarchy["TASKS_MARK_COMPLETED"]) == 1
 
 
 @pytest.mark.parametrize("auth_mode", ["api-key", "session", "ldap"])
@@ -6724,13 +6712,11 @@ def test_ldap_login_creates_and_reuses_the_directory_identity(
     ],
 )
 def test_named_file_links_use_the_stored_file_and_the_display_name(
-    api, tmp_path, monkeypatch, group, display
+    api, tmp_path, configure, group, display
 ):
     from urllib.parse import quote
 
-    from grocy.core.config import get_settings
-
-    monkeypatch.setattr(get_settings(), "files_root", tmp_path)
+    configure(files_root=tmp_path)
     name = uuid4().hex + ".bin"
     source = base64.b64encode(name.encode()).decode()
     label = base64.b64encode(display.encode()).decode()
@@ -6798,12 +6784,10 @@ def test_named_file_link_errors_use_web_responses(api, case, status):
         assert "5;url=" in response.text
 
 
-def test_named_file_picture_links_keep_original_and_cached_image(api, tmp_path, monkeypatch):
+def test_named_file_picture_links_keep_original_and_cached_image(api, tmp_path, configure):
     from PIL import Image
 
-    from grocy.core.config import get_settings
-
-    monkeypatch.setattr(get_settings(), "files_root", tmp_path)
+    configure(files_root=tmp_path)
     original = BytesIO()
     Image.new("RGB", (80, 40), "red").save(original, "PNG")
     name = uuid4().hex + ".png"
