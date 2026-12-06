@@ -14,7 +14,7 @@ from grocy.core.errors import GrocyError
 from grocy.domains.codes import grocycode
 from grocy.domains.codes.image import grocycode_png
 from grocy.domains.printing.assets import print_font_styles
-from grocy.domains.system.service import SystemService, localization
+from grocy.domains.system.service import translator
 
 
 async def stock_entry_label(
@@ -42,8 +42,7 @@ async def stock_entry_label(
             pass
         else:
             image = "data:image/png;base64," + base64.b64encode(png).decode()
-    translations = localization(locale, get_settings().mode)["messages"][""].get("DD")
-    caption = translations[0] if translations and translations[0] else "DD"
+    caption = translator(locale)("DD")
     date = (
         f"<span>{escape(caption)}: {escape(due)}</span>"
         if get_settings().feature_enabled("STOCK_BEST_BEFORE_DATE_TRACKING")
@@ -59,14 +58,3 @@ img {{ float: left; margin-right: .5rem; max-height: 25px; width: auto; margin-t
 </style></head>
 <body><p><img src="{escape(image)}"><span class="productname">{escape(name)}</span><br>
 {date}</p></body></html>"""
-
-
-async def stock_entry_paper(
-    session: AsyncSession,
-    entry: dict[str, Any] | None,
-    user_id: int,
-    accept_language: str,
-    base_url: str,
-) -> str:
-    locale = await SystemService(session).locale(user_id, accept_language)
-    return await stock_entry_label(session, entry, locale, base_url)

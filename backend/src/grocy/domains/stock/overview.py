@@ -6,7 +6,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.php import php_string
 from grocy.compatibility.sanitizer import render_html
-from grocy.core.config import get_settings
 from grocy.core.php_values import truthy
 from grocy.domains.custom_data import service as custom_data
 from grocy.domains.stock.journal import JournalChoice
@@ -48,7 +47,7 @@ async def overview_view(session: AsyncSession, user_id: int, locale: str) -> Ove
         text(f"SELECT * FROM uihelper_stock_current_overview WHERE {where}")
     )
     rows = [dict(row) for row in result.mappings()]
-    catalog = localization(locale, get_settings().mode)
+    catalog = localization(locale)
     units = (
         (await session.execute(text("SELECT * FROM quantity_units WHERE active=1")))
         .mappings()

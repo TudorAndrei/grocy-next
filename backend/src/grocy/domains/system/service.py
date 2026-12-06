@@ -1,10 +1,9 @@
 import ast
 import json
-import os
 import platform
 import re
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from copy import deepcopy
 from datetime import UTC, datetime
 from functools import lru_cache
@@ -24,7 +23,12 @@ from grocy.core.php_values import empty
 from grocy.core.time import server_timezone
 from grocy.core.urls import construct_url
 from grocy.domains.custom_data import service as custom_data
-from grocy.vendor import LOCALIZATION, openapi_specification
+from grocy.vendor import (
+    LOCALIZATION,
+    is_locale_folder,
+    localization_entries,
+    openapi_specification,
+)
 
 
 def _po_messages(path: Path) -> tuple[dict[str, dict[str, list[str]]], str | None]:
@@ -68,20 +72,35 @@ def _po_messages(path: Path) -> tuple[dict[str, dict[str, list[str]]], str | Non
 
 @lru_cache
 def available_locales() -> tuple[str, ...]:
-    return tuple(
-        sorted(
-            folder.name
-            for folder in (LOCALIZATION).iterdir()
-            if folder.is_dir() and re.fullmatch(r"[A-Za-z0-9_@-]+", folder.name)
-        )
-    )
+    return tuple(sorted(name for name in localization_entries() if is_locale_folder(name)))
+
+
+def localization(locale: str) -> dict[str, Any]:
+    """The message catalog; demo strings are part of it outside production mode."""
+    return _catalog(locale, get_settings().mode)
+
+
+def translator(locale: str) -> Callable[[str], str]:
+    """Grocy __t without arguments: the first translation, else the message id."""
+    messages = localization(locale)["messages"].get("", {})
+
+    def translate(text: str) -> str:
+        found = messages.get(text)
+        return found[0] if found and found[0] else text
+
+    return translate
+
+
+def text_direction(locale: str) -> str:
+    # Grocy's BaseController marks only he_IL as right-to-left.
+    return "rtl" if locale == "he_IL" else "ltr"
 
 
 @lru_cache
-def localization(locale: str, mode: str) -> dict[str, Any]:
+def _catalog(locale: str, mode: str) -> dict[str, Any]:
     defaults = client_defaults()["localization"]
     folder = LOCALIZATION / locale
-    if re.fullmatch(r"[A-Za-z0-9_@-]+", locale) is None or not folder.is_dir():
+    if not is_locale_folder(locale):
         return defaults
     messages: dict[str, dict[str, list[str]]] = {}
     plural_forms = None
@@ -119,7 +138,8 @@ class SystemService:
         self.session = session
 
     async def locale(self, user_id: int | None, accept_language: str) -> str:
-        available = {".", "..", *os.listdir(LOCALIZATION)}
+        # LocaleMiddleware accepts any scandir() entry, not only translation folders.
+        available = localization_entries()
         setting = None
         if user_id is not None:
             setting = await self.session.scalar(

@@ -8,9 +8,8 @@ from functools import lru_cache
 from html import escape
 from pathlib import Path
 
-from grocy.core.config import get_settings
 from grocy.domains.printing.assets import print_font_styles
-from grocy.domains.system.service import localization
+from grocy.domains.system.service import text_direction, translator
 from grocy.vendor import vendor_path
 
 
@@ -46,12 +45,7 @@ def _assets(editor_locale: str) -> tuple[str, str]:
 def editor_document(
     description: str, locale: str, *, label: str, channel: str, paste_initial: bool = False
 ) -> str:
-    catalog = localization(locale, get_settings().mode)["messages"][""]
-
-    def tr(value: str) -> str:
-        found = catalog.get(value)
-        return found[0] if found and found[0] else value
-
+    tr = translator(locale)
     editor_locale = tr("summernote_locale")
     styles, scripts = _assets(editor_locale)
     nonce = secrets.token_urlsafe(24)
@@ -75,7 +69,7 @@ def editor_document(
     )
     return (
         f'<!doctype html><html lang="{escape(locale)}" '
-        f'dir="{"rtl" if locale == "he_IL" else "ltr"}"><head><meta charset="utf-8">'
+        f'dir="{text_direction(locale)}"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         '<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; '
         f"script-src &#39;nonce-{nonce}&#39;; style-src &#39;unsafe-inline&#39;; "

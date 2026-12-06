@@ -4,6 +4,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from grocy.api.auth import AuthenticatedActor
+from grocy.api.locale import request_locale
 from grocy.api.v2.schemas import (
     FieldDefinition,
     IdName,
@@ -28,7 +29,6 @@ from grocy.domains.stock.location_sheet import LocationSheetView, location_sheet
 from grocy.domains.stock.overview import OverviewView, overview_view
 from grocy.domains.stock.spendings import SpendingsView, spendings_view
 from grocy.domains.stock.transfer import transfer_editor
-from grocy.domains.system.service import SystemService
 
 router = APIRouter(tags=["stock"])
 
@@ -86,9 +86,7 @@ class StockEntryEditor(BaseModel):
 async def get_overview(
     request: Request, actor: AuthenticatedActor, session: DbSession
 ) -> OverviewView:
-    locale = await SystemService(session).locale(
-        actor.user_id, ",".join(request.headers.getlist("accept-language"))
-    )
+    locale = await request_locale(request, session, actor.user_id)
     return await overview_view(session, actor.user_id, locale)
 
 
@@ -99,9 +97,7 @@ async def get_location_content_sheet(
     session: DbSession,
     include_out_of_stock: str | None = None,
 ) -> LocationSheetView:
-    locale = await SystemService(session).locale(
-        actor.user_id, ",".join(request.headers.getlist("accept-language"))
-    )
+    locale = await request_locale(request, session, actor.user_id)
     return await location_sheet_view(session, include_out_of_stock is not None, locale)
 
 

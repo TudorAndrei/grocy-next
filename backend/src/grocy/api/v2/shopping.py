@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 from grocy.api.auth import AuthenticatedActor, CurrentActor
+from grocy.api.locale import request_locale
 from grocy.api.v2.schemas import (
     FieldDefinition,
     IdName,
@@ -21,7 +22,6 @@ from grocy.core.errors import NotFoundError
 from grocy.db.models.shopping import ShoppingList
 from grocy.domains.shopping.paper import ShoppingPaper
 from grocy.domains.shopping.service import ShoppingService, notes_editor
-from grocy.domains.system.service import SystemService
 
 router = APIRouter(tags=["shopping"])
 
@@ -126,9 +126,7 @@ async def native_shopping_context(
     request: Request, actor: AuthenticatedActor, session: DbSession
 ) -> NativeShoppingContext:
     shopping = ShoppingService(session)
-    locale = await SystemService(session).locale(
-        actor.user_id, ",".join(request.headers.getlist("accept-language"))
-    )
+    locale = await request_locale(request, session, actor.user_id)
     return NativeShoppingContext.model_validate(
         await shopping.native_context(request.scope.get("query_string", b""), locale)
     )
@@ -144,9 +142,7 @@ async def _native_shopping_paper(
     layout: str,
     notes: tuple[str, bool] | None = None,
 ) -> HTMLResponse:
-    locale = await SystemService(session).locale(
-        actor.user_id, ",".join(request.headers.getlist("accept-language"))
-    )
+    locale = await request_locale(request, session, actor.user_id)
     return HTMLResponse(
         await ShoppingPaper(session).document(
             1,
@@ -223,9 +219,7 @@ async def shopping_paper(
     grouped: bool = True,
     layout: str = "table",
 ) -> HTMLResponse:
-    locale = await SystemService(session).locale(
-        actor.user_id, request.headers.get("accept-language", "")
-    )
+    locale = await request_locale(request, session, actor.user_id)
     return HTMLResponse(
         await ShoppingPaper(session).document(
             shopping_list_id,
@@ -250,9 +244,7 @@ async def shopping_paper_draft(
     grouped: bool = True,
     layout: str = "table",
 ) -> HTMLResponse:
-    locale = await SystemService(session).locale(
-        actor.user_id, request.headers.get("accept-language", "")
-    )
+    locale = await request_locale(request, session, actor.user_id)
     return HTMLResponse(
         await ShoppingPaper(session).document(
             shopping_list_id,
@@ -277,9 +269,7 @@ async def shopping_notes_editor(
     shopping = await session.get(ShoppingList, shopping_list_id)
     if shopping is None:
         raise NotFoundError("Shopping list not found")
-    locale = await SystemService(session).locale(
-        actor.user_id, request.headers.get("accept-language", "")
-    )
+    locale = await request_locale(request, session, actor.user_id)
     document = await run_in_threadpool(notes_editor, shopping.description or "", locale)
     return HTMLResponse(document)
 

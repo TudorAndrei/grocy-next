@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
 
 from grocy.api.auth import AuthenticatedActor, CurrentActor
+from grocy.api.locale import request_locale
 from grocy.compatibility.input import json_body
 from grocy.compatibility.lessql import query_parameters
 from grocy.compatibility.php import PhpJSONResponse, php_error, php_json
@@ -66,9 +67,7 @@ async def system_config(
     request: Request, actor: CurrentActor, session: DbSession
 ) -> dict[str, Any]:
     service = SystemService(session)
-    locale = await service.locale(
-        actor.user_id, ",".join(request.headers.getlist("accept-language"))
-    )
+    locale = await request_locale(request, session, actor.user_id)
     return service.config(locale)
 
 
@@ -82,11 +81,9 @@ async def system_time(request: Request, _actor: CurrentActor, session: DbSession
 async def localization_strings(
     request: Request, actor: CurrentActor, session: DbSession
 ) -> Response:
-    locale = await SystemService(session).locale(
-        actor.user_id, ",".join(request.headers.getlist("accept-language"))
-    )
+    locale = await request_locale(request, session, actor.user_id)
     return JSONResponse(
-        localization(locale, get_settings().mode),
+        localization(locale),
         headers={"Cache-Control": "max-age=2592000"},
     )
 

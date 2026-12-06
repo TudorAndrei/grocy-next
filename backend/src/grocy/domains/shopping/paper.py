@@ -25,7 +25,7 @@ from grocy.domains.custom_data import service as custom_data
 from grocy.domains.files.service import FilesService
 from grocy.domains.printing.assets import print_font_styles
 from grocy.domains.shopping.service import ShoppingService, native_list_selection
-from grocy.domains.system.service import localization
+from grocy.domains.system.service import translator
 from grocy.vendor import vendor_path
 
 _ASSETS = vendor_path("shopping-print")
@@ -168,11 +168,7 @@ class ShoppingPaper:
             **get_settings().default_user_settings,
             **{row["key"]: row["value"] for row in stored},
         }
-        catalog = localization(locale, get_settings().mode)["messages"][""]
-
-        def tr(value: str) -> str:
-            found = catalog.get(value)
-            return found[0] if found and found[0] else value
+        tr = translator(locale)
 
         items = await self._rows(
             "SELECT * FROM uihelper_shopping_list WHERE shopping_list_id=:id "

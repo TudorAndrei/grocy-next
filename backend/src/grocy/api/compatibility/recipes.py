@@ -6,14 +6,14 @@ from pydantic import BaseModel, Field
 
 from grocy.api.auth import CurrentActor
 from grocy.api.compatibility.input import CompatibilityBody, CompatibilityRoute, filtered_body
+from grocy.api.locale import request_locale
 from grocy.compatibility.lessql import query_parameters, query_rows
 from grocy.compatibility.php import PhpJSONResponse, request_body
 from grocy.core.auth import DbSession
-from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError
 from grocy.domains.recipes.legacy import LegacyRecipesService
 from grocy.domains.recipes.service import RecipesService
-from grocy.domains.system.service import SystemService, localization
+from grocy.domains.system.service import translator
 
 router = APIRouter(tags=["recipes"], route_class=CompatibilityRoute)
 
@@ -84,14 +84,10 @@ async def recipe_add_missing(
 async def recipe_copy(
     recipe_id: str, request: Request, actor: CurrentActor, session: DbSession
 ) -> dict[str, Any]:
-    locale = await SystemService(session).locale(
-        actor.user_id, ",".join(request.headers.getlist("accept-language"))
-    )
-    messages = localization(locale, get_settings().mode)["messages"].get("", {})
-    translated = messages.get("Copy of %s", [""])[0]
+    locale = await request_locale(request, session, actor.user_id)
     return {
         "created_object_id": await LegacyRecipesService(session).copy(
-            recipe_id, translated or "Copy of %s"
+            recipe_id, translator(locale)("Copy of %s")
         )
     }
 

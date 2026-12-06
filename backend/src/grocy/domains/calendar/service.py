@@ -14,21 +14,11 @@ from grocy.core.time import server_timestamp, server_timezone
 from grocy.core.urls import construct_url
 from grocy.db.models.users import ApiKey
 from grocy.domains.calendar.ical import calendar
-from grocy.domains.system.service import SystemService, localization
+from grocy.domains.system.service import SystemService, translator
 from grocy.domains.users.credentials import NATIVE_KEY_EXPIRY, native_key
 from grocy.domains.users.service import UsersService
 
 _KEY_TYPE = "special-purpose-calendar-ical"
-
-
-def _translator(locale: str) -> Callable[[str], str]:
-    messages = localization(locale, get_settings().mode)["messages"][""]
-
-    def translate(text: str) -> str:
-        translated = messages.get(text)
-        return translated[0] if translated and translated[0] else text
-
-    return translate
 
 
 def _name(row: dict[str, Any] | None) -> str:
@@ -86,7 +76,7 @@ class CalendarService:
         self, locale: str, base: str, *, presentation: Mapping[str, Any] | None = None
     ) -> list[dict[str, Any]]:
         settings = get_settings()
-        translate = _translator(locale)
+        translate = translator(locale)
         events: list[dict[str, Any]] = []
         products = await self._rows("SELECT * FROM `products`")
         if settings.feature_enabled("STOCK_BEST_BEFORE_DATE_TRACKING"):

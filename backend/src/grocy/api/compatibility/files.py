@@ -4,14 +4,14 @@ from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import HTMLResponse
 
 from grocy.api.auth import AuthenticatedActor, CurrentActor
+from grocy.api.locale import request_locale
 from grocy.compatibility.lessql import query_parameters
 from grocy.core.auth import DbSession
-from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError
 from grocy.core.request_context import legacy_page
 from grocy.core.urls import construct_url, request_base
 from grocy.domains.files.service import FilesService
-from grocy.domains.system.service import SystemService, localization
+from grocy.domains.system.service import translator
 
 router = APIRouter(tags=["files"])
 
@@ -75,14 +75,8 @@ async def show_file(
     except GrocyError as error:
         if error.status_code != 404:
             raise
-        locale = await SystemService(session).locale(
-            actor.user_id, request.headers.get("accept-language", "")
-        )
-        messages = localization(locale, get_settings().mode)["messages"][""]
-
-        def translate(value: str) -> str:
-            found = messages.get(value)
-            return found[0] if found and found[0] else value
+        locale = await request_locale(request, session, actor.user_id)
+        translate = translator(locale)
 
         title = escape(translate("Page not found"))
         message = escape(translate("This page does not exist"))

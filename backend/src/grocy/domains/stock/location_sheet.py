@@ -7,7 +7,6 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.php import php_string
-from grocy.core.config import get_settings
 from grocy.domains.stock.quantity_label import quantity_label
 from grocy.domains.system.service import localization
 
@@ -52,7 +51,7 @@ async def location_sheet_view(
             "WHERE p.active=1 ORDER BY p.name"
         )
     )
-    header = localization(locale, get_settings().mode)["plural-forms"]
+    header = localization(locale)["plural-forms"]
 
     def product(row: Any) -> LocationSheetProduct:
         return LocationSheetProduct(

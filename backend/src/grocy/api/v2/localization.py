@@ -3,10 +3,10 @@
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from grocy.api.locale import request_locale
 from grocy.core.auth import DbSession
-from grocy.core.config import get_settings
 from grocy.core.errors import NotFoundError
-from grocy.domains.system.service import SystemService, available_locales, localization
+from grocy.domains.system.service import available_locales, localization, text_direction
 
 router = APIRouter(tags=["localization"])
 
@@ -36,16 +36,14 @@ async def web_localization(
         if locale not in languages:
             raise NotFoundError("Language not found")
     else:
-        locale = await SystemService(session).locale(
-            None, ",".join(request.headers.getlist("accept-language"))
-        )
+        locale = await request_locale(request, session, None)
     response.headers["Cache-Control"] = "max-age=2592000"
     response.headers["Vary"] = "Accept-Language"
     return WebLocalization.model_validate(
         {
             "locale": locale,
-            "direction": "rtl" if locale == "he_IL" else "ltr",
+            "direction": text_direction(locale),
             "languages": languages,
-            "catalog": localization(locale, get_settings().mode),
+            "catalog": localization(locale),
         }
     )

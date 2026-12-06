@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 
 from grocy.api.auth import AuthenticatedActor
+from grocy.api.locale import accept_language
 from grocy.api.v2.schemas import (
     IdName,
     NamedRow,
@@ -100,7 +101,7 @@ async def products_context(
             session,
             actor.user_id,
             request.scope.get("query_string", b""),
-            ",".join(request.headers.getlist("accept-language")),
+            accept_language(request),
         )
     )
 
@@ -110,9 +111,7 @@ async def get_native_product_editor(
     row: str, request: Request, actor: AuthenticatedActor, session: DbSession
 ) -> NativeProductEditor:
     return NativeProductEditor.model_validate(
-        await native_product_editor(
-            session, row, actor.user_id, ",".join(request.headers.getlist("accept-language"))
-        )
+        await native_product_editor(session, row, actor.user_id, accept_language(request))
     )
 
 

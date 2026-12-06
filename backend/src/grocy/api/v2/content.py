@@ -9,6 +9,7 @@ from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
 from grocy.api.auth import AuthenticatedActor
+from grocy.api.locale import request_locale
 from grocy.compatibility.sanitizer import render_html
 from grocy.core.auth import DbSession
 from grocy.core.errors import NotFoundError
@@ -16,7 +17,6 @@ from grocy.db.models.catalog import Product
 from grocy.db.models.equipment import Equipment
 from grocy.db.models.recipes import Recipe
 from grocy.domains.content_editor import editor_document
-from grocy.domains.system.service import SystemService
 
 router = APIRouter(tags=["content"])
 
@@ -59,9 +59,7 @@ async def description_editor(
     actor: AuthenticatedActor,
     session: DbSession,
 ) -> HTMLResponse:
-    locale = await SystemService(session).locale(
-        actor.user_id, request.headers.get("accept-language", "")
-    )
+    locale = await request_locale(request, session, actor.user_id)
     document = await run_in_threadpool(
         editor_document,
         body.html,

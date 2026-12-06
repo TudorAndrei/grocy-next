@@ -6,11 +6,11 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from grocy.api.auth import AuthenticatedActor
+from grocy.api.locale import accept_language, request_locale
 from grocy.api.v2.schemas import SqlValue
 from grocy.core.auth import DbSession
 from grocy.core.urls import request_base
 from grocy.domains.calendar.service import CalendarService
-from grocy.domains.system.service import SystemService
 
 router = APIRouter(tags=["calendar"])
 
@@ -40,9 +40,8 @@ async def calendar_events(
     request: Request, actor: AuthenticatedActor, session: DbSession
 ) -> list[CalendarEvent]:
     calendar = CalendarService(session)
-    languages = ",".join(request.headers.getlist("accept-language"))
-    locale = await SystemService(calendar.session).locale(actor.user_id, languages)
-    events = await calendar.events(locale, str(request.base_url).rstrip("/"))
+    locale = await request_locale(request, session, actor.user_id)
+    events = await calendar.events(locale, request_base(request))
     return [CalendarEvent.model_validate(event) for event in events]
 
 
@@ -51,7 +50,6 @@ async def calendar_context(
     request: Request, actor: AuthenticatedActor, session: DbSession
 ) -> CalendarContext:
     calendar = CalendarService(session)
-    languages = ",".join(request.headers.getlist("accept-language"))
     return CalendarContext.model_validate(
-        await calendar.context(actor.user_id, languages, request_base(request))
+        await calendar.context(actor.user_id, accept_language(request), request_base(request))
     )

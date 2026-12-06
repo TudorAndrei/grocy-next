@@ -9,7 +9,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from grocy.core.client_defaults import client_defaults
 from grocy.core.php_values import is_numeric, truthy
-from grocy.vendor import LOCALIZATION
+from grocy.vendor import is_locale_folder
 
 # Modes with a demo database per locale.
 DEMO_MODES = frozenset({"demo", "prerelease"})
@@ -131,10 +131,7 @@ class Settings(BaseSettings):
         modes = ["production", "dev", "demo", "prerelease"]
         if self.mode not in modes:
             raise ValueError(f'Invalid mode "{self.mode}" set, only {", ".join(modes)} allowed')
-        if (
-            re.fullmatch(r"[A-Za-z0-9_@-]+", self.default_locale) is None
-            or not (LOCALIZATION / self.default_locale).is_dir()
-        ):
+        if not is_locale_folder(self.default_locale):
             raise ValueError(
                 f'Invalid locale "{self.default_locale}" set, '
                 "locale needs to exist in folder localization"
