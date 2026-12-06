@@ -1,16 +1,33 @@
-from unittest.mock import AsyncMock, patch
-
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 
-def _off_response(payload: dict, status_code: int = 200) -> httpx.Response:
-    request = httpx.Request("GET", "https://world.openfoodfacts.org/api/v2/product/3017620422003")
-    return httpx.Response(status_code, json=payload, request=request)
+@pytest.fixture
+def open_food_facts(monkeypatch):
+    """Answer outgoing HTTP requests with one saved Open Food Facts response."""
+    requests: list[httpx.Request] = []
+    answer: dict = {"payload": {}, "status": 200}
+    original = httpx.AsyncClient
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(answer["status"], json=answer["payload"])
+
+    def client(**options):
+        return original(transport=httpx.MockTransport(handler), **options)
+
+    monkeypatch.setattr(httpx, "AsyncClient", client)
+
+    def respond(payload: dict, status: int = 200) -> list[httpx.Request]:
+        answer.update(payload=payload, status=status)
+        return requests
+
+    return respond
 
 
 def test_external_barcode_lookup_returns_product_fields(
-    client: TestClient, api_headers: dict[str, str]
+    client: TestClient, api_headers: dict[str, str], open_food_facts
 ) -> None:
     payload = {
         "status": 1,
@@ -20,15 +37,11 @@ def test_external_barcode_lookup_returns_product_fields(
             "image_url": "https://images.example/nutella.jpg",
         },
     }
-    with patch("grocy.domains.products.barcode_lookup.httpx.AsyncClient") as client_cls:
-        mock_client = AsyncMock()
-        mock_client.__aenter__.return_value = mock_client
-        mock_client.get = AsyncMock(return_value=_off_response(payload))
-        client_cls.return_value = mock_client
-        response = client.get(
-            "/api/stock/barcodes/external-lookup/3017620422003",
-            headers=api_headers,
-        )
+    requests = open_food_facts(payload)
+    response = client.get(
+        "/api/stock/barcodes/external-lookup/3017620422003",
+        headers=api_headers,
+    )
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["name"] == "Nutella EN"
@@ -39,6 +52,7 @@ def test_external_barcode_lookup_returns_product_fields(
     assert "qu_id_purchase" in body
     assert "qu_id_stock" in body
     assert "id" not in body
+    assert [request.url.path for request in requests] == ["/api/v2/product/3017620422003"]
     products = client.get(
         "/api/objects/products",
         headers=api_headers,
@@ -48,9 +62,8 @@ def test_external_barcode_lookup_returns_product_fields(
 
 
 def test_external_barcode_lookup_add_creates_product_and_barcode(
-    client: TestClient, api_headers: dict[str, str], configure, tmp_path
+    client: TestClient, api_headers: dict[str, str], configure, tmp_path, open_food_facts
 ) -> None:
-
     configure(files_root=tmp_path / "files")
     name = "Lookup Cocoa Spread"
     barcode = "9990001112223"
@@ -58,16 +71,12 @@ def test_external_barcode_lookup_add_creates_product_and_barcode(
         "status": 1,
         "product": {"product_name": name, "image_url": ""},
     }
-    with patch("grocy.domains.products.barcode_lookup.httpx.AsyncClient") as client_cls:
-        mock_client = AsyncMock()
-        mock_client.__aenter__.return_value = mock_client
-        mock_client.get = AsyncMock(return_value=_off_response(payload))
-        client_cls.return_value = mock_client
-        response = client.get(
-            f"/api/stock/barcodes/external-lookup/{barcode}",
-            headers=api_headers,
-            params={"add": "true"},
-        )
+    requests = open_food_facts(payload)
+    response = client.get(
+        f"/api/stock/barcodes/external-lookup/{barcode}",
+        headers=api_headers,
+        params={"add": "true"},
+    )
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["name"] == name
@@ -82,30 +91,25 @@ def test_external_barcode_lookup_add_creates_product_and_barcode(
         params=[("query[]", f"product_id={body['id']}")],
     ).json()
     assert [row["barcode"] for row in barcodes] == [barcode]
+    assert [request.url.path for request in requests] == [f"/api/v2/product/{barcode}"]
 
 
 def test_external_barcode_lookup_not_found_returns_null(
-    client: TestClient, api_headers: dict[str, str]
+    client: TestClient, api_headers: dict[str, str], open_food_facts
 ) -> None:
-    with patch("grocy.domains.products.barcode_lookup.httpx.AsyncClient") as client_cls:
-        mock_client = AsyncMock()
-        mock_client.__aenter__.return_value = mock_client
-        mock_client.get = AsyncMock(
-            return_value=_off_response({"status": 0, "status_verbose": "product not found"}, 404)
-        )
-        client_cls.return_value = mock_client
-        response = client.get(
-            "/api/stock/barcodes/external-lookup/0000000000000",
-            headers=api_headers,
-        )
+    requests = open_food_facts({"status": 0, "status_verbose": "product not found"}, 404)
+    response = client.get(
+        "/api/stock/barcodes/external-lookup/0000000000000",
+        headers=api_headers,
+    )
     assert response.status_code == 200, response.text
     assert response.json() is None
+    assert [request.url.path for request in requests] == ["/api/v2/product/0000000000000"]
 
 
 def test_external_barcode_lookup_requires_plugin(
     client: TestClient, api_headers: dict[str, str], configure
 ) -> None:
-
     configure(stock_barcode_lookup_plugin="")
     assert (
         client.get("/api/v2/shopping-lists/items/editor", headers=api_headers).json()[
@@ -124,7 +128,6 @@ def test_external_barcode_lookup_requires_plugin(
 def test_external_barcode_lookup_unknown_plugin(
     client: TestClient, api_headers: dict[str, str], configure
 ) -> None:
-
     configure(stock_barcode_lookup_plugin="MissingPlugin")
     assert (
         client.get("/api/v2/shopping-lists/items/editor", headers=api_headers).json()[
@@ -143,7 +146,6 @@ def test_external_barcode_lookup_unknown_plugin(
 def test_async_user_plugin_receives_active_records_and_saved_settings(
     client: TestClient, api_headers: dict[str, str], configure, tmp_path
 ) -> None:
-
     plugins = tmp_path / "plugins"
     plugins.mkdir()
     (plugins / "AsyncLookup.py").write_text("""from grocy.plugins import BaseBarcodeLookupPlugin
@@ -187,7 +189,7 @@ class AsyncLookup(BaseBarcodeLookupPlugin):
 
 
 def test_open_food_facts_lookup_uses_a_preset_that_is_not_minus_one(
-    client: TestClient, api_headers: dict[str, str]
+    client: TestClient, api_headers: dict[str, str], open_food_facts
 ) -> None:
     # Grocy's plugin keeps every preset that is not -1, also 0, so 0 fails validation.
     assert (
@@ -198,16 +200,11 @@ def test_open_food_facts_lookup_uses_a_preset_that_is_not_minus_one(
         ).status_code
         == 204
     )
-    payload = {"status": 1, "product": {"product_name": "Nutella"}}
-    with patch("grocy.domains.products.barcode_lookup.httpx.AsyncClient") as client_cls:
-        mock_client = AsyncMock()
-        mock_client.__aenter__.return_value = mock_client
-        mock_client.get = AsyncMock(return_value=_off_response(payload))
-        client_cls.return_value = mock_client
-        response = client.get(
-            "/api/stock/barcodes/external-lookup/3017620422003",
-            headers=api_headers,
-        )
+    open_food_facts({"status": 1, "product": {"product_name": "Nutella"}})
+    response = client.get(
+        "/api/stock/barcodes/external-lookup/3017620422003",
+        headers=api_headers,
+    )
     assert response.status_code == 400, response.text
     assert response.json()["error_message"] == (
         "Provided location_id (0) is not a valid location id"
@@ -215,18 +212,14 @@ def test_open_food_facts_lookup_uses_a_preset_that_is_not_minus_one(
 
 
 def test_open_food_facts_lookup_names_the_product_in_the_request_locale(
-    client: TestClient, api_headers: dict[str, str]
+    client: TestClient, api_headers: dict[str, str], open_food_facts
 ) -> None:
     payload = {"status": 1, "product": {"product_name": "Nutella", "product_name_de": "Nuss"}}
-    with patch("grocy.domains.products.barcode_lookup.httpx.AsyncClient") as client_cls:
-        mock_client = AsyncMock()
-        mock_client.__aenter__.return_value = mock_client
-        mock_client.get = AsyncMock(return_value=_off_response(payload))
-        client_cls.return_value = mock_client
-        response = client.get(
-            "/api/stock/barcodes/external-lookup/3017620422003",
-            headers={**api_headers, "Accept-Language": "de-DE,de;q=0.9"},
-        )
+    requests = open_food_facts(payload)
+    response = client.get(
+        "/api/stock/barcodes/external-lookup/3017620422003",
+        headers={**api_headers, "Accept-Language": "de-DE,de;q=0.9"},
+    )
     assert response.status_code == 200, response.text
     assert response.json()["name"] == "Nuss"
-    assert "product_name_de" in mock_client.get.call_args.args[0]
+    assert "product_name_de" in str(requests[0].url)
