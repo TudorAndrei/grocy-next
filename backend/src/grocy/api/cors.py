@@ -1,8 +1,8 @@
-from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from grocy.api.legacy_http import application_scope
 from grocy.core.routing import API_ROOT, is_next_api
+from grocy.core.urls import empty_html
 
 _GROCY_CORS = (
     (b"access-control-allow-origin", b"*"),
@@ -44,7 +44,7 @@ class GrocyCorsHeadersMiddleware:
             await send(message)
 
         if (named_file or native_auth) and scope["method"] == "OPTIONS":
-            response = Response(headers={"Content-Type": "text/html; charset=UTF-8"})
+            response = empty_html()
             await response(scope, receive, send_with_cors)
             return
         await self.app(scope, receive, send_with_cors)

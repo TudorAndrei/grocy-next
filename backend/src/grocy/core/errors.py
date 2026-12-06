@@ -6,7 +6,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from grocy.core.request_context import api_path, is_legacy_page
 from grocy.core.routing import is_legacy_api
-from grocy.core.urls import construct_url, request_base
+from grocy.core.urls import empty_html, legacy_redirect
 
 
 class GrocyError(Exception):
@@ -44,13 +44,7 @@ async def grocy_error_handler(_request: Request, exc: Exception) -> Response:
     assert isinstance(exc, GrocyError)
     if is_legacy_page(_request):
         if isinstance(exc, UnauthorizedError):
-            return Response(
-                status_code=302,
-                headers={
-                    "Location": construct_url(request_base(_request), "/login"),
-                    "Content-Type": "text/html; charset=UTF-8",
-                },
-            )
+            return legacy_redirect(_request, "/login")
         if exc.details is not None:
             return HTMLResponse(
                 '<!DOCTYPE html><html lang="en"><head><title>Request failed</title></head>'
@@ -58,7 +52,7 @@ async def grocy_error_handler(_request: Request, exc: Exception) -> Response:
                 status_code=exc.status_code if exc.status_code in {403, 404} else 500,
             )
     if isinstance(exc, UnauthorizedError) and is_legacy_api(api_path(_request)):
-        return Response(status_code=401, headers={"Content-Type": "text/html; charset=UTF-8"})
+        return empty_html(401)
     return error_response(exc)
 
 

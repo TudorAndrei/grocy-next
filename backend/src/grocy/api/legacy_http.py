@@ -14,6 +14,7 @@ from grocy.core.config import get_settings
 from grocy.core.errors import grocy_error_handler
 from grocy.core.request_context import api_path, mark_legacy_page, set_api_path
 from grocy.core.routing import HEALTH_PATH, is_legacy_api
+from grocy.core.urls import empty_html
 
 
 async def decode_route_arguments(request: Request) -> None:
@@ -137,7 +138,7 @@ class LegacyHttpMiddleware:
             scope = {**scope, "path": path}
             set_api_path(scope, path)
         if scope["method"] == "OPTIONS":
-            response = Response(headers={"Content-Type": "text/html; charset=UTF-8"})
+            response = empty_html()
             await response(scope, receive, send)
             return
         if scope["method"] == "HEAD":

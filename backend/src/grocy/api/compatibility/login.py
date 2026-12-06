@@ -13,7 +13,7 @@ from grocy.compatibility.lessql import cookie_parameters
 from grocy.compatibility.php import php_error
 from grocy.core.errors import GrocyError, grocy_error_handler
 from grocy.core.request_context import cookie_header, legacy_page
-from grocy.core.urls import construct_url, request_base
+from grocy.core.urls import legacy_redirect
 from grocy.domains.users import native_login
 from grocy.domains.users.credentials import PERMANENT_SESSION_EXPIRY, SESSION_COOKIE
 
@@ -34,15 +34,7 @@ async def process_login(request: Request, session: DbSession) -> Response:
     if result.error is not None:
         response = await grocy_error_handler(request, result.error)
     else:
-        response = Response(
-            status_code=302,
-            headers={
-                "Location": construct_url(
-                    request_base(request), "/" if result.key else "/login?invalid=true"
-                ),
-                "Content-Type": "text/html; charset=UTF-8",
-            },
-        )
+        response = legacy_redirect(request, "/" if result.key else "/login?invalid=true")
     if result.key is not None:
         expiry = formatdate(PERMANENT_SESSION_EXPIRY, usegmt=True)
         age = PERMANENT_SESSION_EXPIRY - int(time.time())
@@ -59,10 +51,4 @@ async def process_logout(
 ) -> Response:
     header = cookie_header(request)
     await native_login.logout(session, cookie_parameters(header).get(SESSION_COOKIE))
-    return Response(
-        status_code=302,
-        headers={
-            "Location": construct_url(request_base(request), "/"),
-            "Content-Type": "text/html; charset=UTF-8",
-        },
-    )
+    return legacy_redirect(request, "/")
