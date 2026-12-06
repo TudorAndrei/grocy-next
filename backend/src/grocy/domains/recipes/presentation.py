@@ -1,7 +1,7 @@
 """Recipe cards from the pinned controller's read rules."""
 
 import re
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel
 from sqlalchemy import text
@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from grocy.compatibility.sanitizer import render_html
 from grocy.core.errors import NotFoundError
 from grocy.core.php_values import empty
+from grocy.db import rows as db
 from grocy.domains.custom_data import service as custom_data
 
 
@@ -106,21 +107,17 @@ async def recipe_overview(session: AsyncSession) -> list[RecipeListItem]:
 
 async def recipe_view(session: AsyncSession, recipe_id: int) -> RecipeView:
 
-    async def rows(statement: str, **parameters: Any) -> list[dict[str, Any]]:
-        return [
-            dict(row) for row in (await session.execute(text(statement), parameters)).mappings()
-        ]
-
-    recipes = await rows(
+    recipes = await db.rows(
+        session,
         "SELECT * FROM recipes WHERE id=:id OR id IN "
         "(SELECT includes_recipe_id FROM recipes_nestings_resolved WHERE recipe_id=:id) "
         "ORDER BY CASE WHEN id=:id THEN 0 ELSE 1 END, name COLLATE NOCASE",
-        id=recipe_id,
+        {"id": recipe_id},
     )
     if not recipes or recipes[0]["id"] != recipe_id:
         raise NotFoundError("Recipe not found")
-    root_positions = await rows(
-        "SELECT * FROM recipes_pos_resolved WHERE recipe_id=:id", id=recipe_id
+    root_positions = await db.rows(
+        session, "SELECT * FROM recipes_pos_resolved WHERE recipe_id=:id", {"id": recipe_id}
     )
     first_positions = {}
     nested_positions = {}
@@ -130,19 +127,26 @@ async def recipe_view(session: AsyncSession, recipe_id: int) -> RecipeView:
             nested_positions.setdefault(position["recipe_pos_id"], position)
 
     conversions: dict[tuple[int, int, int], float] = {}
-    for conversion in await rows("SELECT * FROM cache__quantity_unit_conversions_resolved"):
+    for conversion in await db.rows(
+        session, "SELECT * FROM cache__quantity_unit_conversions_resolved"
+    ):
         conversions.setdefault(
             (conversion["product_id"], conversion["from_qu_id"], conversion["to_qu_id"]),
             float(conversion["factor"]),
         )
-    products = {row["id"]: row for row in await rows("SELECT id,name,qu_id_stock FROM products")}
-    summaries = {row["recipe_id"]: row for row in await rows("SELECT * FROM recipes_resolved")}
+    products = {
+        row["id"]: row for row in await db.rows(session, "SELECT id,name,qu_id_stock FROM products")
+    }
+    summaries = {
+        row["recipe_id"]: row for row in await db.rows(session, "SELECT * FROM recipes_resolved")
+    }
     cards = []
     for recipe in recipes:
-        positions = await rows(
+        positions = await db.rows(
+            session,
             "SELECT * FROM recipes_pos_resolved WHERE recipe_id=:id AND is_nested_recipe_pos=0 "
             "ORDER BY ingredient_group, product_group",
-            id=recipe["id"],
+            {"id": recipe["id"]},
         )
         ingredients = []
         for position in positions:

@@ -69,17 +69,14 @@ async def entry_editor(session: AsyncSession, entry_id: int | str) -> dict:
     if entry is None:
         raise NotFoundError(f"Stock entry {entry_id} not found")
 
-    async def rows(sql: str) -> list[dict]:
-        result = await session.execute(text(sql))
-        return [dict(row) for row in result.mappings()]
-
     return {
         "entry": dict(entry),
-        "locations": await rows(
-            "SELECT id,name FROM locations WHERE active=1 ORDER BY name COLLATE NOCASE"
+        "locations": await db.rows(
+            session, "SELECT id,name FROM locations WHERE active=1 ORDER BY name COLLATE NOCASE"
         ),
-        "stores": await rows(
-            "SELECT id,name FROM shopping_locations WHERE active=1 ORDER BY name COLLATE NOCASE"
+        "stores": await db.rows(
+            session,
+            "SELECT id,name FROM shopping_locations WHERE active=1 ORDER BY name COLLATE NOCASE",
         ),
         "fields": await custom_data.fields(session, "stock", columns=custom_data.EDITOR_COLUMNS),
         "values": await custom_data.values(session, "stock", entry["stock_id"]),

@@ -11,6 +11,7 @@ from grocy.compatibility.lessql import query_parameters
 from grocy.compatibility.php import column_index_error, loose_equals, pdo_parameter
 from grocy.core.actor import Actor
 from grocy.core.errors import GrocyError, NotFoundError
+from grocy.db import rows as db
 from grocy.db.models.shopping import ShoppingList, ShoppingListItem
 from grocy.db.session_info import actor_user_id
 from grocy.domains.content_editor import editor_document
@@ -145,28 +146,27 @@ class ShoppingService:
                 "note": row.note,
             }
 
-        async def rows(sql: str) -> list[dict]:
-            result = await self.session.execute(text(sql))
-            return [dict(row) for row in result.mappings()]
-
         return {
             "item": item,
             "barcode_lookup_plugin_name": await barcode_lookup_plugin_name(),
             "lists": await self.lists(),
-            "products": await rows(
+            "products": await db.rows(
+                self.session,
                 "SELECT id,name,qu_id_stock,qu_id_purchase FROM products "
-                "WHERE active=1 ORDER BY name COLLATE NOCASE"
+                "WHERE active=1 ORDER BY name COLLATE NOCASE",
             ),
-            "units": await rows(
+            "units": await db.rows(
+                self.session,
                 "SELECT id,name,name_plural,plural_forms FROM quantity_units "
-                "WHERE active=1 ORDER BY name COLLATE NOCASE"
+                "WHERE active=1 ORDER BY name COLLATE NOCASE",
             ),
-            "barcodes": await rows(
-                "SELECT product_id,barcodes FROM product_barcodes_comma_separated"
+            "barcodes": await db.rows(
+                self.session, "SELECT product_id,barcodes FROM product_barcodes_comma_separated"
             ),
-            "conversions": await rows(
+            "conversions": await db.rows(
+                self.session,
                 "SELECT product_id,from_qu_id,to_qu_id,factor,to_qu_name,to_qu_name_plural "
-                "FROM cache__quantity_unit_conversions_resolved"
+                "FROM cache__quantity_unit_conversions_resolved",
             ),
             "fields": await custom_data.fields(
                 self.session, "shopping_list", columns=custom_data.EDITOR_COLUMNS

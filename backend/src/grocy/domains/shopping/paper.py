@@ -11,7 +11,6 @@ from typing import Any
 from urllib.parse import quote
 
 from fastapi.responses import StreamingResponse
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
@@ -21,6 +20,7 @@ from grocy.core.client_defaults import client_defaults
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.core.php_values import empty, truthy
+from grocy.db import rows as db
 from grocy.domains.custom_data import service as custom_data
 from grocy.domains.files.service import FilesService
 from grocy.domains.printing.assets import print_font_styles
@@ -128,10 +128,6 @@ class ShoppingPaper:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def _rows(self, sql: str, **parameters: Any) -> list[dict]:
-        rows = await self.session.execute(text(sql), parameters)
-        return [dict(row) for row in rows.mappings()]
-
     async def document(
         self,
         list_id: int,
@@ -147,21 +143,23 @@ class ShoppingPaper:
     ) -> str:
         list_binding: int | str | None = list_id
         if native_query is None:
-            lists = await self._rows("SELECT * FROM shopping_lists_view WHERE id=:id", id=list_id)
+            lists = await db.rows(
+                self.session, "SELECT * FROM shopping_lists_view WHERE id=:id", {"id": list_id}
+            )
             if not lists:
                 raise NotFoundError(f"Shopping list {list_id} not found")
             shopping = lists[0]
         else:
             selected, list_binding = native_list_selection(native_query)
-            lists = await self._rows(
-                "SELECT * FROM shopping_lists_view ORDER BY name COLLATE NOCASE"
+            lists = await db.rows(
+                self.session, "SELECT * FROM shopping_lists_view ORDER BY name COLLATE NOCASE"
             )
             shopping = next(
                 (row for row in lists if loose_equals(row["id"], selected)),
                 {"name": None, "description": None},
             )
-        stored = await self._rows(
-            "SELECT key,value FROM user_settings WHERE user_id=:id", id=user_id
+        stored = await db.rows(
+            self.session, "SELECT key,value FROM user_settings WHERE user_id=:id", {"id": user_id}
         )
         preferences = {
             **client_defaults()["user_settings"],
@@ -170,12 +168,13 @@ class ShoppingPaper:
         }
         tr = translator(locale)
 
-        items = await self._rows(
+        items = await db.rows(
+            self.session,
             "SELECT * FROM uihelper_shopping_list WHERE shopping_list_id=:id "
             "ORDER BY product_name COLLATE NOCASE",
-            id=list_binding,
+            {"id": list_binding},
         )
-        units = await self._rows("SELECT * FROM quantity_units")
+        units = await db.rows(self.session, "SELECT * FROM quantity_units")
         fields = []
         values = {}
         if layout == "table":

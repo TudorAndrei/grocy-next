@@ -2,7 +2,6 @@
 
 from typing import Any
 
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.php import (
@@ -14,6 +13,7 @@ from grocy.compatibility.php import (
 )
 from grocy.compatibility.sanitizer import render_html
 from grocy.core.time import server_timestamp
+from grocy.db import rows as db
 from grocy.domains.stock.service import StockService
 
 
@@ -32,14 +32,10 @@ async def mealplan_calendar(session: AsyncSession, parameters: dict[Any, Any]) -
     bindings = {"start": start, "before": f"-{days} days", "after": f"+{days} days"}
     timespan = "day BETWEEN DATE(:start,:before) AND DATE(:start,:after)"
 
-    async def rows(statement: str, values: dict[str, Any] | None = None) -> list[dict[str, Any]]:
-        result = await session.execute(text(statement), values or {})
-        return [dict(row) for row in result.mappings()]
-
-    recipes = await rows("SELECT * FROM recipes WHERE type='normal'")
+    recipes = await db.rows(session, "SELECT * FROM recipes WHERE type='normal'")
     stock = StockService(session)
     events = []
-    for entry in await rows("SELECT * FROM meal_plan WHERE " + timespan, bindings):
+    for entry in await db.rows(session, "SELECT * FROM meal_plan WHERE " + timespan, bindings):
         recipe = find(recipes, "id", entry["recipe_id"])
         product_details = None
         if entry["product_id"] is not None:
@@ -62,7 +58,8 @@ async def mealplan_calendar(session: AsyncSession, parameters: dict[Any, Any]) -
                 "product_details": product_details,
             }
         )
-    weeks = await rows(
+    weeks = await db.rows(
+        session,
         "SELECT * FROM recipes WHERE type='mealplan-week' "
         "AND name=LTRIM(STRFTIME('%Y-%W',DATE(:start)),'0')",
         {"start": start},
@@ -77,18 +74,24 @@ async def mealplan_calendar(session: AsyncSession, parameters: dict[Any, Any]) -
         "days": days,
         "events": events,
         "recipes": recipes,
-        "internal_recipes": await rows(
-            "SELECT * FROM recipes WHERE id" + internal + "id=:week_id", recipe_bindings
+        "internal_recipes": await db.rows(
+            session, "SELECT * FROM recipes WHERE id" + internal + "id=:week_id", recipe_bindings
         ),
-        "recipes_resolved": await rows(
+        "recipes_resolved": await db.rows(
+            session,
             "SELECT * FROM recipes_resolved WHERE recipe_id" + internal + "recipe_id=:week_id",
             recipe_bindings,
         ),
-        "products": await rows("SELECT * FROM products ORDER BY name COLLATE NOCASE"),
-        "units": await rows("SELECT * FROM quantity_units ORDER BY name COLLATE NOCASE"),
-        "conversions": await rows("SELECT * FROM cache__quantity_unit_conversions_resolved"),
-        "sections": await rows("SELECT * FROM meal_plan_sections ORDER BY sort_number"),
-        "used_sections": await rows(
+        "products": await db.rows(session, "SELECT * FROM products ORDER BY name COLLATE NOCASE"),
+        "units": await db.rows(
+            session, "SELECT * FROM quantity_units ORDER BY name COLLATE NOCASE"
+        ),
+        "conversions": await db.rows(
+            session, "SELECT * FROM cache__quantity_unit_conversions_resolved"
+        ),
+        "sections": await db.rows(session, "SELECT * FROM meal_plan_sections ORDER BY sort_number"),
+        "used_sections": await db.rows(
+            session,
             "SELECT * FROM meal_plan_sections WHERE id IN "
             "(SELECT section_id FROM meal_plan WHERE " + timespan + ") ORDER BY sort_number",
             bindings,
