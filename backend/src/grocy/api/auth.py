@@ -3,13 +3,14 @@
 import base64
 import json
 import os
+from dataclasses import dataclass
 from typing import Annotated, Any
 
 from fastapi import Depends, Header, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.exc import NoResultFound
 
-from grocy.api.downloads import is_downloadable
+from grocy.api.downloads import link_permission
 from grocy.api.permissions import require_request_permission
 from grocy.api.session import get_db_session
 from grocy.compatibility.auth import select_key, select_session
@@ -80,7 +81,7 @@ async def _download_token_actor(request: Request, session: AsyncSession) -> Acto
         return None
     path = api_path(request)
     path_and_query = f"{path}?{rest}" if rest else path
-    if not is_downloadable(request.app, path_and_query):
+    if link_permission(request.app, path_and_query) is None:
         return None
     user_id = download_links.verify(token, path_and_query)
     if user_id is None:
@@ -248,7 +249,7 @@ def _extension_key(candidate: Any) -> str | None:
     return candidate
 
 
-async def require_api_key(
+async def _legacy_actor(
     request: Request,
     session: Annotated[AsyncSession, Depends(get_db_session)],
     _documented_key: DocumentedKeyHeader = None,
@@ -258,7 +259,7 @@ async def require_api_key(
     return actor
 
 
-async def authenticated_api_key(
+async def _signed_in_actor(
     request: Request,
     session: Annotated[AsyncSession, Depends(get_db_session)],
     _documented_key: DocumentedKeyHeader = None,
@@ -267,5 +268,30 @@ async def authenticated_api_key(
     return await authenticate_request(request, session)
 
 
-CurrentActor = Annotated[Actor, Depends(require_api_key)]
-AuthenticatedActor = Annotated[Actor, Depends(authenticated_api_key)]
+@dataclass(frozen=True, slots=True)
+class RoutePermission:
+    """The permissions that a v2 route needs, checked in order after sign-in."""
+
+    names: tuple[str, ...]
+
+    async def __call__(
+        self,
+        request: Request,
+        session: Annotated[AsyncSession, Depends(get_db_session)],
+        _documented_key: DocumentedKeyHeader = None,
+    ) -> Actor:
+        actor = await authenticate_request(request, session)
+        for name in self.names:
+            actor.require(name)
+        return actor
+
+
+def allowed(*permissions: str) -> Any:
+    """The actor of a v2 route that needs all these permissions."""
+    return Depends(RoutePermission(permissions))
+
+
+# A legacy /api route: the permission comes from the path table in api/permissions.py.
+LegacyActor = Annotated[Actor, Depends(_legacy_actor)]
+# Any signed-in actor: v2 routes without a permission, and native controllers.
+AuthenticatedActor = Annotated[Actor, Depends(_signed_in_actor)]

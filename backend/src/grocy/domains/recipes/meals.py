@@ -23,7 +23,6 @@ async def consume_meal(session: AsyncSession, actor: Actor, entry_id: int) -> di
         raise NotFoundError("Meal plan entry not found")
     if entry.done:
         raise GrocyError("Meal is already completed", code="invalid_state")
-    actor.require("STOCK_CONSUME")
     result: Any
     if entry.type == "recipe" and entry.recipe_id:
         result = await RecipesService(session).consume(

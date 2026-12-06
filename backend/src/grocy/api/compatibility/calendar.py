@@ -12,7 +12,7 @@ from grocy.domains.calendar.service import CalendarService
 router = APIRouter(tags=["calendar"])
 
 
-@router.get("/api/calendar/ical", dependencies=[downloadable()])
+@router.get("/api/calendar/ical", dependencies=[downloadable(link_permission="")])
 async def calendar_ical(
     request: Request, actor: AuthenticatedActor, session: DbSession
 ) -> Response:

@@ -1,4 +1,7 @@
-"""Which GET routes a short-lived download link may open: the routes marked downloadable."""
+"""Which GET routes a short-lived download link may open: the routes marked downloadable.
+
+A marked route also states the permission that an actor needs to create a link to it.
+"""
 
 from dataclasses import dataclass
 
@@ -11,21 +14,22 @@ from starlette.routing import Match
 @dataclass(frozen=True)
 class _Downloadable:
     queries: frozenset[str]
+    link_permission: str
 
     async def __call__(self) -> None:
         return None
 
 
-def downloadable(*queries: str) -> params.Depends:
+def downloadable(*queries: str, link_permission: str) -> params.Depends:
     """Mark a GET route for download links, with the exact query strings it accepts."""
-    return Depends(_Downloadable(frozenset({"", *queries})))
+    return Depends(_Downloadable(frozenset({"", *queries}), link_permission))
 
 
-def is_downloadable(app: Starlette, path_and_query: str) -> bool:
-    """Whether the route that answers this GET is downloadable with this exact query."""
+def link_permission(app: Starlette, path_and_query: str) -> str | None:
+    """The permission to link to the route that answers this GET; None if it has no link."""
     path, _, query = path_and_query.partition("?")
     if ".." in path.split("/"):
-        return False
+        return None
     scope = {"type": "http", "method": "GET", "path": path}
     for route in iter_route_contexts(app.router.routes):
         if route.matches(scope)[0] is not Match.FULL:
@@ -34,5 +38,12 @@ def is_downloadable(app: Starlette, path_and_query: str) -> bool:
         markers = (
             [d.dependency for d in original.dependencies] if isinstance(original, APIRoute) else []
         )
-        return any(isinstance(m, _Downloadable) and query in m.queries for m in markers)
-    return False
+        return next(
+            (
+                m.link_permission
+                for m in markers
+                if isinstance(m, _Downloadable) and query in m.queries
+            ),
+            None,
+        )
+    return None

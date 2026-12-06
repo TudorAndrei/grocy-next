@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Request, Response
 
-from grocy.api.auth import CurrentActor
+from grocy.api.auth import LegacyActor
 from grocy.api.session import DbSession
 from grocy.compatibility.input import database_errors, json_body
 from grocy.compatibility.php import PhpJSONResponse
@@ -11,7 +11,7 @@ router = APIRouter(tags=["objects"])
 
 @router.get("/api/objects/{entity}")
 async def list_objects(
-    entity: str, request: Request, _actor: CurrentActor, session: DbSession
+    entity: str, request: Request, _actor: LegacyActor, session: DbSession
 ) -> Response:
     return PhpJSONResponse(
         await GenericObjectsService(session).read_objects(
@@ -22,7 +22,7 @@ async def list_objects(
 
 @router.post("/api/objects/{entity}")
 async def create_object(
-    entity: str, request: Request, _actor: CurrentActor, session: DbSession
+    entity: str, request: Request, _actor: LegacyActor, session: DbSession
 ) -> dict[str, str]:
     async with database_errors(session):
         service = GenericObjectsService(session)
@@ -32,14 +32,14 @@ async def create_object(
 
 @router.get("/api/objects/{entity}/{object_id}")
 async def get_object(
-    entity: str, object_id: str, _actor: CurrentActor, session: DbSession
+    entity: str, object_id: str, _actor: LegacyActor, session: DbSession
 ) -> Response:
     return PhpJSONResponse(await GenericObjectsService(session).read_objects(entity, object_id))
 
 
 @router.put("/api/objects/{entity}/{object_id}", status_code=204)
 async def update_object(
-    entity: str, object_id: str, request: Request, _actor: CurrentActor, session: DbSession
+    entity: str, object_id: str, request: Request, _actor: LegacyActor, session: DbSession
 ) -> Response:
     async with database_errors(session):
         service = GenericObjectsService(session)
@@ -50,7 +50,7 @@ async def update_object(
 
 @router.delete("/api/objects/{entity}/{object_id}", status_code=204)
 async def delete_object(
-    entity: str, object_id: str, _actor: CurrentActor, session: DbSession
+    entity: str, object_id: str, _actor: LegacyActor, session: DbSession
 ) -> Response:
     async with database_errors(session, status_code=500):
         await GenericObjectsService(session).delete_entity(entity, object_id)

@@ -6,7 +6,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
 
-from grocy.api.auth import AuthenticatedActor, CurrentActor
+from grocy.api.auth import AuthenticatedActor, allowed
 from grocy.api.filtered_body import FilteredBody, FilteredBodyRoute
 from grocy.api.legacy_http import decode_route_arguments
 from grocy.api.session import DbSession
@@ -20,6 +20,7 @@ from grocy.api.v2.schemas import (
     Row,
     UserField,
 )
+from grocy.core.actor import Actor
 from grocy.domains.recipes.forms import recipe_form_context, recipe_ingredient_context
 from grocy.domains.recipes.presentation import (
     RecipeListItem,
@@ -98,7 +99,7 @@ async def get_recipe_view(
 @router.get("/recipes/{recipe_id}/fulfillment", dependencies=_decoded)
 async def scaled_recipe_fulfillment(
     recipe_id: int,
-    _actor: CurrentActor,
+    _actor: Annotated[Actor, allowed("RECIPES")],
     session: DbSession,
     servings: Annotated[Decimal | None, Query()] = None,
 ) -> dict[str, Any]:
@@ -108,7 +109,7 @@ async def scaled_recipe_fulfillment(
 @router.post("/recipes/{recipe_id}/consume", status_code=204, dependencies=_decoded)
 async def scaled_recipe_consume(
     recipe_id: int,
-    actor: CurrentActor,
+    actor: Annotated[Actor, allowed("STOCK_CONSUME")],
     session: DbSession,
     servings: Annotated[Decimal | None, Query()] = None,
 ) -> Response:
@@ -119,7 +120,7 @@ async def scaled_recipe_consume(
 
 async def scaled_recipe_add_missing(
     recipe_id: int,
-    _actor: CurrentActor,
+    _actor: Annotated[Actor, allowed("SHOPPINGLIST_ITEMS_ADD")],
     session: DbSession,
     body: RecipeShoppingBody | None = None,
     servings: Annotated[Decimal | None, Query()] = None,
@@ -146,7 +147,7 @@ router.add_api_route(
 @router.post("/recipes")
 async def create_recipe(
     body: RecipeCreateBody,
-    _actor: CurrentActor,
+    _actor: Annotated[Actor, allowed("RECIPES")],
     session: DbSession,
 ) -> dict[str, Any]:
     recipes = RecipesService(session)

@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Response
 from pydantic import BaseModel
 
-from grocy.api.auth import AuthenticatedActor, CurrentActor
+from grocy.api.auth import AuthenticatedActor
 from grocy.api.session import DbSession
 from grocy.api.v2.schemas import IdName
 from grocy.domains.products import lookups
@@ -29,7 +29,7 @@ class ShoppingSettingsContext(BaseModel):
 # complete settings map are open-ended by design.
 @router.put("/user/settings")
 async def put_user_settings(
-    body: dict[str, Any], actor: CurrentActor, session: DbSession
+    body: dict[str, Any], actor: AuthenticatedActor, session: DbSession
 ) -> dict[str, Any]:
     saved = await user_settings.save_settings(session, actor.user_id, body)
     await session.commit()
@@ -37,7 +37,7 @@ async def put_user_settings(
 
 
 @router.delete("/user/settings", status_code=204)
-async def delete_user_settings(actor: CurrentActor, session: DbSession) -> Response:
+async def delete_user_settings(actor: AuthenticatedActor, session: DbSession) -> Response:
     await user_settings.delete_settings(session, actor.user_id)
     await session.commit()
     return Response(status_code=204)

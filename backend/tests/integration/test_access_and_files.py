@@ -426,3 +426,11 @@ def test_named_file_links_accept_session_and_key_credentials_under_a_prefix(
     assert client.head(link).status_code == 200
     client.cookies.clear()
     assert client.get(link, follow_redirects=False).status_code == 302
+
+
+def test_legacy_object_permission_does_not_depend_on_the_object_id_text(client, user_headers):
+    shopping_delete = user_headers([22])
+    response = client.delete("/api/objects/shopping_list/meal-plan", headers=shopping_delete)
+    assert response.json() == {"error_message": "Object not found"}
+    no_permission = user_headers([])
+    assert client.delete("/api/objects/shopping_list/1", headers=no_permission).status_code == 403

@@ -11,8 +11,7 @@ from fastapi import Request, Response
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, model_validator
 
-from grocy.api.auth import authenticate_request
-from grocy.api.permissions import require_request_permission
+from grocy.api.auth import RoutePermission
 from grocy.api.session import get_db_session
 from grocy.compatibility.php import has_json_content_type, parse_request_body
 from grocy.core.errors import GrocyError
@@ -56,12 +55,16 @@ class FilteredBodyRoute(APIRoute):
         original = super().get_route_handler()
         if self.body_field is None:
             return original
+        gate = next(
+            dependency.call
+            for dependency in self.dependant.dependencies
+            if isinstance(dependency.call, RoutePermission)
+        )
 
         async def handle(request: Request) -> Response:
             async with aclosing(get_db_session(request)) as sessions:
                 session = await anext(sessions)
-                actor = await authenticate_request(request, session)
-                require_request_permission(request, actor)
+                actor = await gate(request, session)
                 with bound(request, session, actor):
                     if not has_json_content_type(request):
                         raise GrocyError("Bad Content-Type")

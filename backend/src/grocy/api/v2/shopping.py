@@ -1,11 +1,11 @@
 from decimal import Decimal
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from grocy.api.auth import AuthenticatedActor, CurrentActor
+from grocy.api.auth import AuthenticatedActor, allowed
 from grocy.api.locale import request_locale
 from grocy.api.session import DbSession
 from grocy.api.v2.schemas import (
@@ -18,6 +18,7 @@ from grocy.api.v2.schemas import (
     StockBooking,
     UnitConversion,
 )
+from grocy.core.actor import Actor
 from grocy.domains.shopping.pages import ShoppingPages
 from grocy.domains.shopping.paper import ShoppingPaper
 from grocy.domains.shopping.service import DEFAULT_SHOPPING_LIST_ID, ShoppingService
@@ -289,11 +290,10 @@ async def get_shopping_list(
 @router.post("/shopping-lists/items")
 async def add_shopping_item(
     body: ShoppingAddBody,
-    actor: CurrentActor,
+    actor: Annotated[Actor, allowed("SHOPPINGLIST", "SHOPPINGLIST_ITEMS_ADD")],
     session: DbSession,
 ) -> AddedShoppingItem:
     shopping = ShoppingService(session)
-    actor.require("SHOPPINGLIST_ITEMS_ADD")
     item = await shopping.add_item(
         body.product_id,
         body.amount,
@@ -309,12 +309,10 @@ async def add_shopping_item(
 async def purchase_shopping_item(
     shopping_list_id: int,
     item_id: int,
-    actor: AuthenticatedActor,
+    actor: Annotated[Actor, allowed("STOCK_PURCHASE", "SHOPPINGLIST_ITEMS_DELETE")],
     session: DbSession,
 ) -> ShoppingPurchase:
     shopping = ShoppingService(session)
-    actor.require("STOCK_PURCHASE")
-    actor.require("SHOPPINGLIST_ITEMS_DELETE")
     result = await shopping.purchase_item(actor, shopping_list_id, item_id)
     await session.commit()
     return ShoppingPurchase.model_validate(result)

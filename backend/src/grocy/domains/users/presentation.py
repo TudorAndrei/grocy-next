@@ -5,7 +5,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.lessql import query_parameters
-from grocy.compatibility.php import filter_int, loose_equals
+from grocy.compatibility.php import filter_int
 from grocy.core.actor import Actor
 from grocy.core.config import OPEN_MODES, get_settings
 from grocy.core.errors import NotFoundError
@@ -41,7 +41,6 @@ class UsersPresentation:
         }
 
     async def overview(self, actor: Actor) -> dict[str, Any]:
-        actor.require("USERS_READ")
         flags = self._flags()
         return {
             "users": await db.rows(self.session, "SELECT * FROM users_dto ORDER BY username"),
@@ -53,13 +52,6 @@ class UsersPresentation:
         }
 
     async def form(self, actor: Actor, user_id: str | None) -> dict[str, Any]:
-        actor.require(
-            "USERS_CREATE"
-            if user_id is None
-            else "USERS_EDIT_SELF"
-            if loose_equals(user_id, actor.user_id)
-            else "USERS_EDIT"
-        )
         user = None if user_id is None else await self._user(user_id)
         return {
             "user": user,
@@ -72,7 +64,6 @@ class UsersPresentation:
         }
 
     async def permissions(self, actor: Actor, user_id: str) -> dict[str, Any]:
-        actor.require("USERS_READ")
         return {
             "user": await self._user(user_id),
             "permissions": await db.rows(

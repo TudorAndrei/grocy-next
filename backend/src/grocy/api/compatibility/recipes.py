@@ -2,7 +2,7 @@ from typing import Any
 
 from fastapi import APIRouter, Request, Response
 
-from grocy.api.auth import CurrentActor
+from grocy.api.auth import LegacyActor
 from grocy.api.locale import request_locale
 from grocy.api.session import DbSession
 from grocy.compatibility.lessql import query_parameters, query_rows
@@ -16,7 +16,7 @@ router = APIRouter(tags=["recipes"])
 
 @router.get("/api/recipes/fulfillment")
 async def recipes_fulfillment(
-    request: Request, _actor: CurrentActor, session: DbSession
+    request: Request, _actor: LegacyActor, session: DbSession
 ) -> Response:
     return PhpJSONResponse(
         await query_rows(
@@ -31,7 +31,7 @@ async def recipes_fulfillment(
 @router.get("/api/recipes/{recipe_id}/fulfillment")
 async def recipe_fulfillment(
     recipe_id: str,
-    _actor: CurrentActor,
+    _actor: LegacyActor,
     session: DbSession,
 ) -> Response:
     rows = await query_rows(
@@ -45,7 +45,7 @@ async def recipe_fulfillment(
 @router.post("/api/recipes/{recipe_id}/consume", status_code=204)
 async def recipe_consume(
     recipe_id: str,
-    actor: CurrentActor,
+    actor: LegacyActor,
     session: DbSession,
 ) -> Response:
     await RecipesService(session).consume_resolved(actor, recipe_id)
@@ -57,7 +57,7 @@ async def recipe_consume(
 async def recipe_add_missing(
     recipe_id: str,
     request: Request,
-    _actor: CurrentActor,
+    _actor: LegacyActor,
     session: DbSession,
 ) -> Response:
     values = await request_body(request)
@@ -68,7 +68,7 @@ async def recipe_add_missing(
 
 @router.post("/api/recipes/{recipe_id}/copy")
 async def recipe_copy(
-    recipe_id: str, request: Request, actor: CurrentActor, session: DbSession
+    recipe_id: str, request: Request, actor: LegacyActor, session: DbSession
 ) -> dict[str, Any]:
     locale = await request_locale(request, session, actor.user_id)
     created = await RecipesService(session).copy(recipe_id, translator(locale)("Copy of %s"))

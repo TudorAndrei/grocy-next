@@ -1,16 +1,18 @@
 """Users, permissions and API keys."""
 
 from datetime import datetime
+from typing import Annotated
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel
 
-from grocy.api.auth import AuthenticatedActor, CurrentActor
+from grocy.api.auth import AuthenticatedActor, allowed
 from grocy.api.session import DbSession
 from grocy.api.v2.schemas import FieldValues, Row, SqlValue, UserField, UserFieldValue, UserRow
 from grocy.compatibility.input import database_errors
 from grocy.compatibility.lessql import query_parameters
-from grocy.compatibility.php import argument_error
+from grocy.compatibility.php import argument_error, loose_equals
+from grocy.core.actor import Actor
 from grocy.core.permissions import PERMISSIONS
 from grocy.domains.users import credentials
 from grocy.domains.users.presentation import UsersPresentation
@@ -97,8 +99,9 @@ async def own_permissions(actor: AuthenticatedActor) -> dict[str, bool]:
 
 
 @router.get("/api-keys")
-async def list_keys(actor: CurrentActor, session: DbSession) -> list[ApiKeyRow]:
-    actor.require("ADMIN")
+async def list_keys(
+    actor: Annotated[Actor, allowed("ADMIN")], session: DbSession
+) -> list[ApiKeyRow]:
     return [
         ApiKeyRow(
             id=row.id,
@@ -111,8 +114,9 @@ async def list_keys(actor: CurrentActor, session: DbSession) -> list[ApiKeyRow]:
 
 
 @router.post("/api-keys")
-async def create_key(body: CreateKey, actor: CurrentActor, session: DbSession) -> CreatedKey:
-    actor.require("ADMIN")
+async def create_key(
+    body: CreateKey, actor: Annotated[Actor, allowed("ADMIN")], session: DbSession
+) -> CreatedKey:
     row = await credentials.create_user_key(
         session, body.user_id, description=body.description, expires=body.expires
     )
@@ -121,21 +125,35 @@ async def create_key(body: CreateKey, actor: CurrentActor, session: DbSession) -
 
 
 @router.delete("/api-keys/{key_id}")
-async def delete_key(key_id: int, actor: CurrentActor, session: DbSession) -> Response:
-    actor.require("ADMIN")
+async def delete_key(
+    key_id: int, actor: Annotated[Actor, allowed("ADMIN")], session: DbSession
+) -> Response:
     await credentials.delete_key(session, key_id, current_key=actor.api_key)
     await session.commit()
     return Response(status_code=204)
 
 
 @router.get("/users/overview", tags=["users"])
-async def users_overview(actor: AuthenticatedActor, session: DbSession) -> UsersOverview:
+async def users_overview(
+    actor: Annotated[Actor, allowed("USERS_READ")], session: DbSession
+) -> UsersOverview:
     return UsersOverview.model_validate(await UsersPresentation(session).overview(actor))
+
+
+async def _user_editor(user_id: str, actor: AuthenticatedActor) -> Actor:
+    """Creating a user, editing oneself and editing another user are separate permissions."""
+    if user_id == "new":
+        actor.require("USERS_CREATE")
+    elif loose_equals(user_id, actor.user_id):
+        actor.require("USERS_EDIT_SELF")
+    else:
+        actor.require("USERS_EDIT")
+    return actor
 
 
 @router.get("/users/{user_id}/form-context", tags=["users"])
 async def user_form_context(
-    user_id: str, actor: AuthenticatedActor, session: DbSession
+    user_id: str, actor: Annotated[Actor, Depends(_user_editor)], session: DbSession
 ) -> UserFormContext:
     return UserFormContext.model_validate(
         await UsersPresentation(session).form(actor, None if user_id == "new" else user_id)
@@ -144,7 +162,7 @@ async def user_form_context(
 
 @router.get("/users/{user_id}/permissions-context", tags=["users"])
 async def user_permissions_context(
-    user_id: str, actor: AuthenticatedActor, session: DbSession
+    user_id: str, actor: Annotated[Actor, allowed("USERS_READ")], session: DbSession
 ) -> UserPermissionsContext:
     return UserPermissionsContext.model_validate(
         await UsersPresentation(session).permissions(actor, user_id)

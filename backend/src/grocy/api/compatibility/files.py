@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import HTMLResponse, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
-from grocy.api.auth import AuthenticatedActor, CurrentActor
+from grocy.api.auth import AuthenticatedActor, LegacyActor
 from grocy.api.downloads import downloadable
 from grocy.api.locale import request_locale
 from grocy.api.session import DbSession
@@ -68,12 +68,12 @@ async def _grocy_file(request: Request, group: str, file_name: str, *, named: bo
     return response
 
 
-@router.get("/api/files/{group}/{file_name}", dependencies=[downloadable()])
+@router.get("/api/files/{group}/{file_name}", dependencies=[downloadable(link_permission="")])
 @router.head("/api/files/{group}/{file_name}", include_in_schema=False)
 @router.put("/api/files/{group}/{file_name}")
 @router.delete("/api/files/{group}/{file_name}")
 async def file_request(
-    group: str, file_name: str, request: Request, _actor: CurrentActor, session: DbSession
+    group: str, file_name: str, request: Request, _actor: LegacyActor, session: DbSession
 ) -> Response:
     await session.rollback()
     if request.method == "PUT":

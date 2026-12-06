@@ -6,10 +6,10 @@ from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from grocy.api.auth import CurrentActor
-from grocy.api.downloads import is_downloadable
-from grocy.api.permissions import request_permission
+from grocy.api.auth import AuthenticatedActor, allowed
+from grocy.api.downloads import link_permission
 from grocy.core import download_links
+from grocy.core.actor import Actor
 from grocy.core.cache_control import LONG_CACHE
 from grocy.core.errors import GrocyError
 from grocy.domains.files import storage
@@ -31,7 +31,7 @@ class DownloadLink(BaseModel):
 async def get_file(
     group: str,
     file_name: str,
-    _actor: CurrentActor,
+    _actor: AuthenticatedActor,
     best_fit_width: Annotated[int | None, Query(gt=0, le=4096)] = None,
     best_fit_height: Annotated[int | None, Query(gt=0, le=4096)] = None,
     force_serve_as: str | None = None,
@@ -54,25 +54,30 @@ async def get_file(
 
 
 @router.put("/files/{group}/{file_name:path}", status_code=204)
-async def put_file(group: str, file_name: str, request: Request, _actor: CurrentActor) -> Response:
+async def put_file(
+    group: str, file_name: str, request: Request, _actor: AuthenticatedActor
+) -> Response:
     await storage.write(APP_FILES, group, file_name, request.stream())
     return Response(status_code=204)
 
 
 @router.delete("/files/{group}/{file_name:path}", status_code=204)
-async def delete_file(group: str, file_name: str, _actor: CurrentActor) -> Response:
+async def delete_file(group: str, file_name: str, _actor: AuthenticatedActor) -> Response:
     await storage.remove(APP_FILES, group, file_name)
     return Response(status_code=204)
 
 
 @router.post("/download-links")
 async def create_download_link(
-    body: DownloadLinkRequest, request: Request, actor: CurrentActor
+    body: DownloadLinkRequest,
+    request: Request,
+    actor: Annotated[Actor, allowed("MASTER_DATA_EDIT")],
 ) -> DownloadLink:
     """Return a path with a token that works for GET of exactly that path for 60 seconds."""
-    if not is_downloadable(request.app, body.path):
+    permission = link_permission(request.app, body.path)
+    if permission is None:
         raise GrocyError("This path cannot be downloaded with a link", status_code=400)
-    actor.require(request_permission(body.path.split("?", 1)[0], user_id=actor.user_id))
+    actor.require(permission)
     token, expires = download_links.issue(actor.user_id, body.path)
     separator = "&" if "?" in body.path else "?"
     return DownloadLink(

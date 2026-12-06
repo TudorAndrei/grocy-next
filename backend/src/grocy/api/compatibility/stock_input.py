@@ -7,7 +7,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import Depends, Request
 
-from grocy.api.auth import AuthenticatedActor, CurrentActor
+from grocy.api.auth import AuthenticatedActor, LegacyActor
 from grocy.api.session import DbSession
 from grocy.compatibility.input import json_body
 from grocy.compatibility.php import (
@@ -212,7 +212,7 @@ class ShoppingBody:
     qu_id: Any = -1
 
 
-async def shopping_body(request: Request, _actor: CurrentActor) -> ShoppingBody:
+async def shopping_body(request: Request, _actor: LegacyActor) -> ShoppingBody:
     values = body_array(await request_body(request, caught=True))
     body = ShoppingBody()
     for name in ("list_id", "product_id", "product_amount"):

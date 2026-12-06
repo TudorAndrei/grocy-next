@@ -3,7 +3,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.api.auth import AuthenticatedActor, CurrentActor
+from grocy.api.auth import AuthenticatedActor, LegacyActor
 from grocy.api.compatibility.stock_input import (
     EditInput,
     ShoppingInput,
@@ -41,14 +41,14 @@ router = APIRouter(tags=["stock"])
 
 
 @router.get("/api/stock")
-async def stock_overview(_actor: CurrentActor, session: DbSession) -> list[dict[str, Any]]:
+async def stock_overview(_actor: LegacyActor, session: DbSession) -> list[dict[str, Any]]:
     return await StockReads(session).current_stock()
 
 
 @router.get("/api/stock/volatile")
 async def stock_volatile(
     request: Request,
-    _actor: CurrentActor,
+    _actor: LegacyActor,
     session: DbSession,
 ) -> dict[str, Any]:
     value = query_parameters(request.scope["query_string"]).get("due_soon_days")
@@ -57,7 +57,7 @@ async def stock_volatile(
 
 
 @router.get("/api/stock/entry/{entry_id}")
-async def stock_get_entry(entry_id: str, _actor: CurrentActor, session: DbSession) -> Response:
+async def stock_get_entry(entry_id: str, _actor: LegacyActor, session: DbSession) -> Response:
     rows = await query_rows(
         session,
         "stock",
@@ -110,7 +110,7 @@ async def _label_details(stock: StockReads, product_id: int) -> dict[str, Any]:
 
 @router.get("/api/stock/entry/{entry_id}/printlabel")
 async def stock_entry_printlabel(
-    entry_id: str, request: Request, actor: CurrentActor, session: DbSession
+    entry_id: str, request: Request, actor: LegacyActor, session: DbSession
 ) -> Response:
     entry = await stock_entry_row(session, entry_id)
     if entry is None:
@@ -129,9 +129,7 @@ async def stock_entry_printlabel(
 
 
 @router.get("/api/stock/products/{product_id}")
-async def stock_product(
-    product_id: str, _actor: CurrentActor, session: DbSession
-) -> dict[str, Any]:
+async def stock_product(product_id: str, _actor: LegacyActor, session: DbSession) -> dict[str, Any]:
     identity = int_argument(
         product_id, "Grocy\\Services\\StockService::GetProductDetails", "productId"
     )
@@ -140,7 +138,7 @@ async def stock_product(
 
 @router.get("/api/stock/products/{product_id}/locations")
 async def stock_product_locations(
-    product_id: str, request: Request, _actor: CurrentActor, session: DbSession
+    product_id: str, request: Request, _actor: LegacyActor, session: DbSession
 ) -> Response:
     return await _product_stock_rows(
         product_id, request, session, "GetProductStockLocations", next_use=False
@@ -149,7 +147,7 @@ async def stock_product_locations(
 
 @router.get("/api/stock/products/{product_id}/entries")
 async def stock_entries(
-    product_id: str, request: Request, _actor: CurrentActor, session: DbSession
+    product_id: str, request: Request, _actor: LegacyActor, session: DbSession
 ) -> Response:
     return await _product_stock_rows(
         product_id, request, session, "GetProductStockEntries", next_use=True
@@ -169,7 +167,7 @@ async def _product_stock_rows(
 
 @router.get("/api/stock/products/{product_id}/price-history")
 async def stock_price_history(
-    product_id: str, _actor: CurrentActor, session: DbSession
+    product_id: str, _actor: LegacyActor, session: DbSession
 ) -> list[dict]:
     identity = int_argument(
         product_id, "Grocy\\Services\\StockService::GetProductPriceHistory", "productId"
@@ -324,7 +322,7 @@ async def stock_inventory(
 
 @router.get("/api/stock/products/{product_id}/printlabel")
 async def stock_product_printlabel(
-    product_id: str, _actor: CurrentActor, session: DbSession
+    product_id: str, _actor: LegacyActor, session: DbSession
 ) -> Response:
     product = int_argument(
         product_id, "Grocy\\Services\\StockService::GetProductDetails", "productId"
@@ -338,7 +336,7 @@ async def stock_product_printlabel(
 async def stock_merge_products(
     product_id_to_keep: str,
     product_id_to_remove: str,
-    _actor: CurrentActor,
+    _actor: LegacyActor,
     session: DbSession,
 ) -> Response:
     keep, remove = filter_int(product_id_to_keep), filter_int(product_id_to_remove)
@@ -354,7 +352,7 @@ async def stock_merge_products(
 
 
 @router.get("/api/stock/products/by-barcode/{barcode}")
-async def stock_product_by_barcode(barcode: str, _actor: CurrentActor, session: DbSession) -> dict:
+async def stock_product_by_barcode(barcode: str, _actor: LegacyActor, session: DbSession) -> dict:
     stock = StockReads(session)
     identity = await stock.products.id_from_barcode(barcode)
     return await stock.product_details(identity)
@@ -412,7 +410,7 @@ async def stock_inventory_by_barcode(
 
 @router.get("/api/stock/locations/{location_id}/entries")
 async def stock_location_entries(
-    location_id: str, request: Request, _actor: CurrentActor, session: DbSession
+    location_id: str, request: Request, _actor: LegacyActor, session: DbSession
 ) -> Response:
     return PhpJSONResponse(
         await StockReads(session).location_entries(location_id, request.scope["query_string"])
@@ -464,7 +462,7 @@ async def stock_shopping_add_product(body: ShoppingInput, session: DbSession) ->
 
 @router.post("/api/stock/shoppinglist/remove-product", status_code=204)
 async def stock_shopping_remove_product(
-    body: ShoppingInput, actor: CurrentActor, session: DbSession
+    body: ShoppingInput, actor: LegacyActor, session: DbSession
 ) -> Response:
     await ShoppingService(session).remove_product(
         actor.user_id, body.product_id, body.product_amount, shopping_list_id=body.list_id
@@ -474,7 +472,7 @@ async def stock_shopping_remove_product(
 
 
 @router.get("/api/stock/bookings/{booking_id}")
-async def stock_get_booking(booking_id: str, _actor: CurrentActor, session: DbSession) -> Response:
+async def stock_get_booking(booking_id: str, _actor: LegacyActor, session: DbSession) -> Response:
     identity = int_argument(
         booking_id, "Grocy\\Services\\StockService::GetStockBooking", "bookingId"
     )
@@ -492,7 +490,7 @@ async def stock_get_booking(booking_id: str, _actor: CurrentActor, session: DbSe
 
 
 @router.post("/api/stock/bookings/{booking_id}/undo", status_code=204)
-async def stock_undo(booking_id: str, _actor: CurrentActor, session: DbSession) -> Response:
+async def stock_undo(booking_id: str, _actor: LegacyActor, session: DbSession) -> Response:
     identity = int_argument(booking_id, "Grocy\\Services\\StockService::UndoBooking", "bookingId")
     await undo_booking(session, identity)
     await session.commit()
@@ -501,14 +499,14 @@ async def stock_undo(booking_id: str, _actor: CurrentActor, session: DbSession) 
 
 @router.get("/api/stock/transactions/{transaction_id}")
 async def stock_get_transaction(
-    transaction_id: str, _actor: CurrentActor, session: DbSession
+    transaction_id: str, _actor: LegacyActor, session: DbSession
 ) -> Response:
     return PhpJSONResponse(await records.transaction_rows(session, transaction_id))
 
 
 @router.post("/api/stock/transactions/{transaction_id}/undo", status_code=204)
 async def stock_undo_transaction(
-    transaction_id: str, _actor: CurrentActor, session: DbSession
+    transaction_id: str, _actor: LegacyActor, session: DbSession
 ) -> Response:
     await undo_transaction(session, transaction_id)
     await session.commit()
@@ -519,7 +517,7 @@ async def stock_undo_transaction(
 async def stock_external_barcode_lookup(
     request: Request,
     barcode: str,
-    actor: CurrentActor,
+    actor: LegacyActor,
     session: DbSession,
     add: Annotated[str | None, Query()] = None,
 ) -> dict[str, Any] | None:

@@ -1,11 +1,11 @@
 """Meal plan: the calendar, its sections, and meals booked from stock."""
 
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
-from grocy.api.auth import AuthenticatedActor, CurrentActor
+from grocy.api.auth import AuthenticatedActor, allowed
 from grocy.api.session import DbSession
 from grocy.api.v2.schemas import (
     ConversionRow,
@@ -18,6 +18,7 @@ from grocy.api.v2.schemas import (
     StockBooking,
 )
 from grocy.compatibility.lessql import query_parameters
+from grocy.core.actor import Actor
 from grocy.domains.recipes import meals
 from grocy.domains.recipes.calendar import mealplan_calendar
 from grocy.domains.recipes.sections import mealplan_section_editor, mealplan_sections
@@ -103,7 +104,11 @@ class MealPlanSectionEditor(BaseModel):
 
 
 @router.post("/meal-plan/{entry_id}/consume")
-async def consume_meal(entry_id: int, actor: CurrentActor, session: DbSession) -> MealConsumption:
+async def consume_meal(
+    entry_id: int,
+    actor: Annotated[Actor, allowed("RECIPES_MEALPLAN", "STOCK_CONSUME")],
+    session: DbSession,
+) -> MealConsumption:
     result = await meals.consume_meal(session, actor, entry_id)
     await session.commit()
     return MealConsumption.model_validate(result)
@@ -111,9 +116,11 @@ async def consume_meal(entry_id: int, actor: CurrentActor, session: DbSession) -
 
 @router.post("/meal-plan/{entry_id}/shopping-list")
 async def meal_shopping(
-    entry_id: int, body: MealShoppingBody, actor: CurrentActor, session: DbSession
+    entry_id: int,
+    body: MealShoppingBody,
+    actor: Annotated[Actor, allowed("RECIPES_MEALPLAN", "SHOPPINGLIST_ITEMS_ADD")],
+    session: DbSession,
 ) -> MealShoppingResult:
-    actor.require("SHOPPINGLIST_ITEMS_ADD")
     result = await meals.add_meal_to_shopping_list(session, entry_id, body.shopping_list_id)
     await session.commit()
     return MealShoppingResult.model_validate(result)
