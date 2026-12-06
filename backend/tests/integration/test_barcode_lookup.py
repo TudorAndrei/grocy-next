@@ -20,7 +20,7 @@ def test_external_barcode_lookup_returns_product_fields(
             "image_url": "https://images.example/nutella.jpg",
         },
     }
-    with patch("grocy.domains.stock.barcode_lookup.httpx.AsyncClient") as client_cls:
+    with patch("grocy.domains.products.barcode_lookup.httpx.AsyncClient") as client_cls:
         mock_client = AsyncMock()
         mock_client.__aenter__.return_value = mock_client
         mock_client.get = AsyncMock(return_value=_off_response(payload))
@@ -59,7 +59,7 @@ def test_external_barcode_lookup_add_creates_product_and_barcode(
         "status": 1,
         "product": {"product_name": name, "image_url": ""},
     }
-    with patch("grocy.domains.stock.barcode_lookup.httpx.AsyncClient") as client_cls:
+    with patch("grocy.domains.products.barcode_lookup.httpx.AsyncClient") as client_cls:
         mock_client = AsyncMock()
         mock_client.__aenter__.return_value = mock_client
         mock_client.get = AsyncMock(return_value=_off_response(payload))
@@ -88,7 +88,7 @@ def test_external_barcode_lookup_add_creates_product_and_barcode(
 def test_external_barcode_lookup_not_found_returns_null(
     client: TestClient, api_headers: dict[str, str]
 ) -> None:
-    with patch("grocy.domains.stock.barcode_lookup.httpx.AsyncClient") as client_cls:
+    with patch("grocy.domains.products.barcode_lookup.httpx.AsyncClient") as client_cls:
         mock_client = AsyncMock()
         mock_client.__aenter__.return_value = mock_client
         mock_client.get = AsyncMock(
@@ -189,3 +189,31 @@ class AsyncLookup(BaseBarcodeLookupPlugin):
     assert response.json()["name"] == "Async result"
     assert response.json()["__barcode"] == "async-code"
     assert response.json()["description"] == "True"
+
+
+def test_open_food_facts_lookup_uses_a_preset_that_is_not_minus_one(
+    client: TestClient, api_headers: dict[str, str]
+) -> None:
+    # Grocy's plugin keeps every preset that is not -1, also 0, so 0 fails validation.
+    assert (
+        client.put(
+            "/api/user/settings/product_presets_location_id",
+            json={"value": "0"},
+            headers=api_headers,
+        ).status_code
+        == 204
+    )
+    payload = {"status": 1, "product": {"product_name": "Nutella"}}
+    with patch("grocy.domains.products.barcode_lookup.httpx.AsyncClient") as client_cls:
+        mock_client = AsyncMock()
+        mock_client.__aenter__.return_value = mock_client
+        mock_client.get = AsyncMock(return_value=_off_response(payload))
+        client_cls.return_value = mock_client
+        response = client.get(
+            "/api/stock/barcodes/external-lookup/3017620422003",
+            headers=api_headers,
+        )
+    assert response.status_code == 400, response.text
+    assert response.json()["error_message"] == (
+        "Provided location_id (0) is not a valid location id"
+    )

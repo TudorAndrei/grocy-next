@@ -3,7 +3,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.domains.products import lookups
-from grocy.domains.stock.barcode_lookup import barcode_lookup_plugin_name
+from grocy.domains.products.barcode_plugins import barcode_lookup_plugin_name
 from grocy.domains.units.service import PICKER_COLUMNS, UnitsService
 
 

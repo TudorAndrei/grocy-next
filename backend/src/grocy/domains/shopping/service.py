@@ -19,9 +19,9 @@ from grocy.db.models.shopping import ShoppingList, ShoppingListItem
 from grocy.domains.content_editor import editor_document
 from grocy.domains.custom_data import service as custom_data
 from grocy.domains.products import lookups
+from grocy.domains.products.barcode_plugins import barcode_lookup_plugin_name
 from grocy.domains.products.service import ProductsService
 from grocy.domains.stock import records
-from grocy.domains.stock.barcode_lookup import barcode_lookup_plugin_name
 from grocy.domains.stock.bookings import StockBookings
 from grocy.domains.stock.reads import StockReads
 from grocy.domains.stock.types import require_positive

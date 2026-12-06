@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import importlib.util
 import inspect
-import logging
 import re
 import secrets
 import string
@@ -25,8 +23,13 @@ from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError
 from grocy.core.php_values import empty, is_numeric
 from grocy.db.models.catalog import Location, Product, QuantityUnit
+from grocy.domains.products.barcode_plugins import (
+    DEMO,
+    OPEN_FOOD_FACTS,
+    load_plugin,
+    user_plugin_path,
+)
 from grocy.domains.users.service import UsersService
-from grocy.plugins import BaseBarcodeLookupPlugin
 
 _OFF_USER_AGENT = "GrocyOpenFoodFactsBarcodeLookupPlugin/1.0 (https://grocy.info)"
 _IMAGE_USER_AGENT_PREFIX = "Grocy/"
@@ -38,17 +41,12 @@ _REQUIRED = (
     "__qu_factor_purchase_to_stock",
     "__barcode",
 )
-_OPEN_FOOD_FACTS = "OpenFoodFactsBarcodeLookupPlugin"
-
-logger = logging.getLogger(__name__)
 
 
-def _preset_id(value: Any) -> int | None:
-    try:
-        number = int(value)
-    except (TypeError, ValueError):
-        return None
-    return None if number == -1 else number
+def _preset(settings: dict[str, Any], key: str, first_id: int) -> Any:
+    """Grocy's plugins: the user's preset unless it loosely equals -1, else the first row."""
+    value = settings.get(key, -1)
+    return first_id if loose_equals(value, -1) else value
 
 
 def _ascii_name(value: str) -> str:
@@ -100,8 +98,8 @@ async def lookup_open_food_facts(
     if not locations or not units:
         raise GrocyError("No locations or quantity units available for barcode lookup")
 
-    location_id = _preset_id(user_settings.get("product_presets_location_id")) or locations[0].id
-    qu_id = _preset_id(user_settings.get("product_presets_qu_id")) or units[0].id
+    location_id = _preset(user_settings, "product_presets_location_id", locations[0].id)
+    qu_id = _preset(user_settings, "product_presets_qu_id", units[0].id)
 
     return {
         "name": name,
@@ -230,29 +228,6 @@ async def create_product_from_lookup(
     return result
 
 
-_loaded: dict[tuple[Path, int], type[BaseBarcodeLookupPlugin]] = {}
-
-
-def _load_plugin(path: Path, name: str) -> type[BaseBarcodeLookupPlugin]:
-    """The plugin class, executed again only when its file changes."""
-    key = (path, path.stat().st_mtime_ns)
-    if (plugin := _loaded.get(key)) is None:
-        plugin = _loaded[key] = _execute_plugin(path, name)
-    return plugin
-
-
-def _execute_plugin(path: Path, name: str) -> type[BaseBarcodeLookupPlugin]:
-    specification = importlib.util.spec_from_file_location("grocy_user_plugin_" + name, path)
-    if specification is None or specification.loader is None:
-        raise GrocyError(f"Plugin {name} was not found", code=None)
-    module = importlib.util.module_from_spec(specification)
-    specification.loader.exec_module(module)
-    plugin = getattr(module, name, None)
-    if not isinstance(plugin, type) or not issubclass(plugin, BaseBarcodeLookupPlugin):
-        raise GrocyError(f"Plugin {name} must extend BaseBarcodeLookupPlugin", code=None)
-    return plugin
-
-
 async def _plugin_output(
     session: AsyncSession,
     actor: Actor,
@@ -261,10 +236,9 @@ async def _plugin_output(
     locations: list[Location],
     units: list[QuantityUnit],
 ) -> Any:
-    path = get_settings().datapath / "plugins" / (name + ".py")
-    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) and path.is_file():
+    if path := user_plugin_path(name):
         try:
-            plugin_class = await run_in_threadpool(_load_plugin, path, name)
+            plugin_class = await run_in_threadpool(load_plugin, path, name)
             plugin = plugin_class(
                 [
                     {column.key: getattr(row, column.key) for column in Location.__table__.columns}
@@ -285,9 +259,9 @@ async def _plugin_output(
             raise
         except Exception as error:
             raise GrocyError(str(error), code=None) from error
-    if name == _OPEN_FOOD_FACTS:
+    if name == OPEN_FOOD_FACTS:
         return await lookup_open_food_facts(session, actor, barcode)
-    if name == "DemoBarcodeLookupPlugin":
+    if name == DEMO:
         # Grocy's demo plugin answers these two barcodes with no result and an error.
         if barcode == "nothing":
             return None
@@ -297,37 +271,13 @@ async def _plugin_output(
         return {
             "name": "LookedUpProduct_"
             + "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(5)),
-            "location_id": settings.get("product_presets_location_id")
-            if not loose_equals(settings.get("product_presets_location_id", -1), -1)
-            else locations[0].id,
-            "qu_id_purchase": settings.get("product_presets_qu_id")
-            if not loose_equals(settings.get("product_presets_qu_id", -1), -1)
-            else units[0].id,
-            "qu_id_stock": settings.get("product_presets_qu_id")
-            if not loose_equals(settings.get("product_presets_qu_id", -1), -1)
-            else units[0].id,
+            "location_id": _preset(settings, "product_presets_location_id", locations[0].id),
+            "qu_id_purchase": _preset(settings, "product_presets_qu_id", units[0].id),
+            "qu_id_stock": _preset(settings, "product_presets_qu_id", units[0].id),
             "__qu_factor_purchase_to_stock": 1,
             "__barcode": barcode,
         }
     raise GrocyError(f"Plugin {name} was not found", code=None)
-
-
-async def barcode_lookup_plugin_name() -> str:
-    settings = get_settings()
-    name = settings.stock_barcode_lookup_plugin
-    path = settings.datapath / "plugins" / (name + ".py")
-    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) and path.is_file():
-        try:
-            plugin = await run_in_threadpool(_load_plugin, path, name)
-            return php_string(plugin.plugin_name)
-        except Exception:
-            # The pages still render; the lookup itself reports the error.
-            logger.exception("Barcode lookup plugin %s cannot be loaded", name)
-            return ""
-    return {
-        _OPEN_FOOD_FACTS: "Open Food Facts",
-        "DemoBarcodeLookupPlugin": "Demo",
-    }.get(name, "")
 
 
 async def external_barcode_lookup(

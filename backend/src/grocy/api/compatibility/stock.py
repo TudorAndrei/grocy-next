@@ -26,11 +26,11 @@ from grocy.core.errors import GrocyError
 from grocy.core.php_values import empty, is_numeric
 from grocy.db.pinned_schema import SCHEMA
 from grocy.domains.printing.labels import product_label, stock_label
+from grocy.domains.products.barcode_lookup import external_barcode_lookup
 from grocy.domains.products.merge import merge_products
 from grocy.domains.shopping import restock
 from grocy.domains.shopping.service import ShoppingService
 from grocy.domains.stock import records
-from grocy.domains.stock.barcode_lookup import external_barcode_lookup
 from grocy.domains.stock.bookings import StockBookings
 from grocy.domains.stock.entries import stock_entry_row
 from grocy.domains.stock.reads import StockReads
