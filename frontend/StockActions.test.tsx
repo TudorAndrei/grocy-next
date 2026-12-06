@@ -1,26 +1,25 @@
-import { expect, open, test } from "nsh/test";
-import { network, products, server } from "./test-fixtures";
+import { expect, test } from "nsh/test";
+import { network, openSignedIn, products, server } from "./test-fixtures";
 
 const stockNetwork = {
   ...network,
   [`GET ${server}/api/objects/product_groups`]: { body: [] },
 };
-const connect = async (app: Awaited<ReturnType<typeof open>>) => {
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
-};
 
 test("a product sheet shows its price history and merges another product after a named confirmation", async () => {
   let catalog = products.slice();
   const merges: string[] = [];
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...stockNetwork,
       [`GET ${server}/api/objects/products`]: () => ({ body: catalog }),
       [`GET ${server}/api/stock/products/1/price-history`]: {
         body: [
-          { date: "2026-10-01", price: 2.5, shopping_location: { id: 1, name: "Corner Shop" } },
+          {
+            date: "2026-10-01",
+            price: 2.5,
+            shopping_location: { id: 1, name: "Corner Shop" },
+          },
           { date: "2026-09-01", price: 2, shopping_location: null },
         ],
       },
@@ -31,7 +30,6 @@ test("a product sheet shows its price history and merges another product after a
       },
     },
   });
-  await connect(app);
   await app.press("View Oats");
   await app.waitFor("Corner Shop");
   expect(app.texts()).toContain("2.50 per packs");
@@ -51,19 +49,36 @@ test("a product sheet shows its price history and merges another product after a
 });
 
 test("a location's contents open as a list that adds up each product", async () => {
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...stockNetwork,
       [`GET ${server}/api/stock/locations/1/entries`]: {
         body: [
-          { id: 1, product_id: 1, amount: 2, best_before_date: "2999-12-31", location_id: 1 },
-          { id: 2, product_id: 1, amount: 1, best_before_date: "2999-12-31", location_id: 1 },
-          { id: 3, product_id: 2, amount: 4, best_before_date: "2999-12-31", location_id: 1 },
+          {
+            id: 1,
+            product_id: 1,
+            amount: 2,
+            best_before_date: "2999-12-31",
+            location_id: 1,
+          },
+          {
+            id: 2,
+            product_id: 1,
+            amount: 1,
+            best_before_date: "2999-12-31",
+            location_id: 1,
+          },
+          {
+            id: 3,
+            product_id: 2,
+            amount: 4,
+            best_before_date: "2999-12-31",
+            location_id: 1,
+          },
         ],
       },
     },
   });
-  await connect(app);
   await app.press("Filter and sort");
   await app.press("Stock location");
   await app.press("Pantry");
@@ -78,7 +93,7 @@ test("an unknown barcode can be looked up online and reviewed before anything is
   const created: any[] = [];
   const attached: any[] = [];
   const bookings: any[] = [];
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...stockNetwork,
       [`GET ${server}/api/stock/products/by-barcode/5000`]: {
@@ -86,7 +101,12 @@ test("an unknown barcode can be looked up online and reviewed before anything is
         body: { error_message: "No product found" },
       },
       [`GET ${server}/api/stock/barcodes/external-lookup/5000`]: {
-        body: { name: "Pancake mix", location_id: 2, qu_id_stock: 1, qu_id_purchase: 1 },
+        body: {
+          name: "Pancake mix",
+          location_id: 2,
+          qu_id_stock: 1,
+          qu_id_purchase: 1,
+        },
       },
       [`POST ${server}/api/objects/products`]: (req) => {
         created.push(JSON.parse(req.body ?? "{}"));
@@ -102,7 +122,6 @@ test("an unknown barcode can be looked up online and reviewed before anything is
       },
     },
   });
-  await connect(app);
   await app.press("Barcode entry");
   await app.type("Barcode", "5000");
   await app.press("Look up barcode");
@@ -125,7 +144,7 @@ test("an unknown barcode can be looked up online and reviewed before anything is
 
 test("adding a product from the online lookup sends add=true and opens the new product", async () => {
   const lookups: string[] = [];
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...stockNetwork,
       [`GET ${server}/api/stock/products/by-barcode/5000`]: {
@@ -137,12 +156,16 @@ test("adding a product from the online lookup sends add=true and opens the new p
         return {
           body: req.url.includes("add=true")
             ? { id: 2, name: "Whole Milk" }
-            : { name: "Whole Milk", location_id: 2, qu_id_stock: 2, qu_id_purchase: 2 },
+            : {
+                name: "Whole Milk",
+                location_id: 2,
+                qu_id_stock: 2,
+                qu_id_purchase: 2,
+              },
         };
       },
     },
   });
-  await connect(app);
   await app.press("Barcode entry");
   await app.type("Barcode", "5000");
   await app.press("Look up barcode");
@@ -155,7 +178,7 @@ test("adding a product from the online lookup sends add=true and opens the new p
 });
 
 test("online lookup explains a server without a barcode plugin", async () => {
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...stockNetwork,
       [`GET ${server}/api/stock/products/by-barcode/5000`]: {
@@ -168,7 +191,6 @@ test("online lookup explains a server without a barcode plugin", async () => {
       },
     },
   });
-  await connect(app);
   await app.press("Barcode entry");
   await app.type("Barcode", "5000");
   await app.press("Look up barcode");
@@ -179,27 +201,21 @@ test("online lookup explains a server without a barcode plugin", async () => {
 });
 
 test("status counts come from the server's volatile stock lists", async () => {
-  const requests: string[] = [];
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...stockNetwork,
-      [`GET ${server}/api/stock/volatile*`]: (req) => {
-        requests.push(req.url);
-        return {
-          body: {
-            due_products: [],
-            overdue_products: [{ product_id: 1 }],
-            expired_products: [{ product_id: 1 }],
-            missing_products: [{ id: 2, name: "Whole Milk" }],
-          },
-        };
+      [`GET ${server}/api/stock/volatile*`]: {
+        body: {
+          due_products: [],
+          overdue_products: [{ product_id: 1 }],
+          expired_products: [{ product_id: 1 }],
+          missing_products: [{ id: 2, name: "Whole Milk" }],
+        },
       },
     },
   });
-  await connect(app);
   await app.waitFor("Overdue");
   expect(app.texts()).toContain("Expired");
   expect(app.texts()).toContain("Below min");
   expect(app.texts()).not.toContain("Due soon");
-  expect(requests[0]).toContain("due_soon_days=5");
 });

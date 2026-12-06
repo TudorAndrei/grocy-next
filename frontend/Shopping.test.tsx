@@ -1,5 +1,5 @@
-import { expect, open, test } from "nsh/test";
-import { network, server } from "./test-fixtures";
+import { expect, test } from "nsh/test";
+import { network, openSignedIn, server, waitForPanelClosed } from "./test-fixtures";
 
 test("in-store checks recover from a failed sync and item edits survive a rejected save", async () => {
   let item = {
@@ -12,7 +12,7 @@ test("in-store checks recover from a failed sync and item edits survive a reject
   };
   let checkAttempt = 0,
     editAttempt = 0;
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...network,
       [`GET ${server}/api/v2/shopping-lists`]: {
@@ -32,9 +32,6 @@ test("in-store checks recover from a failed sync and item edits survive a reject
       },
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Shopping");
   await app.waitUntil(() => app.enabled("In-store mode"));
   await app.press("In-store mode");
@@ -58,7 +55,7 @@ test("in-store checks recover from a failed sync and item edits survive a reject
 
 test("create and rename a shopping list, then cancel its deletion", async () => {
   let lists = [{ id: 1, name: "Weekly" }];
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...network,
       [`GET ${server}/api/v2/shopping-lists`]: () => ({ body: lists }),
@@ -73,21 +70,18 @@ test("create and rename a shopping list, then cancel its deletion", async () => 
       },
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Shopping");
   await app.waitFor("Your list is clear.");
   await app.press("New list");
   await app.type("List name", "Weekend");
   await app.press("Create list");
-  await app.waitFor("List created.");
+  await waitForPanelClosed(app, "List created.");
   expect(app.texts()).toContain("Weekend");
   await app.press("Manage list");
   await app.clear("List name");
   await app.type("List name", "Party");
   await app.press("Save list");
-  await app.waitFor("List saved.");
+  await waitForPanelClosed(app, "List saved.");
   expect(app.texts()).toContain("Party");
   await app.press("Manage list");
   await app.press("Delete list");

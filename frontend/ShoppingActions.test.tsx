@@ -1,7 +1,13 @@
-import { expect, open, test } from "nsh/test";
-import { network, server } from "./test-fixtures";
+import { expect, test } from "nsh/test";
+import { network, openSignedIn, server } from "./test-fixtures";
 
-type Item = { id: number; product_id: number; amount: number; qu_id: number; done: number };
+type Item = {
+  id: number;
+  product_id: number;
+  amount: number;
+  qu_id: number;
+  done: number;
+};
 
 /** A server whose list reacts to the legacy shopping actions the way the real one does. */
 function shoppingNetwork(items: Item[], posts: { path: string; body: any }[]) {
@@ -11,7 +17,9 @@ function shoppingNetwork(items: Item[], posts: { path: string; body: any }[]) {
   };
   return {
     ...network,
-    [`GET ${server}/api/v2/shopping-lists`]: { body: [{ id: 3, name: "Weekly" }] },
+    [`GET ${server}/api/v2/shopping-lists`]: {
+      body: [{ id: 3, name: "Weekly" }],
+    },
     [`GET ${server}/api/v2/shopping-lists/3`]: () => ({ body: { items } }),
     [`POST ${server}/api/stock/shoppinglist/add-overdue-products`]: record("add-overdue-products"),
     [`POST ${server}/api/stock/shoppinglist/add-expired-products`]: record("add-expired-products"),
@@ -32,17 +40,13 @@ function shoppingNetwork(items: Item[], posts: { path: string; body: any }[]) {
     },
   };
 }
-const connect = async (app: Awaited<ReturnType<typeof open>>) => {
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
-  await app.press("Shopping");
-};
 
 test("overdue and expired products are added to the chosen list", async () => {
   const posts: { path: string; body: any }[] = [];
-  const app = await open("./App.tsx", { network: shoppingNetwork([], posts) });
-  await connect(app);
+  const app = await openSignedIn({
+    network: shoppingNetwork([], posts),
+    screen: "Shopping",
+  });
   await app.waitUntil(() => app.enabled("Add overdue products"));
   await app.press("Add overdue products");
   await app.waitFor("Overdue products added.");
@@ -57,8 +61,10 @@ test("overdue and expired products are added to the chosen list", async () => {
 test("an amount comes off a product and the item leaves the list when nothing is left", async () => {
   const posts: { path: string; body: any }[] = [];
   const items = [{ id: 1, product_id: 1, amount: 3, qu_id: 1, done: 0 }];
-  const app = await open("./App.tsx", { network: shoppingNetwork(items, posts) });
-  await connect(app);
+  const app = await openSignedIn({
+    network: shoppingNetwork(items, posts),
+    screen: "Shopping",
+  });
   await app.waitFor("3 packs");
   await app.press("Reduce or clear list");
   await app.press("Product on this list");
@@ -68,7 +74,10 @@ test("an amount comes off a product and the item leaves the list when nothing is
   await app.press("Remove amount");
   await app.waitFor("Amount removed.");
   expect(posts).toEqual([
-    { path: "remove-product", body: { list_id: 3, product_id: 1, product_amount: 2 } },
+    {
+      path: "remove-product",
+      body: { list_id: 3, product_id: 1, product_amount: 2 },
+    },
   ]);
   await app.press("Close");
   expect(app.texts()).toContain("1 packs");
@@ -80,8 +89,10 @@ test("clearing checked items asks first and keeps the rest, then the whole list 
     { id: 1, product_id: 1, amount: 3, qu_id: 1, done: 1 },
     { id: 2, product_id: 2, amount: 1, qu_id: 2, done: 0 },
   ];
-  const app = await open("./App.tsx", { network: shoppingNetwork(items, posts) });
-  await connect(app);
+  const app = await openSignedIn({
+    network: shoppingNetwork(items, posts),
+    screen: "Shopping",
+  });
   await app.waitFor("3 packs");
   await app.press("Reduce or clear list");
   await app.press("Clear checked items");
@@ -102,6 +113,9 @@ test("clearing checked items asks first and keeps the rest, then the whole list 
   await app.press("Clear whole list");
   await app.press("Confirm clear list");
   await app.waitFor("List cleared.");
-  expect(posts[1]).toEqual({ path: "clear", body: { list_id: 3, done_only: false } });
+  expect(posts[1]).toEqual({
+    path: "clear",
+    body: { list_id: 3, done_only: false },
+  });
   await app.waitFor("Your list is clear.");
 });

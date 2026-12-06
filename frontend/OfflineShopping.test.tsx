@@ -1,6 +1,5 @@
-import { expect, open, test } from "nsh/test";
-import { scanFailure } from "./scanner";
-import { network, server } from "./test-fixtures";
+import { expect, test } from "nsh/test";
+import { network, openSignedIn, server, waitForPanelClosed } from "./test-fixtures";
 
 const oats = { id: 1, product_id: 1, amount: 2, qu_id: 1, note: "", done: 0 };
 
@@ -25,19 +24,21 @@ function flaky(items: unknown[]) {
       { id: 1, name: "packs" },
       { id: 2, name: "litres" },
     ]),
-    [`POST ${server}/api/v2/shopping-lists/items`]: write("POST", { body: { id: 7 } }),
-    [`PUT ${server}/api/objects/shopping_list/*`]: write("PUT", { status: 204 }),
-    [`DELETE ${server}/api/objects/shopping_list/*`]: write("DELETE", { status: 204 }),
+    [`POST ${server}/api/v2/shopping-lists/items`]: write("POST", {
+      body: { id: 7 },
+    }),
+    [`PUT ${server}/api/objects/shopping_list/*`]: write("PUT", {
+      status: 204,
+    }),
+    [`DELETE ${server}/api/objects/shopping_list/*`]: write("DELETE", {
+      status: 204,
+    }),
   };
   return { state, net };
 }
 
 async function openShopping(net: Record<string, unknown>) {
-  const app = await open("./App.tsx", { network: net as any });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
-  await app.press("Shopping");
+  const app = await openSignedIn({ network: net as any, screen: "Shopping" });
   await app.waitUntil(() => app.enabled("In-store mode"));
   return app;
 }
@@ -52,16 +53,14 @@ test("an item added, edited and deleted offline replays with its real id", async
   await app.press("Product to add");
   await app.press("Whole Milk");
   await app.press("Add to list");
-  await app.waitFor("Offline — 1 change pending");
-  await app.waitUntil(() => !app.texts().includes("Product to add"));
+  await waitForPanelClosed(app, "Offline — 1 change pending");
   expect(app.texts()).toContain("Whole Milk");
 
   await app.press("Edit Whole Milk");
   await app.clear("Quantity (litres)");
   await app.type("Quantity (litres)", "3");
   await app.press("Save item");
-  await app.waitFor("Offline — 2 changes pending");
-  await app.waitUntil(() => !app.texts().includes("Save item"));
+  await waitForPanelClosed(app, "Offline — 2 changes pending");
   expect(app.texts()).toContain("3 litres");
 
   await app.press("Edit Whole Milk");
@@ -90,8 +89,7 @@ test("an amount changed offline shows at once and replays on reconnect", async (
   await app.clear("Quantity (packs)");
   await app.type("Quantity (packs)", "5");
   await app.press("Save item");
-  await app.waitFor("Offline — 1 change pending");
-  await app.waitUntil(() => !app.texts().includes("Save item"));
+  await waitForPanelClosed(app, "Offline — 1 change pending");
   expect(app.texts()).toContain("5 packs");
   state.down = false;
   await app.setNetworkState({ kind: "wifi" });
@@ -113,16 +111,15 @@ test("Put away is refused offline and the checked item stays", async () => {
 });
 
 test("Stock barcode entry has a scan button that falls back to typing", async () => {
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network,
     modules: { nsh: { "WebView.available": () => false } },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Barcode entry");
   await app.press("Scan barcode with camera");
-  await app.waitFor(scanFailure("unavailable"));
+  await app.waitFor(
+    "Camera scanning is not available on this device. Type the barcode or use a connected scanner instead.",
+  );
   await app.type("Barcode", "123");
   expect(app.value("Barcode")).toBe("123");
 });
