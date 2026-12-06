@@ -157,7 +157,7 @@ class EvidenceService:
             contributor_id=actor.user_id,
         )
         self.session.add(evidence)
-        await self.session.commit()
+        await self.session.flush()
         await self.session.refresh(evidence)
         return self._view(evidence, row)
 
@@ -298,7 +298,7 @@ class EvidenceService:
         await self.session.execute(
             delete(NutritionEvidence).where(NutritionEvidence.id == evidence_id)
         )
-        await self.session.commit()
+        await self.session.flush()
         path = stored_file_path(photo_path)
         if path is None:
             return

@@ -152,7 +152,7 @@ class NutritionService:
             created_by=actor.user_id,
         )
         self.session.add(row)
-        await self.session.commit()
+        await self.session.flush()
         await self.session.refresh(row)
         return self._proposal_view(row)
 
@@ -191,12 +191,11 @@ class NutritionService:
             note=payload.note,
             expected_revision=payload.expected_revision,
             origin=payload.origin,
-            commit=False,
         )
         row.status = ProposalStatus.APPROVED.value
         row.approved_by = actor.user_id
         row.decided_at = server_now()
-        await self.session.commit()
+        await self.session.flush()
         return record
 
     async def reject(
@@ -214,7 +213,7 @@ class NutritionService:
         row.approved_by = actor.user_id
         row.decided_at = server_now()
         row.conflict_reason = reason
-        await self.session.commit()
+        await self.session.flush()
         await self.session.refresh(row)
         return self._proposal_view(row)
 
@@ -312,7 +311,6 @@ class NutritionService:
         note: str | None,
         expected_revision: int | None,
         origin: str,
-        commit: bool = True,
     ) -> NutritionRecord:
         await self._require_product(product_id)
         current = await self._current(
@@ -378,10 +376,7 @@ class NutritionService:
             evidence_id=evidence.id,
         )
         self.session.add(revision)
-        if commit:
-            await self.session.commit()
-        else:
-            await self.session.flush()
+        await self.session.flush()
         await self.session.refresh(row)
         return _record_from_row(row)
 

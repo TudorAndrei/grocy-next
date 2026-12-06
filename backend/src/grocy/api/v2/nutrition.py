@@ -64,7 +64,9 @@ async def upsert_nutrition(
     session: DbSession,
 ) -> NutritionRecord:
     nutrition = NutritionService(session)
-    return await nutrition.upsert(actor, product_id, body)
+    result = await nutrition.upsert(actor, product_id, body)
+    await session.commit()
+    return result
 
 
 @router.get(
@@ -91,7 +93,9 @@ async def restore_revision(
     session: DbSession,
 ) -> NutritionRecord:
     nutrition = NutritionService(session)
-    return await nutrition.restore(actor, product_id, revision)
+    result = await nutrition.restore(actor, product_id, revision)
+    await session.commit()
+    return result
 
 
 @router.post("/nutrition/proposals", response_model=NutritionProposalView)
@@ -101,7 +105,9 @@ async def create_proposal(
     session: DbSession,
 ) -> NutritionProposalView:
     nutrition = NutritionService(session)
-    return await nutrition.propose(actor, body)
+    result = await nutrition.propose(actor, body)
+    await session.commit()
+    return result
 
 
 @router.get("/nutrition/proposals", response_model=list[NutritionProposalView])
@@ -122,7 +128,9 @@ async def approve_proposal(
     session: DbSession,
 ) -> NutritionRecord:
     nutrition = NutritionService(session)
-    return await nutrition.commit(actor, proposal_id)
+    result = await nutrition.commit(actor, proposal_id)
+    await session.commit()
+    return result
 
 
 @router.post("/nutrition/proposals/{proposal_id}/reject", response_model=NutritionProposalView)
@@ -133,7 +141,9 @@ async def reject_proposal(
     reason: str | None = None,
 ) -> NutritionProposalView:
     nutrition = NutritionService(session)
-    return await nutrition.reject(actor, proposal_id, reason=reason)
+    result = await nutrition.reject(actor, proposal_id, reason=reason)
+    await session.commit()
+    return result
 
 
 @router.get(
@@ -179,6 +189,7 @@ async def upload_evidence(
         barcode=barcode or None,
         notes=notes,
     )
+    await session.commit()
     return _linked(request, view)
 
 
@@ -203,6 +214,7 @@ async def attach_evidence_reference(
         barcode=body.barcode,
         notes=body.notes,
     )
+    await session.commit()
     return _linked(request, view)
 
 
@@ -244,6 +256,7 @@ async def delete_evidence(
     session: DbSession,
 ) -> Response:
     await EvidenceService(session).delete(product_id, evidence_id)
+    await session.commit()
     return Response(status_code=204)
 
 
