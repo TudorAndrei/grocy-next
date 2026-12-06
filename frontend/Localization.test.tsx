@@ -98,12 +98,13 @@ test("plural forms follow the catalog's rule and fall back to English rules", as
   expect(tn("%s day", "%s days", 7, 7)).toBe("7 Tag");
 });
 
+/** Connects with `localization` as the answer for the server's own language choice. */
 const connect = (localization: unknown, settings: Record<string, string> = {}, extra = {}) =>
   openSignedIn({
     network: {
       ...network,
       [`GET ${server}/api/user/settings`]: { body: settings },
-      [`GET ${server}/api/v2/localization`]: { body: localization },
+      [`GET ${server}/api/v2/localization`]: localization as any,
       [`GET ${server}/api/v2/localization?locale=de`]: { body: german },
       [`GET ${server}/api/v2/localization?locale=en`]: { body: english },
       [`GET ${server}/api/v2/shopping-lists`]: { body: [] },
@@ -113,30 +114,28 @@ const connect = (localization: unknown, settings: Record<string, string> = {}, e
   });
 
 test("the navigation shows the saved language once it loads", async () => {
-  const app = await connect(english, { locale: "de" });
+  const app = await connect({ body: english }, { locale: "de" });
   await app.waitFor("Vorrat");
   await app.waitFor("Einkauf");
   await app.waitFor("Aufgaben");
 });
 
 test("a server without translations keeps English", async () => {
-  const app = await connect(
-    { status: 500, body: { detail: "boom" } },
-    {},
-    {
-      [`GET ${server}/api/v2/localization`]: {
-        status: 500,
-        body: { detail: "boom" },
-      },
-    },
-  );
-  await app.waitFor("Shopping");
+  let failed = false;
+  const app = await connect(() => {
+    failed = true;
+    return { status: 500, body: { detail: "boom" } };
+  });
+  await app.waitUntil(() => failed);
+  // A step resolves once the app is quiet: after the failed answer took effect.
+  await app.press("Shopping");
+  expect(app.texts()).toContain("Shopping");
 });
 
 test("changing the language in Preferences saves it and re-renders the navigation", async () => {
   const writes: Record<string, unknown> = {};
   const app = await connect(
-    english,
+    { body: english },
     { locale: "en" },
     {
       [`PUT ${server}/api/user/settings/*`]: (req: any) => {
@@ -159,11 +158,13 @@ test("changing the language in Preferences saves it and re-renders the navigatio
 
 test("record type nouns are translated inside translated sentences", async () => {
   const app = await connect({
-    locale: "de",
-    languages: ["de"],
-    catalog: {
-      messages: {
-        "": { "Add %s": ["%s hinzufügen"], location: ["Ort"], Locations: ["Orte"] },
+    body: {
+      locale: "de",
+      languages: ["de"],
+      catalog: {
+        messages: {
+          "": { "Add %s": ["%s hinzufügen"], location: ["Ort"], Locations: ["Orte"] },
+        },
       },
     },
   });
