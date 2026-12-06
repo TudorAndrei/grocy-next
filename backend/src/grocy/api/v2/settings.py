@@ -10,7 +10,7 @@ from grocy.api.session import DbSession
 from grocy.api.v2.schemas import IdName
 from grocy.domains.products import lookups
 from grocy.domains.shopping.service import ShoppingService
-from grocy.domains.users import settings
+from grocy.domains.users import settings as user_settings
 
 router = APIRouter(tags=["settings"])
 
@@ -31,14 +31,14 @@ class ShoppingSettingsContext(BaseModel):
 async def put_user_settings(
     body: dict[str, Any], actor: CurrentActor, session: DbSession
 ) -> dict[str, Any]:
-    saved = await settings.save_settings(session, actor.user_id, body)
+    saved = await user_settings.save_settings(session, actor.user_id, body)
     await session.commit()
     return saved
 
 
 @router.delete("/user/settings", status_code=204)
 async def delete_user_settings(actor: CurrentActor, session: DbSession) -> Response:
-    await settings.delete_settings(session, actor.user_id)
+    await user_settings.delete_settings(session, actor.user_id)
     await session.commit()
     return Response(status_code=204)
 

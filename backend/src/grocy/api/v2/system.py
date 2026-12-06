@@ -13,12 +13,8 @@ from grocy.core.errors import NotFoundError
 from grocy.core.request_context import cookie_header
 from grocy.core.urls import construct_url, request_base
 from grocy.domains.system.changelog import changelog
-from grocy.domains.system.service import (
-    SystemService,
-    available_locales,
-    localization,
-    text_direction,
-)
+from grocy.domains.system.localization import available_locales, localization, text_direction
+from grocy.domains.system.service import SystemService
 from grocy.domains.users.credentials import SESSION_COOKIE
 
 router = APIRouter(tags=["system"])

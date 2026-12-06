@@ -217,3 +217,21 @@ def test_open_food_facts_lookup_uses_a_preset_that_is_not_minus_one(
     assert response.json()["error_message"] == (
         "Provided location_id (0) is not a valid location id"
     )
+
+
+def test_open_food_facts_lookup_names_the_product_in_the_request_locale(
+    client: TestClient, api_headers: dict[str, str]
+) -> None:
+    payload = {"status": 1, "product": {"product_name": "Nutella", "product_name_de": "Nuss"}}
+    with patch("grocy.domains.products.barcode_lookup.httpx.AsyncClient") as client_cls:
+        mock_client = AsyncMock()
+        mock_client.__aenter__.return_value = mock_client
+        mock_client.get = AsyncMock(return_value=_off_response(payload))
+        client_cls.return_value = mock_client
+        response = client.get(
+            "/api/stock/barcodes/external-lookup/3017620422003",
+            headers={**api_headers, "Accept-Language": "de-DE,de;q=0.9"},
+        )
+    assert response.status_code == 200, response.text
+    assert response.json()["name"] == "Nuss"
+    assert "product_name_de" in mock_client.get.call_args.args[0]

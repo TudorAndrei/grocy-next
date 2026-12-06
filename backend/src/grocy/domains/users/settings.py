@@ -1,16 +1,88 @@
-"""Bulk writes of one user's settings for the web client."""
+"""A user's settings: the reads, Grocy's single-setting writes, and the v2 bulk writes.
+
+The two write forms keep different encodings on purpose. Grocy's SetUserSetting saves
+the value that PHP binds (an array goes to the missing value_id column, as in Grocy).
+The v2 bulk write takes typed JSON values and saves each one as text.
+"""
 
 import json
 import math
+import re
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from grocy.compatibility.input import database_errors
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError
+from grocy.core.time import server_timestamp
 from grocy.db.models.settings import UserSetting
+
+
+async def all_settings(session: AsyncSession, user_id: int) -> dict[str, Any]:
+    """The defaults merged with the stored settings, with PHP's array key renumbering."""
+    result = await session.execute(
+        text('SELECT "key",value FROM user_settings WHERE user_id=:user_id'),
+        {"user_id": user_id},
+    )
+    settings = get_settings().user_defaults()
+    next_index = 0
+    for key, value in result:
+        if re.fullmatch(r"0|-?[1-9][0-9]*", key) and -(2**63) <= int(key) < 2**63:
+            key = str(next_index)
+            next_index += 1
+        settings[key] = value
+    return settings
+
+
+async def setting(session: AsyncSession, user_id: int, key: str) -> Any:
+    result = await session.execute(
+        text('SELECT value FROM user_settings WHERE user_id=:user_id AND "key"=:key'),
+        {"user_id": user_id, "key": key},
+    )
+    row = result.first()
+    return row[0] if row is not None else get_settings().user_defaults().get(key)
+
+
+async def set_setting(session: AsyncSession, user_id: int, key: str, value: Any) -> None:
+    """Grocy's SetUserSetting; it commits."""
+    async with database_errors(session):
+        existing = await session.scalar(
+            text('SELECT id FROM user_settings WHERE user_id=:user_id AND "key"=:key'),
+            {"user_id": user_id, "key": key},
+        )
+        column = "value_id" if isinstance(value, (dict, list)) else "value"
+        statement = (
+            f'INSERT INTO user_settings(user_id,"key",{column}) VALUES (:user_id,:key,:value)'
+            if existing is None
+            else f"UPDATE user_settings SET {column}=:value,row_updated_timestamp=:updated "
+            "WHERE id=:id"
+        )
+        await session.execute(
+            text(statement),
+            {
+                "id": existing,
+                "user_id": user_id,
+                "key": key,
+                "value": None if isinstance(value, (dict, list)) else value,
+                "updated": server_timestamp(),
+            },
+        )
+        await session.commit()
+        session.expire_all()
+
+
+async def delete_setting(session: AsyncSession, user_id: int, key: str) -> None:
+    """Grocy's DeleteUserSetting; it commits."""
+    async with database_errors(session):
+        await session.execute(
+            text('DELETE FROM user_settings WHERE user_id=:user_id AND "key"=:key'),
+            {"user_id": user_id, "key": key},
+        )
+        await session.commit()
+        session.expire_all()
 
 
 def _setting_text(value: Any) -> str | None:

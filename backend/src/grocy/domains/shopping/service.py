@@ -26,7 +26,7 @@ from grocy.domains.stock.bookings import StockBookings
 from grocy.domains.stock.reads import StockReads
 from grocy.domains.stock.types import require_positive
 from grocy.domains.units.service import PICKER_COLUMNS, UnitsService
-from grocy.domains.users.service import UsersService
+from grocy.domains.users import settings as user_settings
 
 
 def native_list_selection(raw_query: bytes) -> tuple[Any, str | None]:
@@ -347,13 +347,14 @@ class ShoppingService:
 
     async def auto_add_missing(self, user_id: int) -> None:
         """Grocy's rule after a consume or open: refill the user's list below minimum stock."""
-        users = UsersService(self.session)
         if not truthy(
-            await users.setting(user_id, "shopping_list_auto_add_below_min_stock_amount")
+            await user_settings.setting(
+                self.session, user_id, "shopping_list_auto_add_below_min_stock_amount"
+            )
         ):
             return
-        list_id = await users.setting(
-            user_id, "shopping_list_auto_add_below_min_stock_amount_list_id"
+        list_id = await user_settings.setting(
+            self.session, user_id, "shopping_list_auto_add_below_min_stock_amount_list_id"
         )
         if not await db.value(
             self.session, "SELECT id FROM shopping_lists WHERE id=:id", {"id": list_id}
@@ -448,8 +449,8 @@ class ShoppingService:
         item = (await self.session.execute(stmt)).scalars().first()
         if item is None:
             return
-        precision = await UsersService(self.session).setting(
-            user_id, "stock_decimal_places_amounts"
+        precision = await user_settings.setting(
+            self.session, user_id, "stock_decimal_places_amounts"
         )
         item.amount -= amount
         if item.amount < Decimal("10") ** -max(1, int(precision)):

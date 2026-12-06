@@ -9,7 +9,7 @@ from html import escape
 from pathlib import Path
 
 from grocy.domains.printing.assets import print_font_styles
-from grocy.domains.system.service import text_direction, translator
+from grocy.domains.system.localization import text_direction, translator
 from grocy.vendor import vendor_path
 
 

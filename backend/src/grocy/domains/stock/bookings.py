@@ -47,7 +47,7 @@ from grocy.domains.stock.types import (
     selected_entries,
     specific_entry,
 )
-from grocy.domains.system.service import SystemService
+from grocy.domains.system.localization import locale as user_locale
 from grocy.domains.units.service import UnitsService
 
 CONSUME_TYPES = frozenset({TransactionType.CONSUME, TransactionType.INVENTORY_CORRECTION})
@@ -82,7 +82,7 @@ class StockBookings:
 
     async def _label_locale(self, actor: Actor) -> str:
         if self.locale is None:
-            self.locale = await SystemService(self.session).locale(actor.user_id, "")
+            self.locale = await user_locale(self.session, actor.user_id)
         return self.locale
 
     async def _active_location(self, location_id: int, message: str) -> Location:

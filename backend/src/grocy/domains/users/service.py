@@ -1,4 +1,3 @@
-import re
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -19,7 +18,6 @@ from grocy.compatibility.php import (
 from grocy.core.config import DEMO_MODES, get_settings
 from grocy.core.errors import GrocyError
 from grocy.core.permissions import PERMISSIONS
-from grocy.core.time import server_timestamp
 from grocy.db.pinned_schema import SCHEMA
 from grocy.domains.users.passwords import hash_password
 
@@ -130,59 +128,6 @@ class UsersService:
             )
             if not result.rowcount:
                 raise php_error("Call to a member function delete() on null")
-
-    async def settings(self, user_id: int) -> dict[str, Any]:
-        result = await self.session.execute(
-            text('SELECT "key",value FROM user_settings WHERE user_id=:user_id'),
-            {"user_id": user_id},
-        )
-        settings = get_settings().user_defaults()
-        next_index = 0
-        for key, value in result:
-            if re.fullmatch(r"0|-?[1-9][0-9]*", key) and -(2**63) <= int(key) < 2**63:
-                key = str(next_index)
-                next_index += 1
-            settings[key] = value
-        return settings
-
-    async def setting(self, user_id: int, key: str) -> Any:
-        result = await self.session.execute(
-            text('SELECT value FROM user_settings WHERE user_id=:user_id AND "key"=:key'),
-            {"user_id": user_id, "key": key},
-        )
-        row = result.first()
-        return row[0] if row is not None else get_settings().user_defaults().get(key)
-
-    async def set_setting(self, user_id: int, key: str, value: Any) -> None:
-        async with self._write():
-            existing = await self.session.scalar(
-                text('SELECT id FROM user_settings WHERE user_id=:user_id AND "key"=:key'),
-                {"user_id": user_id, "key": key},
-            )
-            column = "value_id" if isinstance(value, (dict, list)) else "value"
-            statement = (
-                f'INSERT INTO user_settings(user_id,"key",{column}) VALUES (:user_id,:key,:value)'
-                if existing is None
-                else f"UPDATE user_settings SET {column}=:value,row_updated_timestamp=:updated "
-                "WHERE id=:id"
-            )
-            await self.session.execute(
-                text(statement),
-                {
-                    "id": existing,
-                    "user_id": user_id,
-                    "key": key,
-                    "value": None if isinstance(value, (dict, list)) else value,
-                    "updated": server_timestamp(),
-                },
-            )
-
-    async def delete_setting(self, user_id: int, key: str) -> None:
-        async with self._write():
-            await self.session.execute(
-                text('DELETE FROM user_settings WHERE user_id=:user_id AND "key"=:key'),
-                {"user_id": user_id, "key": key},
-            )
 
     async def permissions(self, user_id: str) -> list[dict[str, Any]]:
         projection = ",".join(f'"{name}"' for name in SCHEMA["tables"]["user_permissions"])

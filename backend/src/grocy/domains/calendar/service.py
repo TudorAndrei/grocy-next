@@ -14,8 +14,8 @@ from grocy.core.time import server_timestamp, server_timezone
 from grocy.core.urls import construct_url
 from grocy.db import rows as db
 from grocy.domains.calendar.ical import calendar
+from grocy.domains.system.localization import translator
 from grocy.domains.system.page import page_context
-from grocy.domains.system.service import translator
 from grocy.domains.users.credentials import KeyType, create_native_key
 
 

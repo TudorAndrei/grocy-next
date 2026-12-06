@@ -15,7 +15,9 @@ from grocy.core.cache_control import LONG_CACHE
 from grocy.core.config import get_settings
 from grocy.core.request_context import legacy_page
 from grocy.core.urls import request_base
-from grocy.domains.system.service import SystemService, localization
+from grocy.domains.system import localization as catalogs
+from grocy.domains.system.localization import localization
+from grocy.domains.system.service import SystemService
 
 router = APIRouter(tags=["system"])
 
@@ -95,7 +97,7 @@ async def log_missing_localization(
 ) -> Response:
     if get_settings().mode == "dev":
         payload = await json_body(request)
-        SystemService(session).log_missing_localization(payload.get("text"))
+        catalogs.log_missing_localization(payload.get("text"))
         return Response(status_code=204)
     raise php_error(
         "Slim\\Handlers\\Strategies\\RequestResponse::__invoke(): Return value must be of type "

@@ -14,7 +14,7 @@ from grocy.core.time import server_timezone
 from grocy.domains.custom_data import service as custom_data
 from grocy.domains.household.due import due_type
 from grocy.domains.household.service import HouseholdService
-from grocy.domains.users.service import UsersService
+from grocy.domains.users import settings as user_settings
 
 
 async def chores_overview(session: AsyncSession, actor: Actor) -> dict[str, Any]:
@@ -22,7 +22,7 @@ async def chores_overview(session: AsyncSession, actor: Actor) -> dict[str, Any]
     rows = await household.current_chores({})
     days = (
         coerced_int(
-            php_string(await UsersService(session).setting(actor.user_id, "chores_due_soon_days"))
+            php_string(await user_settings.setting(session, actor.user_id, "chores_due_soon_days"))
         )
         or 0
     )
@@ -64,7 +64,7 @@ async def chores_overview(session: AsyncSession, actor: Actor) -> dict[str, Any]
 async def batteries_overview(session: AsyncSession, user_id: int) -> dict[str, Any]:
     """The initial rows and due state of the batteries overview page."""
     current = await HouseholdService(session).current_batteries({})
-    raw_days = await UsersService(session).setting(user_id, "batteries_due_soon_days")
+    raw_days = await user_settings.setting(session, user_id, "batteries_due_soon_days")
     days = coerced_int(php_string(raw_days)) or 0
     now = datetime.now(server_timezone())
     values = await custom_data.values_by_object(session, "batteries")

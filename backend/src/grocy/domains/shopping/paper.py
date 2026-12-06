@@ -24,8 +24,8 @@ from grocy.domains.files.mime import content_type
 from grocy.domains.files.storage import GROCY_FILES
 from grocy.domains.printing.assets import print_font_styles
 from grocy.domains.shopping.service import ShoppingService, native_list_selection
-from grocy.domains.system.service import translator
-from grocy.domains.users.service import UsersService
+from grocy.domains.system.localization import translator
+from grocy.domains.users import settings as user_settings
 from grocy.vendor import vendor_path
 
 _ASSETS = vendor_path("shopping-print")
@@ -154,7 +154,7 @@ class ShoppingPaper:
                 (row for row in lists if loose_equals(row["id"], selected)),
                 {"name": None, "description": None},
             )
-        preferences = await UsersService(self.session).settings(user_id)
+        preferences = await user_settings.all_settings(self.session, user_id)
         tr = translator(locale)
 
         items = await db.rows(

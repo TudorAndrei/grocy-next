@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.php import php_string
 from grocy.domains.stock.quantity_label import quantity_label
-from grocy.domains.system.service import localization
+from grocy.domains.system.localization import localization
 
 
 class LocationSheetProduct(BaseModel):

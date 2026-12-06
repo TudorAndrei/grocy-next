@@ -11,8 +11,8 @@ from grocy.domains.custom_data import service as custom_data
 from grocy.domains.products import lookups
 from grocy.domains.stock.journal import JournalChoice
 from grocy.domains.stock.quantity_label import catalog_quantity_label, quantity_label
-from grocy.domains.system.service import localization
-from grocy.domains.users.service import UsersService
+from grocy.domains.system.localization import localization
+from grocy.domains.users import settings as user_settings
 
 
 class OverviewRow(BaseModel):
@@ -40,8 +40,8 @@ class OverviewView(BaseModel):
 
 
 async def overview_view(session: AsyncSession, user_id: int, locale: str) -> OverviewView:
-    show_all = await UsersService(session).setting(
-        user_id, "stock_overview_show_all_out_of_stock_products"
+    show_all = await user_settings.setting(
+        session, user_id, "stock_overview_show_all_out_of_stock_products"
     )
     where = "1=1" if truthy(show_all) else "is_in_stock_or_below_min_stock=1"
     result = await session.execute(
@@ -110,8 +110,10 @@ async def overview_view(session: AsyncSession, user_id: int, locale: str) -> Ove
         locations=locations,
         product_groups=await choices("product_groups"),
         show_shopping_icon=truthy(
-            await UsersService(session).setting(
-                user_id, "show_icon_on_stock_overview_page_when_product_is_on_shopping_list"
+            await user_settings.setting(
+                session,
+                user_id,
+                "show_icon_on_stock_overview_page_when_product_is_on_shopping_list",
             )
         ),
     )

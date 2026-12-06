@@ -12,7 +12,7 @@ from grocy.core.time import server_timestamp
 from grocy.domains.custom_data import service as custom_data
 from grocy.domains.household.due import due_type
 from grocy.domains.household.service import HouseholdService
-from grocy.domains.users.service import UsersService
+from grocy.domains.users import settings as user_settings
 
 
 async def task_overview(
@@ -38,7 +38,7 @@ async def task_overview(
     ]
     users = await HouseholdService(session).users()
     values = await custom_data.values_by_object(session, "tasks")
-    settings = await UsersService(session).settings(user_id)
+    settings = await user_settings.all_settings(session, user_id)
     days = settings["tasks_due_soon_days"]
     now = datetime.fromisoformat(server_timestamp())
     rows = []

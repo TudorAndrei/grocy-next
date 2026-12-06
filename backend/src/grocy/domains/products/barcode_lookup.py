@@ -29,7 +29,7 @@ from grocy.domains.products.barcode_plugins import (
     load_plugin,
     user_plugin_path,
 )
-from grocy.domains.users.service import UsersService
+from grocy.domains.users import settings as user_settings
 
 _OFF_USER_AGENT = "GrocyOpenFoodFactsBarcodeLookupPlugin/1.0 (https://grocy.info)"
 _IMAGE_USER_AGENT_PREFIX = "Grocy/"
@@ -54,12 +54,10 @@ def _ascii_name(value: str) -> str:
 
 
 async def lookup_open_food_facts(
-    session: AsyncSession,
-    actor: Actor,
-    barcode: str,
+    session: AsyncSession, actor: Actor, barcode: str, locale: str
 ) -> dict[str, Any] | None:
-    user_settings = await UsersService(session).settings(actor.user_id)
-    locale = str(user_settings.get("locale") or get_settings().default_locale)
+    """Grocy's plugin names the product in the request locale (GROCY_LOCALE)."""
+    preferences = await user_settings.all_settings(session, actor.user_id)
     localized = f"product_name_{locale[:2]}"
     digits = re.sub(r"[^0-9]", "", barcode)
     url = (
@@ -98,8 +96,8 @@ async def lookup_open_food_facts(
     if not locations or not units:
         raise GrocyError("No locations or quantity units available for barcode lookup")
 
-    location_id = _preset(user_settings, "product_presets_location_id", locations[0].id)
-    qu_id = _preset(user_settings, "product_presets_qu_id", units[0].id)
+    location_id = _preset(preferences, "product_presets_location_id", locations[0].id)
+    qu_id = _preset(preferences, "product_presets_qu_id", units[0].id)
 
     return {
         "name": name,
@@ -233,6 +231,7 @@ async def _plugin_output(
     actor: Actor,
     name: str,
     barcode: str,
+    locale: str,
     locations: list[Location],
     units: list[QuantityUnit],
 ) -> Any:
@@ -251,7 +250,7 @@ async def _plugin_output(
                     }
                     for row in units
                 ],
-                await UsersService(session).settings(actor.user_id),
+                await user_settings.all_settings(session, actor.user_id),
             )
             result = await run_in_threadpool(plugin.execute_lookup, barcode)
             return await result if inspect.isawaitable(result) else result
@@ -260,14 +259,14 @@ async def _plugin_output(
         except Exception as error:
             raise GrocyError(str(error), code=None) from error
     if name == OPEN_FOOD_FACTS:
-        return await lookup_open_food_facts(session, actor, barcode)
+        return await lookup_open_food_facts(session, actor, barcode, locale)
     if name == DEMO:
         # Grocy's demo plugin answers these two barcodes with no result and an error.
         if barcode == "nothing":
             return None
         if barcode == "error":
             raise GrocyError("This is the error message from the plugin...", code=None)
-        settings = await UsersService(session).settings(actor.user_id)
+        settings = await user_settings.all_settings(session, actor.user_id)
         return {
             "name": "LookedUpProduct_"
             + "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(5)),
@@ -284,6 +283,7 @@ async def external_barcode_lookup(
     session: AsyncSession,
     actor: Actor,
     barcode: str,
+    locale: str,
     *,
     add: bool,
 ) -> dict[str, Any] | None:
@@ -298,7 +298,7 @@ async def external_barcode_lookup(
         .scalars()
         .all()
     )
-    raw = await _plugin_output(session, actor, plugin, barcode, locations, units)
+    raw = await _plugin_output(session, actor, plugin, barcode, locale, locations, units)
     if raw is None:
         return None
     output = validate_plugin_output(

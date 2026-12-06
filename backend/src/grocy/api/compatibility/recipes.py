@@ -9,7 +9,7 @@ from grocy.compatibility.lessql import query_parameters, query_rows
 from grocy.compatibility.php import PhpJSONResponse, request_body
 from grocy.core.errors import GrocyError
 from grocy.domains.recipes.service import RecipesService
-from grocy.domains.system.service import translator
+from grocy.domains.system.localization import translator
 
 router = APIRouter(tags=["recipes"])
 

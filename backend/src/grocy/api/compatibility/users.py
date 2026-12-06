@@ -7,6 +7,7 @@ from grocy.api.session import DbSession
 from grocy.compatibility.input import json_body
 from grocy.compatibility.lessql import query_parameters
 from grocy.compatibility.php import parse_request_body, request_body
+from grocy.domains.users import settings as user_settings
 from grocy.domains.users.service import UsersService
 
 router = APIRouter(tags=["users"])
@@ -19,14 +20,14 @@ async def get_current_user(actor: CurrentActor, session: DbSession) -> list[dict
 
 @router.get("/api/user/settings")
 async def get_user_settings(actor: CurrentActor, session: DbSession) -> dict[str, Any]:
-    return await UsersService(session).settings(actor.user_id)
+    return await user_settings.all_settings(session, actor.user_id)
 
 
 @router.get("/api/user/settings/{setting_key}")
 async def get_user_setting(
     setting_key: str, actor: CurrentActor, session: DbSession
 ) -> dict[str, Any]:
-    return {"value": await UsersService(session).setting(actor.user_id, setting_key)}
+    return {"value": await user_settings.setting(session, actor.user_id, setting_key)}
 
 
 @router.put("/api/user/settings/{setting_key}", status_code=204)
@@ -37,7 +38,7 @@ async def put_user_setting(
     value = payload.get("value")
     if value is None and "value" in payload:
         value = ""
-    await UsersService(session).set_setting(actor.user_id, setting_key, value)
+    await user_settings.set_setting(session, actor.user_id, setting_key, value)
     return Response(status_code=204)
 
 
@@ -45,7 +46,7 @@ async def put_user_setting(
 async def delete_user_setting(
     setting_key: str, actor: CurrentActor, session: DbSession
 ) -> Response:
-    await UsersService(session).delete_setting(actor.user_id, setting_key)
+    await user_settings.delete_setting(session, actor.user_id, setting_key)
     return Response(status_code=204)
 
 

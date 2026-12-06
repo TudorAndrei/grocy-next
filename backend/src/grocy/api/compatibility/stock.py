@@ -517,9 +517,11 @@ async def stock_undo_transaction(
 
 @router.get("/api/stock/barcodes/external-lookup/{barcode}")
 async def stock_external_barcode_lookup(
+    request: Request,
     barcode: str,
     actor: CurrentActor,
     session: DbSession,
     add: Annotated[str | None, Query()] = None,
 ) -> dict[str, Any] | None:
-    return await external_barcode_lookup(session, actor, barcode, add=add == "true")
+    locale = await request_locale(request, session, actor.user_id)
+    return await external_barcode_lookup(session, actor, barcode, locale, add=add == "true")

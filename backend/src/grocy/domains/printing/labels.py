@@ -14,7 +14,7 @@ from grocy.core.php_values import truthy
 from grocy.db.pinned_schema import SCHEMA
 from grocy.db.rows import rows
 from grocy.domains.codes import grocycode
-from grocy.domains.system.service import translator
+from grocy.domains.system.localization import translator
 
 _STOCK_ROW_KEYS = (
     "product",

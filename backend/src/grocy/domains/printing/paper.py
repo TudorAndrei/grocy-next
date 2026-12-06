@@ -14,7 +14,7 @@ from grocy.core.errors import GrocyError
 from grocy.domains.codes import grocycode
 from grocy.domains.codes.image import grocycode_png
 from grocy.domains.printing.assets import print_font_styles
-from grocy.domains.system.service import translator
+from grocy.domains.system.localization import translator
 
 
 async def stock_entry_label(

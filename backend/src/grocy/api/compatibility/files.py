@@ -18,7 +18,7 @@ from grocy.core.urls import construct_url, request_base
 from grocy.domains.files import storage
 from grocy.domains.files.mime import content_type
 from grocy.domains.files.storage import GROCY_FILES
-from grocy.domains.system.service import translator
+from grocy.domains.system.localization import translator
 
 router = APIRouter(tags=["files"])
 
