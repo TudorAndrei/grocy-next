@@ -39,7 +39,6 @@ export function RecordList(p: {
   children?: JSX.Element;
 }) {
   const query = signal("");
-  const loaded = () => !p.of.loading() && !p.of.error();
   const visible = () => {
     const q = query().trim().toLowerCase();
     return p.rows.filter((r) => p.text(r).toLowerCase().includes(q));
@@ -47,7 +46,7 @@ export function RecordList(p: {
   return (
     <View class="gap-4">
       <View class="gap-3 md:flex-row md:items-center md:justify-between">
-        <Subheading title={p.title} detail={loaded() ? String(p.rows.length) : undefined} />
+        <Subheading title={p.title} detail={p.of.loaded() ? String(p.rows.length) : undefined} />
         <View class="flex-row items-center gap-2">
           <Search
             label={p.searchLabel}
@@ -89,15 +88,15 @@ export function RecordList(p: {
       </Panel>
       {p.children}
       <LoadState of={p.of} />
-      {loaded() && !p.rows.length ? (
+      {p.of.loaded() && !p.rows.length ? (
         <Empty title={p.empty.title} detail={p.empty.detail} />
-      ) : loaded() && !visible().length ? (
+      ) : p.of.loaded() && !visible().length ? (
         <Empty title="No matches" detail={p.noMatch(query().trim())}>
           <Action label="Clear search" quiet onPress={() => query.set("")} />
         </Empty>
       ) : null}
       <View class="border-t border-border">
-        <Each of={loaded() ? visible() : []}>{(r) => p.row(r())}</Each>
+        <Each of={p.of.loaded() ? visible() : []}>{(r) => p.row(r())}</Each>
       </View>
     </View>
   );
