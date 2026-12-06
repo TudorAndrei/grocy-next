@@ -3,15 +3,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from grocy.api.v2 import battery_overview
 from grocy.core.config import get_settings
+from grocy.domains.household import overview as household_overview
 
 
 @pytest.fixture
 def batteries(client, api_headers, monkeypatch):
     client.headers.update(api_headers)
     monkeypatch.setattr(
-        battery_overview,
+        household_overview,
         "datetime",
         SimpleNamespace(now=lambda tz: datetime(2026, 11, 6, 12, tzinfo=tz)),
     )

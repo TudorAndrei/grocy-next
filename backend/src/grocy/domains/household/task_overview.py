@@ -1,6 +1,6 @@
 """Presentation data selected by the pinned TasksController::Overview page."""
 
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import text
@@ -10,29 +10,9 @@ from grocy.compatibility.php import loose_equals, numeric_value, php_string
 from grocy.core.php_values import empty
 from grocy.core.time import server_timestamp
 from grocy.domains.custom_data import service as custom_data
+from grocy.domains.household.due import due_type
 from grocy.domains.household.service import HouseholdService
 from grocy.domains.users.service import UsersService
-
-
-def _due_type(due: Any, now: datetime, days: Any) -> str:
-    if empty(due):
-        return ""
-    value = php_string(due)
-    yesterday = (now - timedelta(days=1)).strftime("%Y-%m-%d 23:59:59")
-    today = now.strftime("%Y-%m-%d 23:59:59")
-    if value < yesterday:
-        return "overdue"
-    if value <= today:
-        return "duetoday"
-    interval = numeric_value(days)
-    if interval > 0:
-        try:
-            threshold = (now + timedelta(days=interval)).strftime("%Y-%m-%d 23:59:59")
-        except OverflowError:
-            threshold = "9999-12-31 23:59:59"
-        if value <= threshold:
-            return "duesoon"
-    return ""
 
 
 async def task_overview(
@@ -74,7 +54,11 @@ async def task_overview(
                 "name": record["name"],
                 "due_date": None if record["due_date"] is None else php_string(record["due_date"]),
                 "done": record["done"],
-                "due_type": _due_type(record["due_date"], now, days),
+                "due_type": ""
+                if empty(record["due_date"])
+                else due_type(
+                    php_string(record["due_date"]), now, numeric_value(days), date_only=True
+                ),
                 "category_id": category_id,
                 "has_category": has_category,
                 "category_name": category["name"] if has_category and category else None,
