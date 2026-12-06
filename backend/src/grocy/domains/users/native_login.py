@@ -25,7 +25,7 @@ from grocy.compatibility.php import (
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError
 from grocy.domains.users.credentials import PERMANENT_SESSION_EXPIRY, create_session
-from grocy.domains.users.ldap import authenticate_user as authenticate_directory_user
+from grocy.domains.users.ldap import authenticate_native_user
 from grocy.domains.users.passwords import hash_password, needs_rehash, verify_password
 
 
@@ -130,7 +130,7 @@ async def login(session: AsyncSession, parameters: dict[Any, Any] | None) -> Nat
     user_id = None
     stored = None
     if settings.auth_mode == "ldap":
-        user = await authenticate_directory_user(session, username, password, native=True)
+        user = await authenticate_native_user(session, username, password)
         user_id = user.id if user is not None else None
     elif username is not None and password is not None:
         where, values = _condition("username", username)
