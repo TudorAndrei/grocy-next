@@ -11,7 +11,6 @@ from grocy.db import rows as db
 from grocy.db.models.catalog import Product
 from grocy.db.models.units import QuantityUnitConversion
 
-PICKER_COLUMNS = "product_id,from_qu_id,to_qu_id,factor,to_qu_name,to_qu_name_plural"
 _ALL_PRODUCTS = object()
 
 

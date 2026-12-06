@@ -9,7 +9,6 @@ from grocy.core.errors import NotFoundError
 from grocy.db import rows as db
 from grocy.domains.custom_data import service as custom_data
 from grocy.domains.products import lookups
-from grocy.domains.products.barcode_plugins import barcode_lookup_plugin_name
 from grocy.domains.units.service import UnitsService
 
 
@@ -59,8 +58,6 @@ async def recipe_ingredient_context(
         "recipe": recipe,
         "position": position,
         "products": await lookups.product_rows(session, active_only=position is None),
-        "barcodes": await lookups.product_barcodes(session, columns="*"),
         "units": await lookups.unit_rows(session, by_name=True),
-        "conversions": await UnitsService(session).cached_conversions(),
-        "barcode_lookup_plugin_name": await barcode_lookup_plugin_name(),
+        **await lookups.product_picker(session, full_rows=True),
     }

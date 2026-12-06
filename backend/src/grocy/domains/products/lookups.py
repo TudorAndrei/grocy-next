@@ -5,6 +5,7 @@ from typing import Any, Literal
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.db import rows as db
+from grocy.domains.products.barcode_plugins import barcode_lookup_plugin_name
 from grocy.domains.units.service import UnitsService
 
 ChoiceTable = Literal[
@@ -77,11 +78,24 @@ async def unit_rows(session: AsyncSession, *, by_name: bool) -> list[dict[str, A
     return await db.rows(session, f"SELECT * FROM quantity_units{order}")
 
 
-async def product_barcodes(
-    session: AsyncSession, *, columns: str = "product_id,barcodes"
-) -> list[dict[str, Any]]:
-    """The barcodes of each active product, comma separated."""
-    return await db.rows(session, f"SELECT {columns} FROM product_barcodes_comma_separated")
+async def product_picker(session: AsyncSession, *, full_rows: bool = False) -> dict[str, Any]:
+    """What the native product picker reads besides the products: the barcode plugin,
+    each product's barcodes and the saved resolved conversions.
+
+    The picker uses the first matching saved conversion row and its unit names, so the
+    rows keep their saved order and values. full_rows selects every column.
+    """
+    barcodes = "*" if full_rows else "product_id,barcodes"
+    conversions = (
+        "*" if full_rows else "product_id,from_qu_id,to_qu_id,factor,to_qu_name,to_qu_name_plural"
+    )
+    return {
+        "barcode_lookup_plugin_name": await barcode_lookup_plugin_name(),
+        "barcodes": await db.rows(
+            session, f"SELECT {barcodes} FROM product_barcodes_comma_separated"
+        ),
+        "conversions": await UnitsService(session).cached_conversions(columns=conversions),
+    }
 
 
 async def resolved_conversions(session: AsyncSession, product: str | None) -> dict[str, Any]:

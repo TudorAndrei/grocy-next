@@ -13,9 +13,7 @@ from grocy.db.models.shopping import ShoppingList, ShoppingListItem
 from grocy.domains.content_editor import editor_document
 from grocy.domains.custom_data import service as custom_data
 from grocy.domains.products import lookups
-from grocy.domains.products.barcode_plugins import barcode_lookup_plugin_name
 from grocy.domains.shopping.service import DEFAULT_SHOPPING_LIST_ID, ShoppingService, item_view
-from grocy.domains.units.service import PICKER_COLUMNS, UnitsService
 
 
 def native_list_selection(raw_query: bytes) -> tuple[Any, str | None]:
@@ -112,14 +110,10 @@ class ShoppingPages:
 
         return {
             "item": item,
-            "barcode_lookup_plugin_name": await barcode_lookup_plugin_name(),
+            **await lookups.product_picker(self.session),
             "lists": await self.shopping.lists(),
             "products": await lookups.product_choices(self.session),
             "units": await lookups.unit_choices(self.session, active_only=True),
-            "barcodes": await lookups.product_barcodes(self.session),
-            "conversions": await UnitsService(self.session).cached_conversions(
-                columns=PICKER_COLUMNS
-            ),
             "fields": await custom_data.fields(
                 self.session, "shopping_list", columns=custom_data.EDITOR_COLUMNS
             ),
