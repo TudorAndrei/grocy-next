@@ -239,6 +239,19 @@ def test_evidence_routes_follow_nutrition_permissions(
     assert reference.status_code == 403
     assert client.delete(f"{base}/{evidence['id']}", headers=reader).status_code == 403
     assert client.get(base).status_code == 401
+    mcp = client.post(
+        "/api/v2/mcp/call",
+        headers=reader,
+        json={
+            "tool": "nutrition_attach_evidence",
+            "arguments": {
+                "product_id": 1,
+                "source_type": "manual",
+                "external_url": "https://x.test",
+            },
+        },
+    )
+    assert mcp.status_code == 403
     editor = user_headers([MASTER_DATA_EDIT])
     assert _upload(client, editor).status_code == 201
 
@@ -263,15 +276,45 @@ def test_mcp_and_http_evidence_share_one_ledger(
     assert attached.json()["attached"] is True
     listed = client.get("/api/v2/products/1/nutrition/evidence", headers=api_headers).json()
     assert attached.json()["evidence_id"] in [row["id"] for row in listed]
-    none = client.post(
+    no_record = client.post(
         "/api/v2/mcp/call",
         headers=api_headers,
         json={
             "tool": "nutrition_attach_evidence",
-            "arguments": {"product_id": 2, "source_type": "manual"},
+            "arguments": {
+                "product_id": 2,
+                "source_type": "manual",
+                "external_url": "https://example.com/pack",
+            },
         },
     )
-    assert none.json() == {"attached": False, "reason": "no current nutrition record"}
+    assert no_record.status_code == 404, no_record.text
+
+
+@pytest.mark.parametrize(
+    "reference",
+    [
+        {"external_url": "javascript:alert(1)"},
+        {"photo_path": "nutrition/../../etc/passwd"},
+        {"photo_path": "nutrition/missing.png"},
+        {},
+    ],
+)
+def test_mcp_evidence_checks_the_reference_like_http(
+    client: TestClient, api_headers: dict[str, str], reference: dict[str, str]
+) -> None:
+    _record(client, api_headers)
+    listed = client.get("/api/v2/products/1/nutrition/evidence", headers=api_headers).json()
+    refused = client.post(
+        "/api/v2/mcp/call",
+        headers=api_headers,
+        json={
+            "tool": "nutrition_attach_evidence",
+            "arguments": {"product_id": 1, "source_type": "packaging_label", **reference},
+        },
+    )
+    assert refused.status_code == 422, refused.text
+    assert client.get("/api/v2/products/1/nutrition/evidence", headers=api_headers).json() == listed
 
 
 def test_proposal_evidence_lists_the_proposed_source(

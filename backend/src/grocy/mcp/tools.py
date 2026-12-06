@@ -508,7 +508,7 @@ async def nutrition_upsert(
     return record.model_dump(mode="json")
 
 
-@tool("STOCK", write=True)
+@tool("MASTER_DATA_EDIT", write=True)
 async def nutrition_attach_evidence(
     session: AsyncSession,
     actor: Actor,
@@ -519,8 +519,7 @@ async def nutrition_attach_evidence(
     barcode: str | None = None,
     notes: str | None = None,
 ) -> dict[str, Any]:
-    await NutritionService(session).get(product_id, barcode=barcode)
-    view = await EvidenceService(session).attach(
+    view = await EvidenceService(session).attach_reference(
         actor,
         product_id,
         source_type=source_type,
@@ -529,6 +528,4 @@ async def nutrition_attach_evidence(
         barcode=barcode,
         notes=notes,
     )
-    if view is None:
-        return {"attached": False, "reason": "no current nutrition record"}
     return {"attached": True, "evidence_id": view.id, "revision": view.revision}

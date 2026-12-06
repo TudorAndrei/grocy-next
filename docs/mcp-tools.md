@@ -57,7 +57,7 @@ Permissions are the Grocy permission names. A user with the `ADMIN` permission c
 | `nutrition_proposal_reject` | Yes | `MASTER_DATA_EDIT` | Reject a pending proposal, with an optional reason. |
 | `nutrition_commit_update` | Yes | `MASTER_DATA_EDIT` | Approve a pending proposal. |
 | `nutrition_upsert` | Yes | `MASTER_DATA_EDIT` | Write a nutrition record directly. |
-| `nutrition_attach_evidence` | Yes | `STOCK` | Attach a photo path or web address to the current record. |
+| `nutrition_attach_evidence` | Yes | `MASTER_DATA_EDIT` | Attach an uploaded `nutrition/<file>` or an `http(s)` address to the current record. The checks are the same as `POST /api/v2/products/{id}/nutrition/evidence/reference`. |
 
 ### Shopping list default
 

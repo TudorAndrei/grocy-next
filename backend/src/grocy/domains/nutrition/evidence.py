@@ -149,36 +149,6 @@ class EvidenceService:
         source = NutritionProposeRequest.model_validate_json(row.payload_json).source
         return [source] if source.photo_path or source.external_url else []
 
-    async def attach(
-        self,
-        actor: Actor,
-        product_id: int,
-        *,
-        source_type: str,
-        photo_path: str | None = None,
-        external_url: str | None = None,
-        barcode: str | None = None,
-        notes: str | None = None,
-    ) -> NutritionEvidenceView | None:
-        """Attach evidence to the current nutrition revision; None means no record exists."""
-        row = await self._current_row(product_id, barcode)
-        if row is None:
-            return None
-        evidence = NutritionEvidence(
-            nutrition_id=row.id,
-            revision=row.revision,
-            source_type=source_type,
-            photo_path=photo_path,
-            external_url=external_url,
-            barcode=barcode,
-            notes=notes,
-            contributor_id=actor.user_id,
-        )
-        self.session.add(evidence)
-        await self.session.flush()
-        await self.session.refresh(evidence)
-        return self._view(evidence, row)
-
     async def attach_reference(
         self,
         actor: Actor,
@@ -210,7 +180,7 @@ class EvidenceService:
                 status_code=422,
                 code="invalid_evidence",
             )
-        return await self._attach_or_fail(
+        return await self._attach(
             actor,
             product_id,
             source_type=source_type,
@@ -240,7 +210,7 @@ class EvidenceService:
         path = evidence_directory() / name
         on_rollback(self.session, partial(path.unlink, missing_ok=True))
         await run_in_threadpool(_write_file, path, data)
-        return await self._attach_or_fail(
+        return await self._attach(
             actor,
             product_id,
             source_type=source_type,
@@ -249,25 +219,39 @@ class EvidenceService:
             notes=notes,
         )
 
-    async def _attach_or_fail(
+    async def _attach(
         self,
         actor: Actor,
         product_id: int,
-        **values: str | None,
+        *,
+        source_type: str,
+        photo_path: str | None = None,
+        external_url: str | None = None,
+        barcode: str | None = None,
+        notes: str | None = None,
     ) -> NutritionEvidenceView:
-        view = await self.attach(
-            actor,
-            product_id,
-            source_type=values.pop("source_type") or SourceType.PACKAGING_LABEL.value,
-            **values,
-        )
-        if view is None:
+        """Attach evidence to the current nutrition revision."""
+        row = await self._current_row(product_id, barcode)
+        if row is None:
             from grocy.db.models.catalog import Product
 
             if await self.session.get(Product, product_id) is None:
                 raise NotFoundError(f"Product {product_id} not found")
             raise NotFoundError(f"No nutrition record for product {product_id}")
-        return view
+        evidence = NutritionEvidence(
+            nutrition_id=row.id,
+            revision=row.revision,
+            source_type=source_type,
+            photo_path=photo_path,
+            external_url=external_url,
+            barcode=barcode,
+            notes=notes,
+            contributor_id=actor.user_id,
+        )
+        self.session.add(evidence)
+        await self.session.flush()
+        await self.session.refresh(evidence)
+        return self._view(evidence, row)
 
     @staticmethod
     def _check_source_type(source_type: str) -> None:
