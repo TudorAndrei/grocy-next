@@ -137,6 +137,9 @@ export function Household(p: { api: Api }) {
   const state = remote((s) => householdItems(p.api, s, completed()));
   const op = operations(state.refresh);
   const labels = printing(p.api);
+  /** Works out who does each chore next; `body` names one chore, or none for all. */
+  const recalculate = (body?: Row) =>
+    p.api.request("/api/chores/executions/calculate-next-assignments", "POST", body);
   const rows = (g: string) =>
     (state.data() ?? [])
       .filter((r) => group(r) === g)
@@ -187,12 +190,7 @@ export function Household(p: { api: Api }) {
             label="Recalculate assignments"
             quiet
             disabled={op.busy()}
-            onPress={() =>
-              void op.run(
-                () => p.api.request("/api/chores/executions/calculate-next-assignments", "POST"),
-                "Assignments recalculated.",
-              )
-            }
+            onPress={() => void op.run(() => recalculate(), "Assignments recalculated.")}
           />
           <Action
             label="Add task"
@@ -371,10 +369,7 @@ export function Household(p: { api: Api }) {
                   disabled={op.busy()}
                   onPress={() =>
                     void op.run(
-                      () =>
-                        p.api.request("/api/chores/executions/calculate-next-assignments", "POST", {
-                          chore_id: Number(sheet()!.id),
-                        }),
+                      () => recalculate({ chore_id: Number(sheet()!.id) }),
                       "Assignment recalculated.",
                     )
                   }

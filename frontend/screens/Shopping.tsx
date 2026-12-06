@@ -24,6 +24,17 @@ import { message } from "../errors";
 import { isDone, routes, getRows, shoppingList, undoTransaction } from "../queries";
 import { addItem, removeItem, saveItem } from "../shopping";
 
+/** The actions that add a group of stock products to the list. */
+const bulkAdds = [
+  {
+    label: "Add below-minimum products",
+    route: "add-missing-products",
+    done: "Missing products added.",
+  },
+  { label: "Add overdue products", route: "add-overdue-products", done: "Overdue products added." },
+  { label: "Add expired products", route: "add-expired-products", done: "Expired products added." },
+];
+
 /** A product item's note; a free-text item already shows its note as the title. */
 const itemNote = (r: Row) => (r.note && r.product_id ? String(r.note) : "");
 
@@ -322,57 +333,25 @@ export function Shopping(p: { api: Api }) {
                 adding.set(true);
               }}
             />
-            {inStore() ? null : (
-              <Action
-                label="Add below-minimum products"
-                icon="package"
-                quiet
-                disabled={busy()}
-                onPress={() =>
-                  void op.run(
-                    () =>
-                      p.api.request("/api/stock/shoppinglist/add-missing-products", "POST", {
-                        list_id: Number(list()),
-                      }),
-                    "Missing products added.",
-                  )
-                }
-              />
-            )}
-            {inStore() ? null : (
-              <Action
-                label="Add overdue products"
-                icon="package"
-                quiet
-                disabled={busy()}
-                onPress={() =>
-                  void op.run(
-                    () =>
-                      p.api.request("/api/stock/shoppinglist/add-overdue-products", "POST", {
-                        list_id: Number(list()),
-                      }),
-                    "Overdue products added.",
-                  )
-                }
-              />
-            )}
-            {inStore() ? null : (
-              <Action
-                label="Add expired products"
-                icon="package"
-                quiet
-                disabled={busy()}
-                onPress={() =>
-                  void op.run(
-                    () =>
-                      p.api.request("/api/stock/shoppinglist/add-expired-products", "POST", {
-                        list_id: Number(list()),
-                      }),
-                    "Expired products added.",
-                  )
-                }
-              />
-            )}
+            <Each of={inStore() ? [] : bulkAdds}>
+              {(add) => (
+                <Action
+                  label={add().label}
+                  icon="package"
+                  quiet
+                  disabled={busy()}
+                  onPress={() =>
+                    void op.run(
+                      () =>
+                        p.api.request(`/api/stock/shoppinglist/${add().route}`, "POST", {
+                          list_id: Number(list()),
+                        }),
+                      add().done,
+                    )
+                  }
+                />
+              )}
+            </Each>
             {inStore() || !items().length ? null : (
               <Action
                 label="Reduce or clear list"
