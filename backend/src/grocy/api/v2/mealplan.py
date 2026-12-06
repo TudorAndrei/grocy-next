@@ -1,16 +1,29 @@
-from fastapi import APIRouter
+"""Meal plan: the calendar, its sections, and meals booked from stock."""
+
+from typing import Any
+
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
-from grocy.api.auth import CurrentActor
+from grocy.api.auth import AuthenticatedActor, CurrentActor
 from grocy.api.session import DbSession
-from grocy.api.v2.schemas import StockBooking
-from grocy.core.errors import GrocyError, NotFoundError
-from grocy.db.models.mealplan import MealPlanEntry
+from grocy.api.v2.schemas import (
+    ConversionRow,
+    MealPlanSectionRow,
+    ProductRow,
+    QuantityUnitRow,
+    RecipeRow,
+    Row,
+    SqlValue,
+    StockBooking,
+)
+from grocy.compatibility.lessql import query_parameters
 from grocy.domains.recipes import meals
-from grocy.domains.recipes.service import RecipesService
+from grocy.domains.recipes.calendar import mealplan_calendar
+from grocy.domains.recipes.sections import mealplan_section_editor, mealplan_sections
 from grocy.domains.shopping.service import DEFAULT_SHOPPING_LIST_ID
 
-router = APIRouter(tags=["meal plan"])
+router = APIRouter(tags=["mealplan"])
 
 
 class MealShoppingBody(BaseModel):
@@ -45,6 +58,50 @@ class MealShoppingResult(BaseModel):
     added: list[MissingIngredient]
 
 
+class MealPlanEntryRow(Row):
+    """A `meal_plan` row."""
+
+    id: int
+    day: str
+    type: str
+
+
+class MealPlanEvent(BaseModel):
+    id: int
+    title: str
+    start: str
+    date_format: str
+    type: str
+    recipe: RecipeRow | None
+    entry: MealPlanEntryRow
+    note_html: str
+    # The payload of Grocy's stock product details, which the compatibility routes define.
+    product_details: dict[str, Any] | None
+
+
+class MealPlanCalendar(BaseModel):
+    start: str
+    days: SqlValue
+    events: list[MealPlanEvent]
+    recipes: list[RecipeRow]
+    internal_recipes: list[RecipeRow]
+    recipes_resolved: list[Row]
+    products: list[ProductRow]
+    units: list[QuantityUnitRow]
+    conversions: list[ConversionRow]
+    sections: list[MealPlanSectionRow]
+    used_sections: list[MealPlanSectionRow]
+    week_recipe: RecipeRow | None
+
+
+class MealPlanSections(BaseModel):
+    rows: list[MealPlanSectionRow]
+
+
+class MealPlanSectionEditor(BaseModel):
+    section: MealPlanSectionRow | None
+
+
 @router.post("/meal-plan/{entry_id}/consume")
 async def consume_meal(entry_id: int, actor: CurrentActor, session: DbSession) -> MealConsumption:
     result = await meals.consume_meal(session, actor, entry_id)
@@ -57,13 +114,29 @@ async def meal_shopping(
     entry_id: int, body: MealShoppingBody, actor: CurrentActor, session: DbSession
 ) -> MealShoppingResult:
     actor.require("SHOPPINGLIST_ITEMS_ADD")
-    entry = await session.get(MealPlanEntry, entry_id)
-    if entry is None:
-        raise NotFoundError("Meal plan entry not found")
-    if entry.type != "recipe" or not entry.recipe_id:
-        raise GrocyError("This meal has no recipe")
-    result = await RecipesService(session).add_missing_to_shopping_list(
-        entry.recipe_id, servings=entry.recipe_servings, shopping_list_id=body.shopping_list_id
-    )
+    result = await meals.add_meal_to_shopping_list(session, entry_id, body.shopping_list_id)
     await session.commit()
     return MealShoppingResult.model_validate(result)
+
+
+@router.get("/meal-plan/calendar")
+async def calendar(
+    request: Request, _actor: AuthenticatedActor, session: DbSession
+) -> MealPlanCalendar:
+    return MealPlanCalendar.model_validate(
+        await mealplan_calendar(session, query_parameters(request.scope["query_string"]))
+    )
+
+
+@router.get("/mealplan-sections")
+async def get_sections(_actor: AuthenticatedActor, session: DbSession) -> MealPlanSections:
+    return MealPlanSections.model_validate({"rows": await mealplan_sections(session)})
+
+
+@router.get("/mealplan-sections/editor")
+async def get_section_editor(
+    _actor: AuthenticatedActor, session: DbSession, section_id: int | None = None
+) -> MealPlanSectionEditor:
+    return MealPlanSectionEditor.model_validate(
+        {"section": await mealplan_section_editor(session, section_id)}
+    )

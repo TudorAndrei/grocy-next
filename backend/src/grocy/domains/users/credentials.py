@@ -9,14 +9,20 @@ values as in Grocy.
 import secrets
 import string
 import time
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import func, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
+from grocy.core.config import get_settings, setup_token
+from grocy.core.errors import ConflictError, GrocyError, NotFoundError
 from grocy.core.time import server_timezone
 from grocy.db.models.users import ApiKey, User, UserPermission
+from grocy.domains.users.ldap import DirectoryUser
+from grocy.domains.users.ldap import authenticate_user as authenticate_directory_user
+from grocy.domains.users.passwords import hash_password, verify_password
 
 ADMIN_PERMISSION_ID = 1
 KEY_TYPE = "grocy-next"
@@ -60,6 +66,35 @@ def create_api_key(
     return row
 
 
+async def application_keys(session: AsyncSession) -> list[ApiKey]:
+    return list((await session.execute(select(ApiKey).order_by(ApiKey.id))).scalars().all())
+
+
+async def create_user_key(
+    session: AsyncSession,
+    user_id: int,
+    *,
+    description: str | None,
+    expires: datetime | None,
+) -> ApiKey:
+    """Add an application key for an existing user, with the expiry in UTC; the caller commits."""
+    if await session.get(User, user_id) is None:
+        raise NotFoundError("User not found")
+    if expires and expires.tzinfo:
+        expires = expires.astimezone(UTC).replace(tzinfo=None)
+    return create_api_key(session, user_id, description=description, expires=expires)
+
+
+async def delete_key(session: AsyncSession, key_id: int, *, current_key: str | None) -> None:
+    """Remove a key other than the one of the current request; the caller commits."""
+    row = await session.get(ApiKey, key_id)
+    if row is None:
+        raise NotFoundError("API key not found")
+    if row.api_key == current_key:
+        raise GrocyError("Cannot delete the API key used for this request")
+    await session.delete(row)
+
+
 async def create_native_key(
     session: AsyncSession,
     user_id: int,
@@ -95,6 +130,32 @@ async def create_admin(session: AsyncSession, **fields: Any) -> User:
     return user
 
 
+async def create_first_admin(
+    session: AsyncSession,
+    token: str,
+    *,
+    username: str,
+    password: str,
+    first_name: str | None,
+    last_name: str | None,
+) -> User:
+    """Create the first administrator when the setup token matches; the caller commits.
+
+    Write sessions hold the SQLite write lock, so two first-run requests cannot both pass.
+    """
+    if await has_ever_had_users(session):
+        raise ConflictError("Setup is already complete")
+    if not secrets.compare_digest(token.strip(), setup_token()):
+        raise GrocyError("Invalid setup token", status_code=403, code="forbidden")
+    return await create_admin(
+        session,
+        username=username.strip(),
+        first_name=first_name,
+        last_name=last_name,
+        password=await run_in_threadpool(hash_password, password),
+    )
+
+
 async def has_ever_had_users(session: AsyncSession) -> bool:
     user_count = await session.scalar(select(func.count()).select_from(User))
     if user_count and user_count > 0:
@@ -109,6 +170,33 @@ async def has_ever_had_users(session: AsyncSession) -> bool:
             text("SELECT seq FROM sqlite_sequence WHERE name='users' AND seq > 0")
         )
     )
+
+
+async def password_login(
+    session: AsyncSession, username: str, password: str
+) -> User | DirectoryUser | None:
+    """The user of a valid username and password, from the directory in LDAP mode."""
+    if get_settings().auth_mode == "ldap":
+        return await authenticate_directory_user(session, username, password)
+    user = await session.scalar(select(User).where(User.username == username.strip()))
+    stored = user.password if user is not None else None
+    valid = await run_in_threadpool(verify_password, password, stored)
+    return user if valid else None
+
+
+async def end_login(
+    session: AsyncSession, user_id: int, *, api_key: str | None, session_key: str | None
+) -> None:
+    """Remove the login's application key and browser session; the caller commits."""
+    if api_key:
+        await session.execute(
+            delete(ApiKey).where(ApiKey.api_key == api_key, ApiKey.key_type == KEY_TYPE)
+        )
+    if session_key:
+        await session.execute(
+            text("DELETE FROM sessions WHERE session_key=:key AND user_id=:user"),
+            {"key": session_key, "user": user_id},
+        )
 
 
 async def create_session(

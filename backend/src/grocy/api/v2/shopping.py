@@ -4,13 +4,13 @@ from typing import Any
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field
-from starlette.concurrency import run_in_threadpool
 
 from grocy.api.auth import AuthenticatedActor, CurrentActor
 from grocy.api.locale import request_locale
 from grocy.api.session import DbSession
 from grocy.api.v2.schemas import (
     FieldDefinition,
+    FieldValues,
     IdName,
     ProductBarcodes,
     ProductChoice,
@@ -18,10 +18,8 @@ from grocy.api.v2.schemas import (
     StockBooking,
     UnitConversion,
 )
-from grocy.core.errors import NotFoundError
-from grocy.db.models.shopping import ShoppingList
 from grocy.domains.shopping.paper import ShoppingPaper
-from grocy.domains.shopping.service import DEFAULT_SHOPPING_LIST_ID, ShoppingService, notes_editor
+from grocy.domains.shopping.service import DEFAULT_SHOPPING_LIST_ID, ShoppingService
 
 router = APIRouter(tags=["shopping"])
 
@@ -74,8 +72,7 @@ class ShoppingListEditor(BaseModel):
 
     list_: IdName | None = Field(alias="list")
     fields: list[FieldDefinition]
-    # Values of user-defined fields, keyed by field name.
-    values: dict[str, Any]
+    values: FieldValues
 
 
 class ShoppingItemRecord(BaseModel):
@@ -96,7 +93,7 @@ class ShoppingItemEditor(BaseModel):
     barcodes: list[ProductBarcodes]
     conversions: list[UnitConversion]
     fields: list[FieldDefinition]
-    values: dict[str, Any]
+    values: FieldValues
 
 
 class AddedShoppingItem(BaseModel):
@@ -132,7 +129,8 @@ async def native_shopping_context(
     )
 
 
-async def _native_shopping_paper(
+async def _paper(
+    selection: int | bytes,
     request: Request,
     actor: AuthenticatedActor,
     session: DbSession,
@@ -142,10 +140,11 @@ async def _native_shopping_paper(
     layout: str,
     notes: tuple[str, bool] | None = None,
 ) -> HTMLResponse:
+    """A list id, or the raw query string of Grocy's print page, as printable HTML."""
     locale = await request_locale(request, session, actor.user_id)
     return HTMLResponse(
         await ShoppingPaper(session).document(
-            request.scope.get("query_string", b""),
+            selection,
             actor.user_id,
             locale,
             header=header,
@@ -166,8 +165,14 @@ async def native_shopping_paper(
     grouped: bool = True,
     layout: str = "table",
 ) -> HTMLResponse:
-    return await _native_shopping_paper(
-        request, actor, session, header=header, grouped=grouped, layout=layout
+    return await _paper(
+        request.scope.get("query_string", b""),
+        request,
+        actor,
+        session,
+        header=header,
+        grouped=grouped,
+        layout=layout,
     )
 
 
@@ -181,7 +186,8 @@ async def native_shopping_paper_draft(
     grouped: bool = True,
     layout: str = "table",
 ) -> HTMLResponse:
-    return await _native_shopping_paper(
+    return await _paper(
+        request.scope.get("query_string", b""),
         request,
         actor,
         session,
@@ -218,17 +224,14 @@ async def shopping_paper(
     grouped: bool = True,
     layout: str = "table",
 ) -> HTMLResponse:
-    locale = await request_locale(request, session, actor.user_id)
-    return HTMLResponse(
-        await ShoppingPaper(session).document(
-            shopping_list_id,
-            actor.user_id,
-            locale,
-            header=header,
-            grouped=grouped,
-            layout=layout,
-            base_url=str(request.base_url).rstrip("/"),
-        )
+    return await _paper(
+        shopping_list_id,
+        request,
+        actor,
+        session,
+        header=header,
+        grouped=grouped,
+        layout=layout,
     )
 
 
@@ -243,18 +246,15 @@ async def shopping_paper_draft(
     grouped: bool = True,
     layout: str = "table",
 ) -> HTMLResponse:
-    locale = await request_locale(request, session, actor.user_id)
-    return HTMLResponse(
-        await ShoppingPaper(session).document(
-            shopping_list_id,
-            actor.user_id,
-            locale,
-            header=header,
-            grouped=grouped,
-            layout=layout,
-            base_url=str(request.base_url).rstrip("/"),
-            notes=(body.html, body.visible),
-        )
+    return await _paper(
+        shopping_list_id,
+        request,
+        actor,
+        session,
+        header=header,
+        grouped=grouped,
+        layout=layout,
+        notes=(body.html, body.visible),
     )
 
 
@@ -265,12 +265,8 @@ async def shopping_notes_editor(
     actor: AuthenticatedActor,
     session: DbSession,
 ) -> HTMLResponse:
-    shopping = await session.get(ShoppingList, shopping_list_id)
-    if shopping is None:
-        raise NotFoundError("Shopping list not found")
     locale = await request_locale(request, session, actor.user_id)
-    document = await run_in_threadpool(notes_editor, shopping.description or "", locale)
-    return HTMLResponse(document)
+    return HTMLResponse(await ShoppingService(session).notes_editor(shopping_list_id, locale))
 
 
 class ShoppingAddBody(BaseModel):

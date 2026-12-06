@@ -7,6 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.php import coerced_int, php_string
+from grocy.compatibility.sanitizer import render_html
 from grocy.core.actor import Actor
 from grocy.core.php_values import empty
 from grocy.core.time import server_timezone
@@ -89,3 +90,13 @@ async def batteries_overview(session: AsyncSession, user_id: int) -> dict[str, A
             }
         )
     return {"rows": rows, "next_x_days": days}
+
+
+async def chore_card(session: AsyncSession, chore_id: int) -> dict[str, Any]:
+    """The chore details with the description as HTML, one line break per text line."""
+    details = await HouseholdService(session).chore_details(chore_id)
+    description = details["chore"]["description"] or ""
+    details["description_html"] = render_html(
+        description.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "<br>\n")
+    )
+    return details

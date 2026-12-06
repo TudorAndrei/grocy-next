@@ -1,28 +1,22 @@
 """First-run setup and password login for the web UI."""
 
-import secrets
-
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select, text
-from starlette.concurrency import run_in_threadpool
 
 from grocy.api.auth import AuthenticatedActor
 from grocy.api.session import DbSession
-from grocy.core.config import get_settings, setup_token
-from grocy.core.errors import ConflictError, GrocyError, UnauthorizedError
-from grocy.db.models.users import ApiKey, User
+from grocy.core.config import get_settings
+from grocy.core.errors import GrocyError, UnauthorizedError
 from grocy.domains.users.credentials import (
-    KEY_TYPE,
     SESSION_COOKIE,
     SESSION_LIFETIME,
-    create_admin,
     create_api_key,
+    create_first_admin,
     create_session,
+    end_login,
     has_ever_had_users,
+    password_login,
 )
-from grocy.domains.users.ldap import authenticate_user as authenticate_directory_user
-from grocy.domains.users.passwords import hash_password, verify_password
 
 router = APIRouter(tags=["setup"])
 
@@ -75,18 +69,13 @@ async def setup_status(session: DbSession) -> SetupStatus:
 async def run_setup(
     body: SetupBody, session: DbSession, request: Request, response: Response
 ) -> SessionGrant:
-    # POST sessions hold the SQLite write lock, so two first-run requests cannot both pass.
-    if await has_ever_had_users(session):
-        raise ConflictError("Setup is already complete")
-    if not secrets.compare_digest(body.setup_token.strip(), setup_token()):
-        raise GrocyError("Invalid setup token", status_code=403, code="forbidden")
-    hashed = await run_in_threadpool(hash_password, body.password)
-    user = await create_admin(
+    user = await create_first_admin(
         session,
-        username=body.username.strip(),
+        body.setup_token,
+        username=body.username,
+        password=body.password,
         first_name=body.first_name,
         last_name=body.last_name,
-        password=hashed,
     )
     key = create_api_key(session, user.id, description="Setup wizard").api_key
     await _issue_cookie(session, user.id, request, response)
@@ -104,14 +93,8 @@ async def login(
             status_code=403,
             code="externally_managed_authentication",
         )
-    if get_settings().auth_mode == "ldap":
-        user = await authenticate_directory_user(session, body.username, body.password)
-        valid = user is not None
-    else:
-        user = await session.scalar(select(User).where(User.username == body.username.strip()))
-        stored = user.password if user is not None else None
-        valid = await run_in_threadpool(verify_password, body.password, stored)
-    if user is None or not valid:
+    user = await password_login(session, body.username, body.password)
+    if user is None:
         raise UnauthorizedError("Invalid username or password")
     key = create_api_key(session, user.id, description="Web login").api_key
     await _issue_cookie(session, user.id, request, response)
@@ -121,15 +104,12 @@ async def login(
 
 @router.post("/logout", status_code=204)
 async def logout(actor: AuthenticatedActor, session: DbSession, request: Request) -> Response:
-    if actor.api_key:
-        await session.execute(
-            delete(ApiKey).where(ApiKey.api_key == actor.api_key, ApiKey.key_type == KEY_TYPE)
-        )
-    if cookie := request.cookies.get(SESSION_COOKIE):
-        await session.execute(
-            text("DELETE FROM sessions WHERE session_key=:key AND user_id=:user"),
-            {"key": cookie, "user": actor.user_id},
-        )
+    await end_login(
+        session,
+        actor.user_id,
+        api_key=actor.api_key,
+        session_key=request.cookies.get(SESSION_COOKIE),
+    )
     await session.commit()
     response = Response(status_code=204)
     response.delete_cookie(SESSION_COOKIE, httponly=True, samesite="lax")

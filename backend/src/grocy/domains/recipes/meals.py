@@ -47,3 +47,17 @@ async def consume_meal(session: AsyncSession, actor: Actor, entry_id: int) -> di
     entry.done = 1
     await session.flush()
     return {"entry_id": entry.id, "done": True, "result": result}
+
+
+async def add_meal_to_shopping_list(
+    session: AsyncSession, entry_id: int, shopping_list_id: int
+) -> dict[str, Any]:
+    """Add the missing ingredients of a recipe meal; the caller commits."""
+    entry = await session.get(MealPlanEntry, entry_id)
+    if entry is None:
+        raise NotFoundError("Meal plan entry not found")
+    if entry.type != "recipe" or not entry.recipe_id:
+        raise GrocyError("This meal has no recipe")
+    return await RecipesService(session).add_missing_to_shopping_list(
+        entry.recipe_id, servings=entry.recipe_servings, shopping_list_id=shopping_list_id
+    )

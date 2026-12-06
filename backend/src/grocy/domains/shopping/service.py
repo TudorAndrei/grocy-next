@@ -84,6 +84,15 @@ class ShoppingService:
         )
         return [dict(row) for row in result.mappings()]
 
+    async def list_choices(self) -> list[dict[str, Any]]:
+        return await db.rows(
+            self.session, "SELECT id,name FROM shopping_lists ORDER BY name COLLATE NOCASE"
+        )
+
+    async def notes_editor(self, shopping_list_id: int, locale: str) -> str:
+        shopping_list = await self.ensure_list(shopping_list_id)
+        return await run_in_threadpool(notes_editor, shopping_list.description or "", locale)
+
     async def native_context(self, raw_query: bytes, locale: str) -> dict[str, Any]:
         """ShoppingList's raw PDO selection, distinct from the modern integer resource."""
         selected, binding = native_list_selection(raw_query)

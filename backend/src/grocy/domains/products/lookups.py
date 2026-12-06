@@ -5,8 +5,16 @@ from typing import Any, Literal
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.db import rows as db
+from grocy.domains.units.service import UnitsService
 
-ChoiceTable = Literal["products", "locations", "shopping_locations", "product_groups"]
+ChoiceTable = Literal[
+    "products",
+    "locations",
+    "shopping_locations",
+    "product_groups",
+    "quantity_units",
+    "task_categories",
+]
 
 _IN_STOCK = "id IN (SELECT product_id FROM stock_current WHERE amount_aggregated>0)"
 
@@ -62,3 +70,20 @@ async def product_barcodes(
 ) -> list[dict[str, Any]]:
     """The barcodes of each active product, comma separated."""
     return await db.rows(session, f"SELECT {columns} FROM product_barcodes_comma_separated")
+
+
+async def resolved_conversions(session: AsyncSession, product: str | None) -> dict[str, Any]:
+    """The resolved conversions of a product, else the global ones, with the active units."""
+    selected = (
+        None
+        if product is None
+        else await db.row(session, "SELECT id,name FROM products WHERE id=:id", {"id": product})
+    )
+    rows = await UnitsService(session).cached_conversions(
+        selected["id"] if selected is not None else None, columns="id,from_qu_id,to_qu_id,factor"
+    )
+    return {
+        "product": selected,
+        "rows": rows,
+        "units": await unit_choices(session, active_only=True),
+    }

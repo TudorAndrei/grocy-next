@@ -1775,6 +1775,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/users/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Users Overview */
+        get: operations["users_overview_api_v2_users_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/users/{user_id}/form-context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** User Form Context */
+        get: operations["user_form_context_api_v2_users__user_id__form_context_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/users/{user_id}/permissions-context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** User Permissions Context */
+        get: operations["user_permissions_context_api_v2_users__user_id__permissions_context_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/access/api-keys-context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Api Keys Context */
+        get: operations["api_keys_context_api_v2_access_api_keys_context_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/access/api-keys/new": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Native Create Key
+         * @description Grocy creates the key on this GET (ApiKeyService::CreateApiKey); keep that contract.
+         */
+        get: operations["native_create_key_api_v2_access_api_keys_new_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/meal-plan/{entry_id}/consume": {
         parameters: {
             query?: never;
@@ -1959,94 +2047,6 @@ export interface paths {
         };
         /** Tasks Page */
         get: operations["tasks_page_api_v2_tasks_overview_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/users/overview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Users Overview */
-        get: operations["users_overview_api_v2_users_overview_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/users/{user_id}/form-context": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** User Form Context */
-        get: operations["user_form_context_api_v2_users__user_id__form_context_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/users/{user_id}/permissions-context": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** User Permissions Context */
-        get: operations["user_permissions_context_api_v2_users__user_id__permissions_context_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/access/api-keys-context": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Api Keys Context */
-        get: operations["api_keys_context_api_v2_access_api_keys_context_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/access/api-keys/new": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Native Create Key
-         * @description Grocy creates the key on this GET (ApiKeyService::CreateApiKey); keep that contract.
-         */
-        get: operations["native_create_key_api_v2_access_api_keys_new_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2329,6 +2329,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/recipes/{recipe_id}/grocycode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Recipe Code */
+        get: operations["get_recipe_code_api_v2_recipes__recipe_id__grocycode_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/stock/entries/{entry_id}/grocycode": {
         parameters: {
             query?: never;
@@ -2465,57 +2482,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/recipes/editor": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Recipe Editor */
-        get: operations["get_recipe_editor_api_v2_recipes_editor_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/recipes/ingredient-editor": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Ingredient Editor */
-        get: operations["get_ingredient_editor_api_v2_recipes_ingredient_editor_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/recipes/{recipe_id}/grocycode": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Recipe Code */
-        get: operations["get_recipe_code_api_v2_recipes__recipe_id__grocycode_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v2/recipes/overview": {
         parameters: {
             query?: never;
@@ -2618,15 +2584,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/localization": {
+    "/api/v2/recipes/editor": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Web Localization */
-        get: operations["web_localization_api_v2_localization_get"];
+        /** Get Recipe Editor */
+        get: operations["get_recipe_editor_api_v2_recipes_editor_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/recipes/ingredient-editor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Ingredient Editor */
+        get: operations["get_ingredient_editor_api_v2_recipes_ingredient_editor_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2936,6 +2919,23 @@ export interface paths {
          * @description Public form targets and cookie presence, without credentials or an authenticated actor.
          */
         get: operations["login_context_api_v2_system_login_context_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/localization": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Web Localization */
+        get: operations["web_localization_api_v2_localization_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9499,6 +9499,165 @@ export interface operations {
             };
         };
     };
+    users_overview_api_v2_users_overview_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "GROCY-API-KEY"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsersOverview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    user_form_context_api_v2_users__user_id__form_context_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "GROCY-API-KEY"?: string | null;
+            };
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserFormContext"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    user_permissions_context_api_v2_users__user_id__permissions_context_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "GROCY-API-KEY"?: string | null;
+            };
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPermissionsContext"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    api_keys_context_api_v2_access_api_keys_context_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "GROCY-API-KEY"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeysContext"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    native_create_key_api_v2_access_api_keys_new_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "GROCY-API-KEY"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedApiKey"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     consume_meal_api_v2_meal_plan__entry_id__consume_post: {
         parameters: {
             query?: never;
@@ -9914,165 +10073,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskOverview"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    users_overview_api_v2_users_overview_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "GROCY-API-KEY"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UsersOverview"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    user_form_context_api_v2_users__user_id__form_context_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "GROCY-API-KEY"?: string | null;
-            };
-            path: {
-                user_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UserFormContext"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    user_permissions_context_api_v2_users__user_id__permissions_context_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "GROCY-API-KEY"?: string | null;
-            };
-            path: {
-                user_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UserPermissionsContext"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    api_keys_context_api_v2_access_api_keys_context_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "GROCY-API-KEY"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiKeysContext"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    native_create_key_api_v2_access_api_keys_new_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "GROCY-API-KEY"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CreatedApiKey"];
                 };
             };
             /** @description Validation Error */
@@ -10649,6 +10649,39 @@ export interface operations {
             };
         };
     };
+    get_recipe_code_api_v2_recipes__recipe_id__grocycode_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "GROCY-API-KEY"?: string | null;
+            };
+            path: {
+                recipe_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     entry_code_api_v2_stock_entries__entry_id__grocycode_get: {
         parameters: {
             query?: never;
@@ -10914,106 +10947,6 @@ export interface operations {
             };
         };
     };
-    get_recipe_editor_api_v2_recipes_editor_get: {
-        parameters: {
-            query?: {
-                recipe_id?: number | null;
-            };
-            header?: {
-                "GROCY-API-KEY"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RecipeEditor"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_ingredient_editor_api_v2_recipes_ingredient_editor_get: {
-        parameters: {
-            query: {
-                recipe_id: number;
-                position_id?: number | null;
-            };
-            header?: {
-                "GROCY-API-KEY"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IngredientEditor"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_recipe_code_api_v2_recipes__recipe_id__grocycode_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "GROCY-API-KEY"?: string | null;
-            };
-            path: {
-                recipe_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     get_recipe_overview_api_v2_recipes_overview_get: {
         parameters: {
             query?: never;
@@ -11222,12 +11155,14 @@ export interface operations {
             };
         };
     };
-    web_localization_api_v2_localization_get: {
+    get_recipe_editor_api_v2_recipes_editor_get: {
         parameters: {
             query?: {
-                locale?: string | null;
+                recipe_id?: number | null;
             };
-            header?: never;
+            header?: {
+                "GROCY-API-KEY"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -11239,7 +11174,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WebLocalization"];
+                    "application/json": components["schemas"]["RecipeEditor"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_ingredient_editor_api_v2_recipes_ingredient_editor_get: {
+        parameters: {
+            query: {
+                recipe_id: number;
+                position_id?: number | null;
+            };
+            header?: {
+                "GROCY-API-KEY"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngredientEditor"];
                 };
             };
             /** @description Validation Error */
@@ -11820,6 +11789,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LoginContext"];
+                };
+            };
+        };
+    };
+    web_localization_api_v2_localization_get: {
+        parameters: {
+            query?: {
+                locale?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebLocalization"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

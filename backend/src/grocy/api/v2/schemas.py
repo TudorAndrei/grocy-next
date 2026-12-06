@@ -6,10 +6,16 @@ extra keys mirrors a database table or compatibility view whose full column set
 belongs to the pinned Grocy schema; its listed fields are the ones the client reads.
 """
 
+from typing import Any
+
 from pydantic import BaseModel, ConfigDict
 
 # SQLite returns the stored type of a column, so a value can be a number or text.
 SqlValue = str | int | float | bool | None
+# Values of user-defined fields, keyed by field name.
+FieldValues = dict[str, Any]
+# The user-defined field values that a row carries, keyed by field name.
+CustomValues = dict[str, SqlValue]
 
 
 class Row(BaseModel):

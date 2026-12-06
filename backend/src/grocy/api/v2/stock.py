@@ -1,5 +1,3 @@
-from typing import Any
-
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
@@ -8,6 +6,7 @@ from grocy.api.locale import request_locale
 from grocy.api.session import DbSession
 from grocy.api.v2.schemas import (
     FieldDefinition,
+    FieldValues,
     IdName,
     LocationChoice,
     ProductBarcodes,
@@ -78,8 +77,7 @@ class StockEntryEditor(BaseModel):
     locations: list[IdName]
     stores: list[IdName]
     fields: list[FieldDefinition]
-    # Values of user-defined fields, keyed by field name.
-    values: dict[str, Any]
+    values: FieldValues
 
 
 @router.get("/stock/overview")

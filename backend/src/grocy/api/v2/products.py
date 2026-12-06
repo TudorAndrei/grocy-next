@@ -4,7 +4,6 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
-from sqlalchemy import text
 
 from grocy.api.auth import AuthenticatedActor
 from grocy.api.locale import request_locale
@@ -21,7 +20,7 @@ from grocy.api.v2.schemas import (
 )
 from grocy.domains.catalog import product_form
 from grocy.domains.catalog.product_master import products_master_context
-from grocy.domains.units.service import UnitsService
+from grocy.domains.products import lookups
 
 router = APIRouter(tags=["products"])
 
@@ -146,34 +145,7 @@ class ResolvedConversions(BaseModel):
 async def resolved_conversions(
     _actor: AuthenticatedActor, session: DbSession, product: str | None = None
 ) -> ResolvedConversions:
-    selected = None
-    if product is not None:
-        row = (
-            (
-                await session.execute(
-                    text("SELECT id,name FROM products WHERE id=:id"), {"id": product}
-                )
-            )
-            .mappings()
-            .first()
-        )
-        if row is not None:
-            selected = ResolvedProduct(**row)
-    # The native page falls back to the global cache when the product lookup is empty.
-    rows = await UnitsService(session).cached_conversions(
-        selected.id if selected is not None else None, columns="id,from_qu_id,to_qu_id,factor"
-    )
-    units = await session.execute(
-        text(
-            "SELECT id,name,name_plural,plural_forms FROM quantity_units "
-            "WHERE active=1 ORDER BY name COLLATE NOCASE"
-        )
-    )
-    return ResolvedConversions(
-        product=selected,
-        rows=[ResolvedConversion(**row) for row in rows],
-        units=[ResolvedUnit(**row) for row in units.mappings()],
-    )
+    return ResolvedConversions.model_validate(await lookups.resolved_conversions(session, product))
 
 
 class ProductFormConversion(BaseModel):
