@@ -15,7 +15,13 @@ from starlette.concurrency import run_in_threadpool
 from grocy.compatibility.auth import auth_class_name
 from grocy.compatibility.input import database_error
 from grocy.compatibility.lessql import query_parameters
-from grocy.compatibility.php import argument_error, loose_equals, php_error, php_string
+from grocy.compatibility.php import (
+    argument_error,
+    loose_equals,
+    php_error,
+    php_string,
+    reject_quoted_array,
+)
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError
 from grocy.domains.users.credentials import PERMANENT_SESSION_EXPIRY, create_session
@@ -92,11 +98,8 @@ def _condition(column: str, value: Any) -> tuple[str, dict[str, Any]]:
     for index, item in enumerate(values):
         if item is None:
             clauses.append(column + " IS NULL")
-        elif isinstance(item, (dict, list)):
-            raise php_error(
-                "PDO::quote(): Argument #1 ($string) must be of type string, array given"
-            )
         else:
+            reject_quoted_array(item)
             name = "value" + str(index)
             bindings[name] = php_string(item).split("\x00", 1)[0].encode("utf-8", "surrogateescape")
             clauses.append(column + "=CAST(:" + name + " AS TEXT)")

@@ -10,7 +10,13 @@ from starlette.concurrency import run_in_threadpool
 
 from grocy.compatibility.input import database_error
 from grocy.compatibility.lessql import query_parameters, query_rows
-from grocy.compatibility.php import argument_error, int_argument, php_error, php_string
+from grocy.compatibility.php import (
+    argument_error,
+    int_argument,
+    php_error,
+    php_string,
+    reject_quoted_array,
+)
 from grocy.core.config import DEMO_MODES, get_settings
 from grocy.core.errors import GrocyError
 from grocy.core.permissions import PERMISSIONS
@@ -20,8 +26,7 @@ from grocy.domains.users.passwords import hash_password
 
 
 def _permission(value: Any) -> Any:
-    if isinstance(value, (dict, list)):
-        raise php_error("PDO::quote(): Argument #1 ($string) must be of type string, array given")
+    reject_quoted_array(value)
     if value is None:
         return None
     return php_string(int(value) if isinstance(value, bool) else value).split("\x00", 1)[0]

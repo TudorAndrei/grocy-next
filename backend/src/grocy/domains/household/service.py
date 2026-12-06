@@ -17,6 +17,7 @@ from grocy.compatibility.php import (
     argument_error,
     coerced_float,
     coerced_int,
+    column_index_error,
     filter_int,
     find,
     identical,
@@ -24,6 +25,7 @@ from grocy.compatibility.php import (
     pdo_parameter,
     php_error,
     php_string,
+    reject_quoted_array,
 )
 from grocy.core.actor import Actor
 from grocy.core.errors import GrocyError
@@ -207,9 +209,7 @@ class HouseholdService:
         if isinstance(value, (list, dict)):
             values = list(value.values()) if isinstance(value, dict) else value
             if len(values) != 1:
-                raise GrocyError(
-                    "SQLSTATE[HY000]: General error: 25 column index out of range", code=None
-                )
+                raise column_index_error(caught=True)
             value = values[0]
         return await self._row("SELECT * FROM `users` WHERE (id = ?)", pdo_parameter(value))
 
@@ -228,10 +228,7 @@ class HouseholdService:
         current = await self._row(
             "SELECT * FROM `chores_current` WHERE (chore_id = ?)", pdo_parameter(chore["id"])
         )
-        if isinstance(done_by, (list, dict)):
-            raise php_error(
-                "PDO::quote(): Argument #1 ($string) must be of type string, array given"
-            )
+        reject_quoted_array(done_by)
         result = await self._write(
             insert(ChoreLog).values(
                 chore_id=_stored(chore_id),

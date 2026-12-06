@@ -72,6 +72,28 @@ def argument_error(
     return _argument_error(function, position, name, expected, value, sys._getframe(1))
 
 
+def reject_quoted_array(value: Any) -> None:
+    """PDO::quote takes only strings; LessQL quotes an array value without checking it."""
+    if isinstance(value, (dict, list)):
+        raise _failure(
+            "PDO::quote(): Argument #1 ($string) must be of type string, array given",
+            500,
+            sys._getframe(1),
+        )
+
+
+def column_index_error(*, caught: bool) -> GrocyError:
+    """PDO's error for more bound values than placeholders.
+
+    caught: the Grocy controller catches it and answers 400 with the message only;
+    otherwise it is an uncaught 500 with a trace.
+    """
+    message = "SQLSTATE[HY000]: General error: 25 column index out of range"
+    if caught:
+        return GrocyError(message, code=None)
+    return _failure(message, 500, sys._getframe(1))
+
+
 def type_name(value: Any) -> str:
     if value is None:
         return "null"

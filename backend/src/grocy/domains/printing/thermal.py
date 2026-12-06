@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from grocy.compatibility.php import (
+    column_index_error,
     loose_equals,
     numeric_value,
     pdo_parameter,
@@ -157,7 +158,7 @@ def _list_parameter(value: Any) -> Any:
             "SQLSTATE[HY093]: Invalid parameter number: parameter was not defined", code=None
         )
     if list(value) != [0]:
-        raise GrocyError("SQLSTATE[HY000]: General error: 25 column index out of range", code=None)
+        raise column_index_error(caught=True)
     return value[0]
 
 

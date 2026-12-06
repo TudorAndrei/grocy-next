@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from grocy.compatibility.lessql import query_parameters
-from grocy.compatibility.php import loose_equals, pdo_parameter, php_error
+from grocy.compatibility.php import column_index_error, loose_equals, pdo_parameter
 from grocy.core.actor import Actor
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.db.models.shopping import ShoppingList, ShoppingListItem
@@ -33,7 +33,7 @@ def native_list_selection(raw_query: bytes) -> tuple[Any, str | None]:
             else:
                 valid = key in {"1", ":1"}
             if not valid:
-                raise php_error("SQLSTATE[HY000]: General error: 25 column index out of range")
+                raise column_index_error(caught=False)
             binding = pdo_parameter(value)
     else:
         binding = pdo_parameter(selected)

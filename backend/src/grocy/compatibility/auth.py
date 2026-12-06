@@ -4,7 +4,11 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.compatibility.php import pdo_parameter, php_error
+from grocy.compatibility.php import (
+    column_index_error,
+    pdo_parameter,
+    reject_quoted_array,
+)
 from grocy.core.php_values import empty
 from grocy.core.time import server_timestamp
 from grocy.db.change_signal import AUTHENTICATION_WRITE
@@ -47,7 +51,7 @@ def _bindings(key: Any, now: str, key_type: str | None) -> tuple[bytes | None, .
         else:
             index = -1
         if not 0 <= index < len(defaults):
-            raise php_error("SQLSTATE[HY000]: General error: 25 column index out of range")
+            raise column_index_error(caught=False)
         values[index] = _parameter(value)
     return tuple(values)
 
@@ -92,8 +96,8 @@ async def _select_credential(
     values = (
         list(key.values()) if isinstance(key, dict) else key if isinstance(key, list) else [key]
     )
-    if any(isinstance(value, (dict, list)) for value in values):
-        raise php_error("PDO::quote(): Argument #1 ($string) must be of type string, array given")
+    for value in values:
+        reject_quoted_array(value)
     parameters = tuple(
         None if (parameter := _parameter(value)) is None else parameter.split(b"\0", 1)[0]
         for value in values
