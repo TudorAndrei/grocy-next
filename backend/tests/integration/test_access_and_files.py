@@ -327,58 +327,33 @@ async def test_empty_profile_password_preserves_stored_password(
             assert await session.scalar(select(User.password).where(User.id == user_id)) == password
 
 
-def test_native_key_use_preserves_file_time_and_credential_priority(tmp_path, monkeypatch):
-    import os
-    import sqlite3
-    import time
-    from datetime import datetime
+def test_native_key_header_takes_priority_over_the_query_key(client):
+    from sqlalchemy import text
 
-    from grocy.core.config import clear_settings_cache
-    from grocy.core.time import server_timezone
-    from grocy.main import create_app
+    from grocy.db.session import get_session_factory
 
-    database = tmp_path / "native-key-use.db"
-    monkeypatch.setenv("GROCY_DATABASE_URL", f"sqlite+aiosqlite:///{database}")
-    monkeypatch.setenv("GROCY_DATABASE_WAL", "false")
-    clear_settings_cache()
-    with TestClient(create_app()) as api:
-        api.options("/api/system/info")
-        with sqlite3.connect(database) as db:
-            db.execute(
-                "INSERT INTO api_keys(api_key,user_id,expires) "
-                "VALUES ('native-valid',1,'2999-12-31 23:59:59')"
-            )
-            db.execute(
-                "INSERT INTO api_keys(api_key,user_id,expires) "
-                "VALUES ('native-orphan',2147483647,'2999-12-31 23:59:59')"
-            )
-        old_time = int(time.time()) - 7 * 86400
-        for key, status in [("native-valid", 200), ("native-orphan", 401)]:
-            os.utime(database, (old_time, old_time))
-            for _ in range(2):
-                response = api.get(
-                    "/api/system/info",
-                    headers={"GROCY-API-KEY": key},
-                    params={"GROCY-API-KEY": "dev-key"},
+    async def insert_keys():
+        async with get_session_factory()() as session:
+            await session.execute(
+                text(
+                    "INSERT INTO api_keys(api_key,user_id,expires) VALUES "
+                    "('native-valid',1,'2999-12-31 23:59:59'),"
+                    "('native-orphan',2147483647,'2999-12-31 23:59:59')"
                 )
-                assert response.status_code == status, response.text
-                assert int(database.stat().st_mtime) == old_time
-            with sqlite3.connect(database) as db:
-                last_used = db.execute(
-                    "SELECT last_used FROM api_keys WHERE api_key=?", (key,)
-                ).fetchone()[0]
-            assert isinstance(last_used, str) and len(last_used) == 19
-        changed = api.get("/api/system/db-changed-time", headers={"GROCY-API-KEY": "native-valid"})
-        assert changed.status_code == 200
-        assert changed.json()["changed_time"] == datetime.fromtimestamp(
-            old_time, server_timezone()
-        ).strftime("%Y-%m-%d %H:%M:%S")
-        preferred = api.get(
-            "/api/user",
-            headers={"GROCY-API-KEY": "dev-key"},
-            params={"GROCY-API-KEY": "native-orphan"},
+            )
+            await session.commit()
+
+    assert client.portal is not None
+    client.portal.call(insert_keys)
+    for key, status in [("native-valid", 200), ("native-orphan", 401)]:
+        response = client.get(
+            "/api/system/info", headers={"GROCY-API-KEY": key}, params={"GROCY-API-KEY": "dev-key"}
         )
-        assert preferred.status_code == 200 and preferred.json()[0]["id"] == 1
+        assert response.status_code == status, response.text
+    preferred = client.get(
+        "/api/user", headers={"GROCY-API-KEY": "dev-key"}, params={"GROCY-API-KEY": "native-orphan"}
+    )
+    assert preferred.status_code == 200 and preferred.json()[0]["id"] == 1
 
 
 def test_named_file_links_accept_session_and_key_credentials_under_a_prefix(

@@ -9,9 +9,9 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
+from sqlalchemy import text
 from starlette.requests import ClientDisconnect
 
-from grocy.compatibility.generic import NativeStatements
 from grocy.core.config import clear_settings_cache
 from grocy.db.session import get_session_factory
 from grocy.main import create_app
@@ -125,18 +125,18 @@ def test_object_query_validation_keeps_saved_data(client, api_headers, parameter
     assert client.get("/api/user").json()[0]["username"] == "admin"
 
 
-async def test_python_sqlite_callbacks_execute_with_native_statements(client):
+async def test_application_connections_provide_grocy_sql_functions(client):
+    # Grocy's views and the § object filter call these PHP-backed SQLite functions.
     async with get_session_factory()() as session:
-        result = await NativeStatements(session).execute(
-            {
-                "context": {"action": "select", "table": ""},
-                "query": "SELECT regexp('^B[ä]r', 'Bär') AS matched, "
+        result = await session.execute(
+            text(
+                "SELECT regexp('^B[ä]r', 'Bär') AS matched, "
                 "regexp('[', 'Bär') AS invalid, regexp('^$', NULL) AS empty, "
                 "regexp('^B.r$', 'B' || char(10) || 'r') AS newline, "
-                "ceil(1.2) AS positive, ceil(-1.2) AS negative, ceil(NULL) AS zero",
-            }
+                "ceil(1.2) AS positive, ceil(-1.2) AS negative, ceil(NULL) AS zero"
+            )
         )
-    assert result["rows"] == [
+    assert [dict(row) for row in result.mappings()] == [
         {
             "matched": 1,
             "invalid": 0,
