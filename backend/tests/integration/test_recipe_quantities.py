@@ -164,3 +164,25 @@ def test_scaled_recipe_routes_keep_selected_servings_and_ingredient_details(clie
     consumed = client.post(base + "/consume", params={"servings": 1}, headers=headers)
     assert consumed.status_code == 204 and consumed.content == b"", consumed.text
     assert client.get(f"/api/stock/products/{product}").json()["stock_amount"] == 1
+
+
+def test_scaled_round_up_ingredient_needs_whole_units(client, api_headers):
+    client.headers.update(api_headers)
+    product = client.post(
+        "/api/objects/products",
+        json={"name": "Rounded eggs", "location_id": 1, "qu_id_stock": 1, "qu_id_purchase": 1},
+    ).json()["created_object_id"]
+    recipe = client.post(
+        "/api/v2/recipes",
+        json={"name": "Rounded recipe", "base_servings": 2, "positions": []},
+    ).json()["id"]
+    position = {"recipe_id": recipe, "product_id": product, "amount": 1, "qu_id": 1}
+    created = client.post("/api/objects/recipes_pos", json=position | {"round_up": 1})
+    assert created.status_code == 200, created.text
+    base = f"/api/v2/recipes/{recipe}"
+    check = client.get(base + "/fulfillment", params={"servings": 3}).json()
+    assert check["positions"][0]["amount_needed"] == 2
+    added = client.post(base + "/add-not-fulfilled-products-to-shoppinglist?servings=3", json={})
+    assert added.status_code == 204, added.text
+    items = client.get("/api/objects/shopping_list", params={"query[]": f"product_id={product}"})
+    assert [item["amount"] for item in items.json()] == [2]
