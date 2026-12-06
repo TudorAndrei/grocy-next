@@ -127,6 +127,7 @@ def test_meal_plan_add_get_consume_and_fulfillment(call: Tools) -> None:
     assert call.raw("meal_plan_get", start="2030-02-01", end="2030-01-01").status_code == 422
     assert call.raw("meal_plan_add", day="tomorrow").status_code == 422
 
+    assert [row["name"] for row in call("recipes_search", query="Yogurt")] == ["Yogurt Bowl"]
     short = call("recipe_fulfillment", recipe_id=1)
     assert short["need_fulfilled"] is False
     for product_id, amount in ((1, 1), (2, 50), (3, 100)):
