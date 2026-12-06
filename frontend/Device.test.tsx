@@ -1,6 +1,6 @@
 import { expect, open, test } from "nsh/test";
 import { parseScanMessage, scanFailure } from "./scanner";
-import { network, openSignedIn, server } from "./test-fixtures";
+import { network, openSignedIn, products, server, units } from "./test-fixtures";
 
 const lists = {
   [`GET ${server}/api/v2/shopping-lists`]: {
@@ -73,14 +73,8 @@ test("offline checks queue, show the indicator, and replay in order on reconnect
       [`GET ${server}/api/v2/shopping-lists/1`]: route("list", {
         items: [oats, milk],
       }),
-      [`GET ${server}/api/objects/products`]: route("products", [
-        { id: 1, name: "Oats", qu_id_stock: 1 },
-        { id: 2, name: "Whole Milk", qu_id_stock: 2 },
-      ]),
-      [`GET ${server}/api/objects/quantity_units`]: route("units", [
-        { id: 1, name: "packs" },
-        { id: 2, name: "litres" },
-      ]),
+      [`GET ${server}/api/objects/products`]: route("products", products),
+      [`GET ${server}/api/objects/quantity_units`]: route("units", units),
       [`PUT ${server}/api/objects/shopping_list/*`]: (req) => {
         if (down) return { error: "offline" };
         puts.push(`${req.url.split("/").pop()}:${JSON.parse(req.body ?? "{}").done}`);
