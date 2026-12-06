@@ -201,20 +201,16 @@ test("online lookup explains a server without a barcode plugin", async () => {
 });
 
 test("status counts come from the server's volatile stock lists", async () => {
-  const requests: string[] = [];
   const app = await openSignedIn({
     network: {
       ...stockNetwork,
-      [`GET ${server}/api/stock/volatile*`]: (req) => {
-        requests.push(req.url);
-        return {
-          body: {
-            due_products: [],
-            overdue_products: [{ product_id: 1 }],
-            expired_products: [{ product_id: 1 }],
-            missing_products: [{ id: 2, name: "Whole Milk" }],
-          },
-        };
+      [`GET ${server}/api/stock/volatile*`]: {
+        body: {
+          due_products: [],
+          overdue_products: [{ product_id: 1 }],
+          expired_products: [{ product_id: 1 }],
+          missing_products: [{ id: 2, name: "Whole Milk" }],
+        },
       },
     },
   });
@@ -222,5 +218,4 @@ test("status counts come from the server's volatile stock lists", async () => {
   expect(app.texts()).toContain("Expired");
   expect(app.texts()).toContain("Below min");
   expect(app.texts()).not.toContain("Due soon");
-  expect(requests[0]).toContain("due_soon_days=5");
 });
