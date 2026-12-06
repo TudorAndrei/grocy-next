@@ -12,7 +12,7 @@ import { message } from "./errors";
  */
 
 /** Grocy file names travel base64-encoded in the path. */
-export function fileKey(name: string): string {
+function fileKey(name: string): string {
   return btoa(String.fromCharCode(...new TextEncoder().encode(name)));
 }
 /** The address of a file by its encoded name (the form `fileKey` gives). */

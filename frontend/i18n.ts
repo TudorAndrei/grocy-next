@@ -1,5 +1,5 @@
 import { signal } from "nsh";
-import type { Api, Row } from "./api";
+import type { Api } from "./api";
 
 /**
  * Localization. The server serves Grocy's gettext catalogs as JSON, keyed by the English
@@ -226,10 +226,4 @@ export async function loadLocalization(api: Api, wanted?: string, abort?: AbortS
     // English stays in force; an unknown saved locale answers 404, so retry without it.
     if (wanted && !abort?.aborted) await loadLocalization(api, undefined, abort);
   }
-}
-
-/** Loads the catalog of the user's saved `locale` setting. */
-export function loadForUser(api: Api, settings: Row, abort?: AbortSignal) {
-  const saved = settings.locale;
-  return loadLocalization(api, typeof saved === "string" && saved ? saved : undefined, abort);
 }

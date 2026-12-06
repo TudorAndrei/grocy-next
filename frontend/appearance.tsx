@@ -5,7 +5,7 @@ import { Segments } from "./ui";
 /* Light, Dark or System. The tokens live in theme.json (`light` and `dark`). */
 type Appearance = "System" | "Light" | "Dark";
 const choices: Appearance[] = ["System", "Light", "Dark"];
-export const appearance = signal<Appearance>("System");
+const appearance = signal<Appearance>("System");
 
 /** Maps a stored value to a choice; unknown values mean System. */
 function readAppearance(value: string | null): Appearance {

@@ -2,7 +2,7 @@ import { cleanup, effect, lifecycle, mount, signal, Scroll, Text, View, type JSX
 import { Button } from "nsh/base";
 import { Api, type Row } from "./api";
 import { onWrite, reloadAll, remote } from "./data";
-import { loadForUser, t, tr, type Msg } from "./i18n";
+import { loadLocalization, t, tr, type Msg } from "./i18n";
 import { loadPrefs } from "./settings";
 import {
   Action,
@@ -158,7 +158,9 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
   });
   const count = (name: Page) => (name === "Review" ? pending() : (counts.data()?.[name] ?? 0));
   // The catalog follows the saved language; a failure leaves English.
-  void loadPrefs(p.api).then((settings) => loadForUser(p.api, settings));
+  void loadPrefs(p.api).then(({ locale }) =>
+    loadLocalization(p.api, typeof locale === "string" && locale ? locale : undefined),
+  );
   // Live refresh: the server's change time is cheap to read; reload what is on screen when it moves.
   let changed = "";
   async function watch(reload: boolean) {
