@@ -22,11 +22,8 @@ function chooseAppearance(choice: Appearance) {
   void remember(storageKeys.appearance, choice.toLowerCase());
 }
 
-let restored = false;
-/** Reads the saved choice once; call it when the app starts. */
+/** Applies the saved choice; call it when the app starts. */
 export function restoreAppearance() {
-  if (restored) return;
-  restored = true;
   void recall(storageKeys.appearance).then((value) => apply(readAppearance(value)));
 }
 
