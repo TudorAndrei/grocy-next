@@ -10,7 +10,6 @@ A booking does not touch the shopping list. Grocy adds missing products to the
 shopping list after a consume or open; domains/shopping/restock.py runs a booking with it.
 """
 
-import json
 import uuid
 from datetime import date, timedelta
 from decimal import ROUND_FLOOR, Decimal
@@ -26,7 +25,6 @@ from grocy.core.actor import Actor
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.core.php_values import truthy
 from grocy.db import rows as db
-from grocy.db.dates import parse_date
 from grocy.db.models.catalog import Location
 from grocy.db.models.stock import StockEntry
 from grocy.domains.printing.labels import automatic_stock_labels_enabled, stock_label
@@ -399,8 +397,7 @@ class StockBookings:
         for entry in closed:
             if remaining <= 0:
                 break
-            before = serialize_entry(entry)
-            split_stock_id = None
+            closed_expiry = entry.best_before_date
             if allow_subproduct_substitution and entry.product_id != product_id:
                 # PHP converts the remaining amount again for each child entry.
                 remaining *= factors[entry.product_id]
@@ -438,7 +435,6 @@ class StockBookings:
                     note=entry.note,
                 )
                 self.session.add(new_entry)
-                split_stock_id = new_entry.stock_id
             entry.amount = take
             entry.best_before_date = expiry
             entry.open = 1
@@ -451,9 +447,7 @@ class StockBookings:
                 transaction_type=TransactionType.PRODUCT_OPENED,
                 amount=take,
                 transaction_id=transaction_id,
-                undo_data=json.dumps({"before": before, "split_stock_id": split_stock_id}),
-                best_before_date=before["best_before_date"]
-                and parse_date(before["best_before_date"]),
+                best_before_date=closed_expiry,
             )
             if (
                 product.move_on_open
@@ -511,7 +505,6 @@ class StockBookings:
             if remaining <= 0:
                 break
             take = min(entry.amount, remaining)
-            before = serialize_entry(entry)
             expiry = entry.best_before_date
             frozen_days = product.default_best_before_days_after_freezing
             if (
@@ -548,7 +541,6 @@ class StockBookings:
                 location_id=source.id,
                 transaction_id=transaction_id,
                 correlation_id=correlation_id,
-                undo_data=json.dumps({"before": before}),
             )
             if take == entry.amount:
                 destination = entry
@@ -646,7 +638,6 @@ class StockBookings:
         entry = await self.session.get(StockEntry, entry_id)
         if entry is None:
             raise NotFoundError(f"Stock entry {entry_id} not found")
-        before = serialize_entry(entry)
         transaction_id, correlation_id = uuid.uuid4().hex, uuid.uuid4().hex
         amount = fields.get("amount")
         if amount is not None:
@@ -664,7 +655,6 @@ class StockBookings:
             stock_row_id=entry.id,
             transaction_id=transaction_id,
             correlation_id=correlation_id,
-            undo_data=json.dumps({"before": before}),
         )
         opened = fields.get("open")
         if opened is None or isinstance(opened, (dict, list)):

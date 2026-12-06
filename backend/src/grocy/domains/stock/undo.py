@@ -2,8 +2,10 @@
 
 import json
 import uuid
+from collections.abc import Iterable
 from datetime import datetime
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -72,8 +74,7 @@ async def _undo_single(session: AsyncSession, log: StockLog) -> None:
         text("SELECT amount FROM stock_log WHERE id=:id"), {"id": log.id}
     )
     amount = Decimal(str(saved_amount))
-    details = json.loads(log.undo_data) if log.undo_data else {}
-    snapshot = details.get("before", {})
+    snapshot = _legacy_snapshot(log)
     subsequent = await session.scalar(
         select(StockLog.id)
         .where(
@@ -99,6 +100,8 @@ async def _undo_single(session: AsyncSession, log: StockLog) -> None:
             entry.opened_date = log.opened_date
             entry.open = int(log.opened_date is not None)
             entry.note = log.note
+    # The type rules are Grocy's UndoBooking. A self-production booking also creates a
+    # stock entry (ORIGIN_TYPES), but Grocy cannot undo it, so it falls to the last branch.
     elif log.transaction_type == TransactionType.PURCHASE or (
         log.transaction_type == TransactionType.INVENTORY_CORRECTION and amount > 0
     ):
@@ -199,6 +202,25 @@ async def _undo_single(session: AsyncSession, log: StockLog) -> None:
     log.undone = 1
     log.undone_timestamp = datetime.now()
     await session.flush()
+
+
+def _legacy_snapshot(log: StockLog) -> dict[str, Any]:
+    """The source entry that a legacy transfer booking saved in undo_data, as {"before": ...}.
+
+    Current bookings do not write undo_data; they are undone from their own columns.
+    """
+    return json.loads(log.undo_data).get("before") or {} if log.undo_data else {}
+
+
+def rename_legacy_snapshots(
+    logs: Iterable[StockLog], old_stock_ids: set[str], stock_id: str, entry_id: int
+) -> None:
+    """Keep legacy transfer undo snapshots on the entry that compaction keeps."""
+    for log in logs:
+        snapshot = _legacy_snapshot(log)
+        if snapshot.get("stock_id") in old_stock_ids:
+            snapshot.update(stock_id=stock_id, id=entry_id)
+            log.undo_data = json.dumps({**json.loads(log.undo_data or "{}"), "before": snapshot})
 
 
 async def _restore_amount(

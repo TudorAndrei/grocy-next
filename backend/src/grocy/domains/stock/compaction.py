@@ -1,6 +1,5 @@
 """Grocy's CompactStockEntries: merge stock entries that differ only in their stock ID."""
 
-import json
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -8,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.db.models.settings import UserfieldDefinition, UserfieldValue
 from grocy.db.models.stock import StockEntry, StockLog
+from grocy.domains.stock.undo import rename_legacy_snapshots
 
 
 async def compact_entries(session: AsyncSession, product_id: int) -> None:
@@ -68,17 +68,7 @@ async def compact_entries(session: AsyncSession, product_id: int) -> None:
         for log in logs:
             if log.stock_id in old_stock_ids:
                 log.stock_id = stock_id
-            if not log.undo_data:
-                continue
-            data = json.loads(log.undo_data)
-            for name in ("before", "after"):
-                snapshot = data.get(name)
-                if snapshot and snapshot.get("stock_id") in old_stock_ids:
-                    snapshot["stock_id"] = stock_id
-                    snapshot["id"] = keep.id
-            if data.get("split_stock_id") in old_stock_ids:
-                data["split_stock_id"] = stock_id
-            log.undo_data = json.dumps(data)
+        rename_legacy_snapshots(logs, old_stock_ids, stock_id, keep.id)
         for entry in group[:-1]:
             await session.delete(entry)
     await session.flush()

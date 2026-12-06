@@ -1,10 +1,8 @@
 """Merge one product into another (Grocy's StockService::MergeProducts)."""
 
-import json
-from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -61,18 +59,6 @@ async def merge_products(session: AsyncSession, keep_id: int, remove_id: int) ->
         .where(Chore.product_id == remove.id)
         .values(product_id=keep.id, product_amount=Chore.product_amount * factor)
     )
-    for log in (
-        await session.scalars(
-            select(StockLog).where(StockLog.product_id == keep.id, StockLog.undo_data.is_not(None))
-        )
-    ).all():
-        data = json.loads(log.undo_data or "{}")
-        for name in ("before", "after"):
-            snapshot = data.get(name)
-            if snapshot and snapshot["product_id"] == remove.id:
-                snapshot["product_id"] = keep.id
-                snapshot["amount"] = float(Decimal(str(snapshot["amount"])) * factor)
-        log.undo_data = json.dumps(data)
     for model in (
         ShoppingListItem,
         RecipePosition,
