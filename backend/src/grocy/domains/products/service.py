@@ -82,7 +82,7 @@ class ProductsService:
                 ordered.append(row)
         return ordered[:limit]
 
-    def serialize(self, product: Product, *, stock_amount: Decimal | None = None) -> dict:
+    def serialize(self, product: Product) -> dict:
         barcodes = [b.barcode for b in product.barcodes]
         payload = {
             "id": product.id,
@@ -110,8 +110,6 @@ class ProductsService:
                 if isinstance(value, Decimal)
                 else value
             )
-        if stock_amount is not None:
-            payload["stock_amount"] = float(stock_amount)
         return payload
 
     async def child_ids(self, product_id: int) -> list[int]:
