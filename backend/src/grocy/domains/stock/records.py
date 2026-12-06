@@ -94,16 +94,12 @@ async def add_log(
     stock_id: str,
     best_before_date: date | None = None,
     purchased_date: date | None = None,
-    used_date: date | None = None,
-    spoiled: int = 0,
     price: Decimal | None = None,
     location_id: int | None = None,
     stock_row_id: int | None = None,
     transaction_id: str | None = None,
     note: str | None = None,
-    undo_data: str | None = None,
     shopping_location_id: int | None = None,
-    recipe_id: int | None = None,
     correlation_id: str | None = None,
     opened_date: date | datetime | None = None,
 ) -> StockLog:
@@ -112,8 +108,6 @@ async def add_log(
         amount=amount,
         best_before_date=best_before_date,
         purchased_date=purchased_date,
-        used_date=used_date,
-        spoiled=spoiled,
         stock_id=stock_id,
         transaction_type=transaction_type,
         price=price,
@@ -124,9 +118,7 @@ async def add_log(
         stock_row_id=stock_row_id,
         user_id=actor.user_id,
         note=note,
-        undo_data=undo_data,
         shopping_location_id=shopping_location_id,
-        recipe_id=recipe_id,
     )
     session.add(log)
     await session.flush()
