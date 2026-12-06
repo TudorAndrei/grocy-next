@@ -20,6 +20,7 @@ import {
   Segments,
   Subheading,
   Toggle,
+  dueTone,
   focusRing,
   wide,
   Feedback,
@@ -115,14 +116,8 @@ const dateText = (r: Row) => {
   return calendarDate(value);
 };
 
-const relTone = (d: number | null) =>
-  d == null
-    ? "text-muted-foreground"
-    : d < 0
-      ? "text-destructive font-medium"
-      : d <= dueSoon("stock")
-        ? "text-due font-medium"
-        : "text-muted-foreground";
+/** Urgent dates (overdue or due soon) are drawn heavier in the desktop column. */
+const urgentDate = (d: number | null) => d != null && d <= dueSoon("stock");
 
 /** Phone meta: urgent dates as relative words, others as the date. */
 const phoneDue = (r: Row) => {
@@ -548,7 +543,7 @@ export function Stock(p: { api: Api }) {
             <View class="flex-row flex-wrap items-baseline md:hidden">
               <Text class="text-[13px] text-muted-foreground">{r.locationLabel}</Text>
               {phoneDue(r) ? (
-                <Text class={`text-[13px] tabular-nums ${relTone(d).replace(" font-medium", "")}`}>
+                <Text class={`text-[13px] tabular-nums ${dueTone(d, dueSoon("stock"))}`}>
                   {`${r.locationLabel ? " · " : ""}${phoneDue(r)}`}
                 </Text>
               ) : null}
@@ -595,7 +590,9 @@ export function Stock(p: { api: Api }) {
             </Text>
           </View>
           <View class="hidden md:flex w-[112px]">
-            <Text class={`text-[13px] tabular-nums ${relTone(d)}`}>
+            <Text
+              class={`text-[13px] tabular-nums ${dueTone(d, dueSoon("stock"))} ${urgentDate(d) ? "font-medium" : ""}`}
+            >
               {d == null ? "" : relativeDays(d)}
             </Text>
           </View>

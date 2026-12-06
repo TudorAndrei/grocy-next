@@ -1,7 +1,7 @@
 import { Image, Scroll, Text, View, token, windowSize, type JSX } from "nsh";
 import { dueSoon, type DueKind } from "./settings";
 import { dateLocale, formatDate, t, tr, type Msg } from "./i18n";
-import { dueIn, dueLabel, isNever, shortDate } from "./format";
+import { dueDays, dueLabel, isNever, shortDate } from "./format";
 import { Button, Input, Select, Sheet, DatePicker, Checkbox } from "nsh/base";
 import "./assets/fonts/Geist-400.woff2";
 import "./assets/fonts/Geist-500.woff2";
@@ -588,14 +588,16 @@ export function DateField(p: {
     </View>
   );
 }
-/** Due text: destructive when overdue, amber within the due-soon days, muted after. */
+/** The colour of a due date `days` away: destructive when overdue, amber within `soon` days, muted after or with no date. */
+export function dueTone(days: number | null, soon: number): string {
+  if (days == null) return "text-muted-foreground";
+  return days < 0 ? "text-destructive" : days <= soon ? "text-due" : "text-muted-foreground";
+}
+/** Due text, coloured by `dueTone`. */
 export function Due(p: { value?: string | null; soon?: DueKind }) {
-  const days = () => dueIn(p.value);
   const soon = () => dueSoon(p.soon ?? "stock");
   return (
-    <Text
-      class={`text-[13px] tabular-nums ${days() < 0 ? "text-destructive" : days() <= soon() ? "text-due" : "text-muted-foreground"}`}
-    >
+    <Text class={`text-[13px] tabular-nums ${dueTone(dueDays(p.value), soon())}`}>
       {dueLabel(p.value, soon())}
     </Text>
   );
