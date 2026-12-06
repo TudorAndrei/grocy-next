@@ -21,6 +21,7 @@ from grocy.db.models.shopping import ShoppingListItem
 from grocy.db.types import database_time
 from grocy.domains.products.service import ProductsService
 from grocy.domains.recipes.shadow import SHADOW_RECIPE_TYPE, shadow_meal_id
+from grocy.domains.shopping import restock
 from grocy.domains.shopping.service import (
     DEFAULT_SHOPPING_LIST_ID,
     Existing,
@@ -192,7 +193,7 @@ class RecipesService:
                     require_selected_stock=True,
                 )
                 bookings.append(await records.transaction(self.session, transaction_id))
-        await self.shopping.auto_add_missing(actor.user_id)
+        await restock.after_reduction(stock, actor)
         source = recipe
         produced = servings if servings is not None else recipe.desired_servings
         if recipe.type == SHADOW_RECIPE_TYPE:
@@ -244,7 +245,7 @@ class RecipesService:
                 exact_amount=True,
                 transaction_id=transaction_id,
             )
-        await self.shopping.auto_add_missing(actor.user_id)
+        await restock.after_reduction(stock, actor)
         await self.session.commit()
         source = recipe
         amount = recipe["desired_servings"]

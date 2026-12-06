@@ -10,7 +10,7 @@ from grocy.core.errors import GrocyError, NotFoundError
 from grocy.db.models.mealplan import MealPlanEntry
 from grocy.domains.products.service import ProductsService
 from grocy.domains.recipes.service import RecipesService
-from grocy.domains.shopping.service import ShoppingService
+from grocy.domains.shopping import restock
 from grocy.domains.stock import records
 from grocy.domains.stock.bookings import StockBookings
 from grocy.domains.units.service import UnitsService
@@ -37,10 +37,14 @@ async def consume_meal(session: AsyncSession, actor: Actor, entry_id: int) -> di
             product.qu_id_stock,
             product_id=product.id,
         )
-        transaction_id = await StockBookings(session).consume(
-            actor, product.id, amount, exact_amount=True, require_selected_stock=True
+        transaction_id = await restock.consume(
+            StockBookings(session),
+            actor,
+            product.id,
+            amount,
+            exact_amount=True,
+            require_selected_stock=True,
         )
-        await ShoppingService(session).auto_add_missing(actor.user_id)
         result = await records.transaction(session, transaction_id)
     else:
         result = {"bookings": []}

@@ -25,10 +25,12 @@ from grocy.domains.nutrition.service import NutritionService
 from grocy.domains.nutrition.totals import NutritionTotalsService
 from grocy.domains.products.service import ProductsService
 from grocy.domains.recipes.service import RecipesService
+from grocy.domains.shopping import restock
 from grocy.domains.shopping.service import DEFAULT_SHOPPING_LIST_ID, ShoppingService
 from grocy.domains.stock import records
 from grocy.domains.stock.bookings import StockBookings
 from grocy.domains.stock.reads import StockReads
+from grocy.domains.stock.types import optional_decimal
 from grocy.domains.stock.undo import undo_booking, undo_transaction
 
 
@@ -51,10 +53,6 @@ def tool[F: FunctionType](permission: str, *, write: bool = False) -> Callable[[
         return function
 
     return register
-
-
-def _decimal(value: float | None) -> Decimal | None:
-    return None if value is None else Decimal(str(value))
 
 
 @tool("STOCK")
@@ -109,7 +107,7 @@ async def inventory_purchase(
         product_id,
         Decimal(str(amount)),
         best_before_date=bbd,
-        price=_decimal(price),
+        price=optional_decimal(price),
         location_id=location_id,
     )
     return await records.transaction(session, transaction_id)
@@ -125,7 +123,8 @@ async def inventory_consume(
     location_id: int | None = None,
 ) -> list[dict[str, Any]]:
     """Consume an amount of a product. Returns the transaction's bookings."""
-    transaction_id = await StockBookings(session).consume(
+    transaction_id = await restock.consume(
+        StockBookings(session),
         actor,
         product_id,
         Decimal(str(amount)),
@@ -134,7 +133,6 @@ async def inventory_consume(
         exact_amount=True,
         require_selected_stock=True,
     )
-    await ShoppingService(session).auto_add_missing(actor.user_id)
     return await records.transaction(session, transaction_id)
 
 
@@ -169,13 +167,13 @@ async def inventory_open(
     stock_entry_id: str | None = None,
 ) -> list[dict[str, Any]]:
     """Mark an amount of a product as opened. Returns the transaction's bookings."""
-    transaction_id = await StockBookings(session).open(
+    transaction_id = await restock.open_product(
+        StockBookings(session),
         actor,
         product_id,
         Decimal(str(amount)),
         stock_entry_id=stock_entry_id,
     )
-    await ShoppingService(session).auto_add_missing(actor.user_id)
     return await records.transaction(session, transaction_id)
 
 
@@ -191,19 +189,17 @@ async def inventory_set_amount(
     note: str | None = None,
 ) -> list[dict[str, Any]]:
     """Set the counted stock amount of a product (an inventory correction)."""
-    transaction_id = await StockBookings(session).inventory(
+    transaction_id, _ = await restock.inventory(
+        StockBookings(session),
         actor,
         product_id,
         Decimal(str(new_amount)),
         best_before_date=date.fromisoformat(best_before_date) if best_before_date else None,
         location_id=location_id,
-        price=_decimal(price),
+        price=optional_decimal(price),
         note=note,
     )
-    bookings = await records.transaction(session, transaction_id)
-    if bookings[0]["amount"] < 0:
-        await ShoppingService(session).auto_add_missing(actor.user_id)
-    return bookings
+    return await records.transaction(session, transaction_id)
 
 
 @tool("STOCK_EDIT", write=True)
@@ -407,7 +403,7 @@ async def recipe_consume(
     return await RecipesService(session).consume(
         actor,
         recipe_id,
-        servings=_decimal(servings),
+        servings=optional_decimal(servings),
     )
 
 
@@ -420,7 +416,7 @@ async def recipe_fulfillment(
     """Report whether stock covers a recipe, with the need and the stock per ingredient."""
     return await RecipesService(session).fulfillment(
         recipe_id,
-        servings=_decimal(servings),
+        servings=optional_decimal(servings),
     )
 
 
@@ -435,7 +431,7 @@ async def recipe_nutrition_totals(
     Ingredients with no nutrition record or no unit conversion are listed
     explicitly and are not counted as zero.
     """
-    result = await NutritionTotalsService(session).recipe(recipe_id, _decimal(servings))
+    result = await NutritionTotalsService(session).recipe(recipe_id, optional_decimal(servings))
     return result.model_dump(mode="json")
 
 

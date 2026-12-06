@@ -1,4 +1,3 @@
-from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Request, Response
@@ -28,12 +27,14 @@ from grocy.core.php_values import empty, is_numeric
 from grocy.db.pinned_schema import SCHEMA
 from grocy.domains.printing.labels import product_label, stock_label
 from grocy.domains.products.merge import merge_products
+from grocy.domains.shopping import restock
 from grocy.domains.shopping.service import ShoppingService
 from grocy.domains.stock import records
 from grocy.domains.stock.barcode_lookup import external_barcode_lookup
 from grocy.domains.stock.bookings import StockBookings
 from grocy.domains.stock.entries import stock_entry_row
 from grocy.domains.stock.reads import StockReads
+from grocy.domains.stock.types import optional_decimal
 from grocy.domains.stock.undo import undo_booking, undo_transaction
 
 router = APIRouter(tags=["stock"])
@@ -186,7 +187,7 @@ async def _add(
         body.amount,
         best_before_date=body.best_before_date,
         purchased_date=body.purchased_date,
-        price=Decimal(str(body.price)) if body.price is not None else None,
+        price=optional_decimal(body.price),
         location_id=body.location_id,
         shopping_location_id=body.shopping_location_id,
         note=body.note,
@@ -208,18 +209,11 @@ async def stock_add(
     return await _add(request, body, actor, session)
 
 
-async def _after_stock_reduction(session: AsyncSession, actor: Actor) -> None:
-    # Grocy keeps the booking when the shopping list auto-add that follows it fails.
-    await session.commit()
-    await ShoppingService(session).auto_add_missing(actor.user_id)
-    await session.commit()
-
-
 async def _consume(
     request: Request, body: StockBody, actor: Actor, session: AsyncSession
 ) -> Response:
-    bookings = await _bookings(request, session, actor)
-    transaction_id = await bookings.consume(
+    transaction_id = await restock.consume(
+        await _bookings(request, session, actor),
         actor,
         body.record_id,
         body.amount,
@@ -231,7 +225,7 @@ async def _consume(
         recipe_id=body.recipe_id,
         exact_amount=body.exact_amount,
     )
-    await _after_stock_reduction(session, actor)
+    await session.commit()
     return PhpJSONResponse(await records.transaction_rows(session, transaction_id))
 
 
@@ -248,15 +242,15 @@ async def stock_consume(
 async def _open(
     request: Request, body: StockBody, actor: Actor, session: AsyncSession
 ) -> list[dict[str, Any]]:
-    bookings = await _bookings(request, session, actor)
-    transaction_id = await bookings.open(
+    transaction_id = await restock.open_product(
+        await _bookings(request, session, actor),
         actor,
         body.record_id,
         body.amount,
         stock_entry_id=body.stock_entry_id,
         allow_subproduct_substitution=body.allow_subproduct_substitution,
     )
-    await _after_stock_reduction(session, actor)
+    await session.commit()
     return await records.transaction(session, transaction_id)
 
 
@@ -299,24 +293,22 @@ async def stock_transfer(
 async def _inventory(
     request: Request, body: StockBody, actor: Actor, session: AsyncSession
 ) -> list[dict[str, Any]]:
-    bookings = await _bookings(request, session, actor)
-    transaction_id = await bookings.inventory(
+    transaction_id, lowered = await restock.inventory(
+        await _bookings(request, session, actor),
         actor,
         body.record_id,
         body.new_amount,
         best_before_date=body.best_before_date,
         purchased_date=body.purchased_date,
         location_id=body.location_id,
-        price=Decimal(str(body.price)) if body.price is not None else None,
+        price=optional_decimal(body.price),
         shopping_location_id=body.shopping_location_id,
         note=body.note,
         stock_label_type=body.stock_label_type,
     )
-    transaction = await records.transaction_rows(session, transaction_id)
-    if transaction[0]["amount"] < 0:
-        await _after_stock_reduction(session, actor)
-        return transaction
     await session.commit()
+    if lowered:
+        return await records.transaction_rows(session, transaction_id)
     return await records.transaction(session, transaction_id)
 
 

@@ -7,7 +7,7 @@ that for the Grocy API routes: the consume engine commits each statement, and th
 other bookings commit before a label webhook or a follow-up booking.
 
 A booking does not touch the shopping list. Grocy adds missing products to the
-shopping list after a consume or open; the callers run ShoppingService.auto_add_missing.
+shopping list after a consume or open; domains/shopping/restock.py runs a booking with it.
 """
 
 import json

@@ -35,7 +35,7 @@ from grocy.db import rows as db
 from grocy.db.models.base import Base
 from grocy.db.models.household import Battery, BatteryChargeCycle, Chore, ChoreLog, Task
 from grocy.domains.custom_data import service as custom_data
-from grocy.domains.shopping.service import ShoppingService
+from grocy.domains.shopping import restock
 from grocy.domains.stock.bookings import StockBookings
 
 
@@ -306,12 +306,13 @@ class HouseholdService:
                 "Grocy\\Services\\StockService::ConsumeProduct", 2, "amount", "float", amount
             )
         try:
-            await StockBookings(self.session, save_each_write=True).consume(
-                actor, product_id, float(value), allow_subproduct_substitution=True
+            await restock.consume(
+                StockBookings(self.session, save_each_write=True),
+                actor,
+                product_id,
+                float(value),
+                allow_subproduct_substitution=True,
             )
-            # Grocy keeps the consumption when the shopping list auto-add fails.
-            await self.session.commit()
-            await ShoppingService(self.session).auto_add_missing(actor.user_id)
         except GrocyError as error:
             await self.session.rollback()
             if error.details is None:

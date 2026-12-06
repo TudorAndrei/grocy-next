@@ -1,7 +1,9 @@
 """Stock booking vocabulary shared by the booking engine, history, journal and recipes."""
 
 from datetime import date, timedelta
+from decimal import Decimal
 from enum import StrEnum
+from typing import Any
 
 from grocy.core.config import get_settings
 
@@ -42,6 +44,11 @@ DEFAULT_STOCK_ENTRY = "default"
 def due_date_after(days: int) -> date:
     """Today plus `days`, where Grocy's -1 means that the product never expires."""
     return NEVER_EXPIRES if days == -1 else date.today() + timedelta(days=days)
+
+
+def optional_decimal(value: Any) -> Decimal | None:
+    """A float or text amount as a Decimal of its shortest text, or None."""
+    return None if value is None else Decimal(str(value))
 
 
 def freezing_enabled() -> bool:
