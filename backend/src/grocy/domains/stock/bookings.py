@@ -33,7 +33,13 @@ from grocy.domains.printing.labels import automatic_stock_labels_enabled, stock_
 from grocy.domains.products.service import ProductsService
 from grocy.domains.stock.compaction import compact_entries
 from grocy.domains.stock.reads import StockReads
-from grocy.domains.stock.records import add_log, ordered_entries, serialize_entry, serialize_log
+from grocy.domains.stock.records import (
+    add_log,
+    log_entry,
+    ordered_entries,
+    serialize_entry,
+    serialize_log,
+)
 from grocy.domains.stock.types import (
     ORIGIN_TYPES,
     TransactionType,
@@ -438,23 +444,16 @@ class StockBookings:
             entry.open = 1
             entry.opened_date = date.today()
             remaining -= take
-            await add_log(
+            await log_entry(
                 self.session,
+                entry,
                 actor=actor,
-                product_id=entry.product_id,
-                amount=take,
                 transaction_type=TransactionType.PRODUCT_OPENED,
-                stock_id=entry.stock_id,
-                location_id=entry.location_id,
-                opened_date=entry.opened_date,
+                amount=take,
                 transaction_id=transaction_id,
                 undo_data=json.dumps({"before": before, "split_stock_id": split_stock_id}),
                 best_before_date=before["best_before_date"]
                 and parse_date(before["best_before_date"]),
-                purchased_date=entry.purchased_date,
-                price=entry.price,
-                shopping_location_id=entry.shopping_location_id,
-                note=entry.note,
             )
             if (
                 product.move_on_open
@@ -539,20 +538,14 @@ class StockBookings:
                     await self._label_locale(actor),
                 )
             correlation_id = uuid.uuid4().hex
-            await add_log(
+            await log_entry(
                 self.session,
+                entry,
                 actor=actor,
+                transaction_type=TransactionType.TRANSFER_FROM,
                 product_id=product_id,
                 amount=-take,
-                transaction_type=TransactionType.TRANSFER_FROM,
-                stock_id=entry.stock_id,
-                best_before_date=entry.best_before_date,
-                purchased_date=entry.purchased_date,
-                price=entry.price,
-                opened_date=entry.opened_date,
                 location_id=source.id,
-                shopping_location_id=entry.shopping_location_id,
-                note=entry.note,
                 transaction_id=transaction_id,
                 correlation_id=correlation_id,
                 undo_data=json.dumps({"before": before}),
@@ -578,20 +571,15 @@ class StockBookings:
                 )
                 self.session.add(destination)
             await self.session.flush()
-            await add_log(
+            await log_entry(
                 self.session,
+                destination,
                 actor=actor,
+                transaction_type=TransactionType.TRANSFER_TO,
                 product_id=product_id,
                 amount=take,
-                transaction_type=TransactionType.TRANSFER_TO,
-                stock_id=destination.stock_id,
                 best_before_date=expiry,
-                purchased_date=destination.purchased_date,
-                price=destination.price,
-                opened_date=destination.opened_date,
                 location_id=target.id,
-                shopping_location_id=destination.shopping_location_id,
-                note=destination.note,
                 transaction_id=transaction_id,
                 correlation_id=correlation_id,
             )
@@ -668,23 +656,14 @@ class StockBookings:
         price = fields.get("price")
         if price is not None and (not Decimal(str(price)).is_finite() or price < 0):
             raise GrocyError("price must be non-negative", code="invalid_amount")
-        old = await add_log(
+        old = await log_entry(
             self.session,
+            entry,
             actor=actor,
-            product_id=entry.product_id,
-            amount=entry.amount,
             transaction_type=TransactionType.STOCK_EDIT_OLD,
-            stock_id=entry.stock_id,
-            best_before_date=entry.best_before_date,
-            purchased_date=entry.purchased_date,
-            price=entry.price,
-            location_id=entry.location_id,
-            shopping_location_id=entry.shopping_location_id,
-            note=entry.note,
             stock_row_id=entry.id,
             transaction_id=transaction_id,
             correlation_id=correlation_id,
-            opened_date=entry.opened_date,
             undo_data=json.dumps({"before": before}),
         )
         opened = fields.get("open")
@@ -706,23 +685,14 @@ class StockBookings:
                 setattr(entry, key, fields[key])
         entry.open = int(truthy(opened))
         entry.opened_date = (entry.opened_date or date.today()) if entry.open else None
-        new = await add_log(
+        new = await log_entry(
             self.session,
+            entry,
             actor=actor,
-            product_id=entry.product_id,
-            amount=entry.amount,
             transaction_type=TransactionType.STOCK_EDIT_NEW,
-            stock_id=entry.stock_id,
-            best_before_date=entry.best_before_date,
-            purchased_date=entry.purchased_date,
-            price=entry.price,
-            location_id=entry.location_id,
-            shopping_location_id=entry.shopping_location_id,
-            note=entry.note,
             stock_row_id=entry.id,
             transaction_id=transaction_id,
             correlation_id=correlation_id,
-            opened_date=entry.opened_date,
         )
         if entry.amount == 0:
             await self.session.delete(entry)

@@ -3,6 +3,7 @@
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -130,6 +131,32 @@ async def add_log(
     session.add(log)
     await session.flush()
     return log
+
+
+async def log_entry(
+    session: AsyncSession,
+    entry: StockEntry,
+    *,
+    actor: Actor,
+    transaction_type: str,
+    **overrides: Any,
+) -> StockLog:
+    """A booking of a stock entry's current values, with `overrides` for the others."""
+    fields: dict[str, Any] = {
+        "product_id": entry.product_id,
+        "amount": entry.amount,
+        "stock_id": entry.stock_id,
+        "best_before_date": entry.best_before_date,
+        "purchased_date": entry.purchased_date,
+        "price": entry.price,
+        "opened_date": entry.opened_date,
+        "location_id": entry.location_id,
+        "shopping_location_id": entry.shopping_location_id,
+        "note": entry.note,
+    }
+    return await add_log(
+        session, actor=actor, transaction_type=transaction_type, **(fields | overrides)
+    )
 
 
 async def transaction(session: AsyncSession, transaction_id: str) -> list[dict]:
