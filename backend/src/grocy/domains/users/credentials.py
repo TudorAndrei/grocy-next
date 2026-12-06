@@ -14,6 +14,7 @@ from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import delete, func, or_, select, text, update
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
@@ -275,23 +276,22 @@ async def authenticate_key(
     types = [key_type] if key_type is not None else [KeyType.NATIVE, KeyType.APPLICATION]
     stmt = (
         select(
+            ApiKey.id,
             ApiKey.user_id,
             User.id,
             or_(ApiKey.expires.is_(None), ApiKey.expires >= utc_now()),
             ApiKey.expires.is_(None),
-            ImportedApiKey.api_key_id,
         )
         .select_from(ApiKey)
         .outerjoin(User, ApiKey.user_id == User.id)
-        .outerjoin(ImportedApiKey, ImportedApiKey.api_key_id == ApiKey.id)
         .where(ApiKey.api_key == key, ApiKey.key_type.in_(types))
     )
     identity = (await session.execute(stmt)).first()
     if identity is None:
         raise UnauthorizedError("Invalid API key")
-    user_id, existing_user_id, is_valid, never_expires, imported = identity
+    key_id, user_id, existing_user_id, is_valid, never_expires = identity
     # A key imported from Grocy always has an expiry there.
-    if key_type is not KeyType.CALENDAR and imported is not None and never_expires:
+    if key_type is not KeyType.CALENDAR and never_expires and await _imported(session, key_id):
         raise UnauthorizedError("Invalid API key")
     if not is_valid:
         raise UnauthorizedError("API key expired")
@@ -306,6 +306,18 @@ async def authenticate_key(
     if existing_user_id is None:
         raise MissingKeyUser("Invalid API key")
     return await actor_for_user(session, user_id, key=key)
+
+
+async def _imported(session: AsyncSession, key_id: int) -> bool:
+    try:
+        found = await session.scalar(
+            select(ImportedApiKey.api_key_id).where(ImportedApiKey.api_key_id == key_id)
+        )
+    except OperationalError:
+        # Revision 0023 adds the table. With AUTO_CREATE_SCHEMA off, the application can
+        # serve an older database before its upgrade, and that has no imported keys.
+        return False
+    return found is not None
 
 
 async def key_actor(session: AsyncSession, key: str, key_type: KeyType) -> Actor | None:
