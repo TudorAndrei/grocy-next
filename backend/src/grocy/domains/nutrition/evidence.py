@@ -12,7 +12,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from grocy.core.actor import Actor
-from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.db.models.nutrition import (
     NutritionEvidence,
@@ -20,7 +19,7 @@ from grocy.db.models.nutrition import (
     NutritionRevision,
     ProductNutrition,
 )
-from grocy.domains.files.service import NUTRITION_GROUP
+from grocy.domains.files.storage import NUTRITION_GROUP, group_directory
 from grocy.domains.nutrition.schemas import (
     NutritionEvidenceView,
     NutritionProposeRequest,
@@ -33,7 +32,7 @@ _STORED_NAME = re.compile(r"^[A-Za-z0-9_-]+\.[A-Za-z0-9]+$")
 
 
 def evidence_directory() -> Path:
-    return get_settings().active_files_root() / NUTRITION_GROUP
+    return group_directory(NUTRITION_GROUP)
 
 
 def stored_file_path(photo_path: str | None) -> Path | None:

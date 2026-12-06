@@ -10,7 +10,6 @@ from math import ceil
 from typing import Any
 from urllib.parse import quote
 
-from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
@@ -22,7 +21,9 @@ from grocy.core.errors import GrocyError, NotFoundError
 from grocy.core.php_values import empty, truthy
 from grocy.db import rows as db
 from grocy.domains.custom_data import service as custom_data
-from grocy.domains.files.service import FilesService
+from grocy.domains.files import storage
+from grocy.domains.files.mime import content_type
+from grocy.domains.files.storage import GROCY_FILES
 from grocy.domains.printing.assets import print_font_styles
 from grocy.domains.shopping.service import ShoppingService, native_list_selection
 from grocy.domains.system.service import translator
@@ -97,26 +98,21 @@ async def _field_html(field: dict, value: Any, base_url: str) -> str:
             return f'<a href="{escape(link)}" target="_blank">{name}</a>'
         image = link + "?force_serve_as=picture&best_fit_width=32&best_fit_height=32"
         try:
-            response = await FilesService(compatibility=True).get(
+            stored = await storage.read(
+                GROCY_FILES,
                 "userfiles",
                 raw.split("_", 1)[0],
                 picture=True,
                 width="32",
                 height="32",
             )
-            if isinstance(response, StreamingResponse):
-                chunks = [
-                    part.encode() if isinstance(part, str) else bytes(part)
-                    async for part in response.body_iterator
-                ]
-                image = (
-                    "data:"
-                    + response.headers["Content-Type"]
-                    + ";base64,"
-                    + base64.b64encode(b"".join(chunks)).decode()
-                )
+            data = await run_in_threadpool(stored.path.read_bytes)
+            mime = await run_in_threadpool(content_type, stored.path)
         except GrocyError:
+            # Grocy links the thumbnail; an unreadable image keeps that link.
             pass
+        else:
+            image = "data:" + mime + ";base64," + base64.b64encode(data).decode()
         return (
             f'<a href="{escape(link)}?force_serve_as=picture">'
             f'<img src="{escape(image)}" title="{name}" alt="{name}"></a>'

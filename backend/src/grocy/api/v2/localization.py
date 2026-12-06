@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from grocy.api.locale import request_locale
 from grocy.core.auth import DbSession
+from grocy.core.cache_control import LONG_CACHE
 from grocy.core.errors import NotFoundError
 from grocy.domains.system.service import available_locales, localization, text_direction
 
@@ -37,7 +38,7 @@ async def web_localization(
             raise NotFoundError("Language not found")
     else:
         locale = await request_locale(request, session, None)
-    response.headers["Cache-Control"] = "max-age=2592000"
+    response.headers["Cache-Control"] = LONG_CACHE
     response.headers["Vary"] = "Accept-Language"
     return WebLocalization.model_validate(
         {

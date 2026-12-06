@@ -11,6 +11,7 @@ from grocy.compatibility.input import json_body
 from grocy.compatibility.lessql import query_parameters
 from grocy.compatibility.php import PhpJSONResponse, php_error, php_json
 from grocy.core.auth import DbSession
+from grocy.core.cache_control import LONG_CACHE
 from grocy.core.config import get_settings
 from grocy.core.request_context import legacy_page
 from grocy.core.urls import request_base
@@ -84,7 +85,7 @@ async def localization_strings(
     locale = await request_locale(request, session, actor.user_id)
     return JSONResponse(
         localization(locale),
-        headers={"Cache-Control": "max-age=2592000"},
+        headers={"Cache-Control": LONG_CACHE},
     )
 
 
