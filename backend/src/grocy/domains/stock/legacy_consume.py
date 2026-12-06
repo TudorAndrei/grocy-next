@@ -16,6 +16,7 @@ from grocy.core.actor import Actor
 from grocy.core.errors import GrocyError
 from grocy.core.php_values import truthy
 from grocy.db.native_schema import SCHEMA
+from grocy.domains.stock.types import TransactionType, specific_entry
 from grocy.domains.users.service import UsersService
 
 
@@ -70,7 +71,7 @@ class LegacyStockConsumption:
         amount: float,
         *,
         spoiled: bool = False,
-        transaction_type: str = "consume",
+        transaction_type: str = TransactionType.CONSUME,
         location_id: int | None = None,
         stock_entry_id: str | None = None,
         recipe_id: int | None = None,
@@ -104,7 +105,7 @@ class LegacyStockConsumption:
                     "The amount cannot be lower than the defined tare weight", code=None
                 )
             amount = abs(amount - own - tare)
-        if transaction_type not in ("consume", "inventory-correction"):
+        if transaction_type not in (TransactionType.CONSUME, TransactionType.INVENTORY_CORRECTION):
             label = pdo_parameter(transaction_type) or ""
             raise GrocyError(
                 f"Transaction type {label} is not valid (StockService.ConsumeProduct)",
@@ -124,7 +125,8 @@ class LegacyStockConsumption:
             for row in entries
             if (location_id is None or loose_equals(row["location_id"], location_id))
             and (
-                stock_entry_id in {None, "default"} or loose_equals(row["stock_id"], stock_entry_id)
+                specific_entry(stock_entry_id) is None
+                or loose_equals(row["stock_id"], stock_entry_id)
             )
         ]
         if _rounded(amount) > _rounded(total):

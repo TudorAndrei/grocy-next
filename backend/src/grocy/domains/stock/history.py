@@ -4,22 +4,21 @@ from datetime import date
 from decimal import Decimal
 
 from grocy.db.models.stock import StockLog
-
-ORIGIN_TYPES = {"purchase", "inventory-correction", "self-production"}
+from grocy.domains.stock.types import ORIGIN_TYPES, TransactionType
 
 
 class StockHistory:
     def __init__(self, logs: list[StockLog]) -> None:
         edits: dict[str, StockLog] = {}
         for log in logs:
-            if log.transaction_type == "stock-edit-new":
+            if log.transaction_type == TransactionType.STOCK_EDIT_NEW:
                 edits[log.stock_id] = log
         purchases = []
         for log in logs:
             if log.undone:
                 continue
             origin = log.transaction_type in ORIGIN_TYPES and log.stock_id not in edits
-            edit = log.transaction_type == "stock-edit-new"
+            edit = log.transaction_type == TransactionType.STOCK_EDIT_NEW
             if origin or (edit and edits[log.stock_id].id == log.id):
                 purchases.append(log)
         self.priced = sorted(

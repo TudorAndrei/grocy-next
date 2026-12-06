@@ -14,8 +14,10 @@ from grocy.db.models.recipes import Recipe, RecipeNesting, RecipePosition
 from grocy.db.models.shopping import ShoppingListItem
 from grocy.db.types import database_time
 from grocy.domains.products.service import ProductsService
+from grocy.domains.recipes.shadow import SHADOW_RECIPE_TYPE, shadow_meal_id
 from grocy.domains.shopping.service import ShoppingService
 from grocy.domains.stock.service import StockService
+from grocy.domains.stock.types import TransactionType
 from grocy.domains.units.service import UnitsService
 
 
@@ -167,8 +169,8 @@ class RecipesService:
                     )
             source = recipe
             produced = servings if servings is not None else recipe.desired_servings
-            if recipe.type == "mealplan-shadow":
-                meal = await self.session.get(MealPlanEntry, int(recipe.name.rsplit("#", 1)[1]))
+            if recipe.type == SHADOW_RECIPE_TYPE:
+                meal = await self.session.get(MealPlanEntry, int(shadow_meal_id(recipe.name)))
                 if meal is None or meal.recipe_id is None:
                     raise NotFoundError("Meal plan recipe not found")
                 source = await self.get(meal.recipe_id)
@@ -181,7 +183,7 @@ class RecipesService:
                     source.product_id,
                     produced,
                     price=Decimal(str(status["costs"])) / produced,
-                    transaction_type="self-production",
+                    transaction_type=TransactionType.SELF_PRODUCTION,
                     exact_amount=True,
                     note=source.name,
                     commit=False,

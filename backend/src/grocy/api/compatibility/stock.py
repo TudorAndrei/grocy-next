@@ -25,6 +25,7 @@ from grocy.domains.shopping.service import ShoppingService
 from grocy.domains.stock.entries import stock_entry_row
 from grocy.domains.stock.legacy_consume import LegacyStockConsumption
 from grocy.domains.stock.service import StockService
+from grocy.domains.stock.types import TransactionType
 
 router = APIRouter(tags=["stock"])
 
@@ -253,7 +254,7 @@ async def stock_inventory(
             actor,
             body.record_id,
             counted if tare else current - counted,
-            transaction_type="inventory-correction",
+            transaction_type=TransactionType.INVENTORY_CORRECTION,
         )
         return await legacy.bookings(transaction)
     return await stock.inventory(

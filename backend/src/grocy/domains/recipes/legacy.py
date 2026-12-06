@@ -14,8 +14,10 @@ from grocy.compatibility.rows import save_rows
 from grocy.core.actor import Actor
 from grocy.core.errors import GrocyError
 from grocy.core.php_values import empty
+from grocy.domains.recipes.shadow import SHADOW_RECIPE_TYPE, shadow_meal_id
 from grocy.domains.stock.legacy_consume import LegacyStockConsumption
 from grocy.domains.stock.service import StockService
+from grocy.domains.stock.types import TransactionType
 
 
 def _decimal(value: Any) -> Decimal:
@@ -117,10 +119,10 @@ class LegacyRecipesService:
             raise _stock_error(error) from error
         source = recipe
         amount = recipe["desired_servings"]
-        if recipe["type"] == "mealplan-shadow":
+        if recipe["type"] == SHADOW_RECIPE_TYPE:
             meal = (
                 await self._rows(
-                    "SELECT * FROM meal_plan WHERE id=:id", id=recipe["name"].split("#")[1]
+                    "SELECT * FROM meal_plan WHERE id=:id", id=shadow_meal_id(recipe["name"])
                 )
             )[0]
             source = await self._recipe(meal["recipe_id"])
@@ -137,7 +139,7 @@ class LegacyRecipesService:
                 source["product_id"],
                 _decimal(amount),
                 price=_decimal(resolved[0]["costs_per_serving"]),
-                transaction_type="self-production",
+                transaction_type=TransactionType.SELF_PRODUCTION,
                 exact_amount=True,
                 note=source["name"],
                 stock_label_type=products[0]["default_stock_label_type"] if products else 0,

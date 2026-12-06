@@ -1,0 +1,53 @@
+"""Stock booking vocabulary shared by the booking engine, history, journal and recipes."""
+
+from datetime import date, timedelta
+from enum import StrEnum
+
+from grocy.core.config import get_settings
+
+
+class TransactionType(StrEnum):
+    """The `stock_log.transaction_type` values of Grocy 4.5.0 (StockService constants)."""
+
+    PURCHASE = "purchase"
+    CONSUME = "consume"
+    INVENTORY_CORRECTION = "inventory-correction"
+    PRODUCT_OPENED = "product-opened"
+    SELF_PRODUCTION = "self-production"
+    STOCK_EDIT_NEW = "stock-edit-new"
+    STOCK_EDIT_OLD = "stock-edit-old"
+    TRANSFER_FROM = "transfer_from"
+    TRANSFER_TO = "transfer_to"
+    # Grocy Next releases before transfer_from/transfer_to wrote one row per transfer,
+    # with the source location in the note as "from:<id>". No migration rewrites them.
+    LEGACY_TRANSFER = "transfer"
+
+
+# Bookings that create a stock entry, so they count as its purchase.
+ORIGIN_TYPES = frozenset(
+    {
+        TransactionType.PURCHASE,
+        TransactionType.INVENTORY_CORRECTION,
+        TransactionType.SELF_PRODUCTION,
+    }
+)
+
+# Grocy's due date for products that never expire; the frontend uses the same date.
+NEVER_EXPIRES = date(2999, 12, 31)
+
+# Grocy's `$specificStockEntryId` value for "use the default consume order".
+DEFAULT_STOCK_ENTRY = "default"
+
+
+def due_date_after(days: int) -> date:
+    """Today plus `days`, where Grocy's -1 means that the product never expires."""
+    return NEVER_EXPIRES if days == -1 else date.today() + timedelta(days=days)
+
+
+def freezing_enabled() -> bool:
+    return get_settings().feature_enabled("STOCK_PRODUCT_FREEZING")
+
+
+def specific_entry(stock_entry_id: str | None) -> str | None:
+    """The requested stock ID, or None for the default consume order."""
+    return None if not stock_entry_id or stock_entry_id == DEFAULT_STOCK_ENTRY else stock_entry_id

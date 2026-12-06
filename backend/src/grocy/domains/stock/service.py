@@ -12,7 +12,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.php import argument_error
 from grocy.core.actor import Actor
-from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.core.php_values import truthy
 from grocy.db.dates import parse_date
@@ -30,6 +29,13 @@ from grocy.db.types import database_time
 from grocy.domains.printing.labels import automatic_stock_labels_enabled, stock_label
 from grocy.domains.products.service import ProductsService
 from grocy.domains.stock.history import StockHistory
+from grocy.domains.stock.types import (
+    ORIGIN_TYPES,
+    TransactionType,
+    due_date_after,
+    freezing_enabled,
+    specific_entry,
+)
 from grocy.domains.units.service import UnitsService
 
 
@@ -83,7 +89,7 @@ class StockService:
         location_id: int | None = None,
         shopping_location_id: int | None = None,
         note: str | None = None,
-        transaction_type: str = "purchase",
+        transaction_type: str = TransactionType.PURCHASE,
         commit: bool = True,
         exact_amount: bool = False,
         stock_label_type: int = 0,
@@ -91,7 +97,7 @@ class StockService:
         if not amount.is_finite() or amount <= 0:
             raise GrocyError("amount must be positive", code="invalid_amount")
         product = await self.products.get_active(product_id)
-        if transaction_type not in {"purchase", "inventory-correction", "self-production"}:
+        if transaction_type not in ORIGIN_TYPES:
             raise GrocyError("Invalid purchase transaction type")
         if product.enable_tare_weight_handling and not exact_amount:
             amount -= await self.products.stock_amount(product_id) + product.tare_weight
@@ -104,14 +110,12 @@ class StockService:
                 if location is None or not location.active:
                     raise GrocyError("Location does not exist")
                 if (
-                    get_settings().feature_enabled("STOCK_PRODUCT_FREEZING")
+                    freezing_enabled()
                     and location.is_freezer
                     and product.default_best_before_days_after_freezing >= -1
                 ):
                     days = product.default_best_before_days_after_freezing
-            best_before_date = (
-                date(2999, 12, 31) if days == -1 else date.today() + timedelta(days=days)
-            )
+            best_before_date = due_date_after(days)
         if price is not None and (not price.is_finite() or price < 0):
             raise GrocyError("Price must be non-negative")
         if not product.active or product.no_own_stock:
@@ -199,13 +203,13 @@ class StockService:
         stock_entry_id: str | None = None,
         recipe_id: int | None = None,
         exact_amount: bool = True,
-        transaction_type: str = "consume",
+        transaction_type: str = TransactionType.CONSUME,
         transaction_id: str | None = None,
     ) -> list[dict]:
         if not amount.is_finite() or amount <= 0:
             raise GrocyError("amount must be positive", code="invalid_amount")
         product = await self.products.get_active(product_id)
-        if transaction_type not in {"consume", "inventory-correction"}:
+        if transaction_type not in {TransactionType.CONSUME, TransactionType.INVENTORY_CORRECTION}:
             raise GrocyError("Invalid consume transaction type")
         if location_id is not None:
             location = await self.session.get(Location, location_id)
@@ -225,8 +229,8 @@ class StockService:
             location_id=location_id,
             include_sub_products=allow_subproduct_substitution,
         )
-        if stock_entry_id and stock_entry_id != "default":
-            entries = [entry for entry in entries if entry.stock_id == stock_entry_id]
+        if specific := specific_entry(stock_entry_id):
+            entries = [entry for entry in entries if entry.stock_id == specific]
         if allow_subproduct_substitution:
             units = UnitsService(self.session)
             factors = {}
@@ -312,8 +316,8 @@ class StockService:
         entries = await self._ordered_entries(
             product_id, include_sub_products=allow_subproduct_substitution
         )
-        if stock_entry_id and stock_entry_id != "default":
-            entries = [entry for entry in entries if entry.stock_id == stock_entry_id]
+        if specific := specific_entry(stock_entry_id):
+            entries = [entry for entry in entries if entry.stock_id == specific]
         closed = [e for e in entries if not e.open]
         factors = {}
         for entry in closed:
@@ -380,7 +384,7 @@ class StockService:
                 actor=actor,
                 product_id=entry.product_id,
                 amount=take,
-                transaction_type="product-opened",
+                transaction_type=TransactionType.PRODUCT_OPENED,
                 stock_id=entry.stock_id,
                 location_id=entry.location_id,
                 opened_date=entry.opened_date,
@@ -444,8 +448,8 @@ class StockService:
         if target is None or not target.active:
             raise GrocyError("Destination location does not exist")
         entries = await self._ordered_entries(product_id, location_id=location_id_from)
-        if stock_entry_id and stock_entry_id != "default":
-            entries = [entry for entry in entries if entry.stock_id == stock_entry_id]
+        if specific := specific_entry(stock_entry_id):
+            entries = [entry for entry in entries if entry.stock_id == specific]
         if sum((entry.amount for entry in entries), Decimal("0")) < amount:
             raise GrocyError("insufficient stock at source", code="insufficient_stock")
         label_details = (
@@ -463,18 +467,14 @@ class StockService:
             expiry = entry.best_before_date
             frozen_days = product.default_best_before_days_after_freezing
             if (
-                get_settings().feature_enabled("STOCK_PRODUCT_FREEZING")
+                freezing_enabled()
                 and not source.is_freezer
                 and target.is_freezer
                 and (frozen_days > 0 or frozen_days == -1)
             ):
-                expiry = (
-                    date(2999, 12, 31)
-                    if frozen_days == -1
-                    else date.today() + timedelta(days=frozen_days)
-                )
+                expiry = due_date_after(frozen_days)
             elif (
-                get_settings().feature_enabled("STOCK_PRODUCT_FREEZING")
+                freezing_enabled()
                 and source.is_freezer
                 and not target.is_freezer
                 and product.default_best_before_days_after_thawing > 0
@@ -496,7 +496,7 @@ class StockService:
                 actor=actor,
                 product_id=product_id,
                 amount=-take,
-                transaction_type="transfer_from",
+                transaction_type=TransactionType.TRANSFER_FROM,
                 stock_id=entry.stock_id,
                 best_before_date=entry.best_before_date,
                 purchased_date=entry.purchased_date,
@@ -534,7 +534,7 @@ class StockService:
                 actor=actor,
                 product_id=product_id,
                 amount=take,
-                transaction_type="transfer_to",
+                transaction_type=TransactionType.TRANSFER_TO,
                 stock_id=destination.stock_id,
                 best_before_date=expiry,
                 purchased_date=destination.purchased_date,
@@ -597,7 +597,7 @@ class StockService:
                 shopping_location_id=shopping_location_id,
                 note=note,
                 exact_amount=True,
-                transaction_type="inventory-correction",
+                transaction_type=TransactionType.INVENTORY_CORRECTION,
                 stock_label_type=stock_label_type,
             )
 
@@ -621,7 +621,7 @@ class StockService:
                 actor=actor,
                 product_id=product_id,
                 amount=-take,
-                transaction_type="inventory-correction",
+                transaction_type=TransactionType.INVENTORY_CORRECTION,
                 stock_id=entry.stock_id,
                 best_before_date=entry.best_before_date,
                 location_id=entry.location_id,
@@ -814,7 +814,7 @@ class StockService:
             actor=actor,
             product_id=entry.product_id,
             amount=entry.amount,
-            transaction_type="stock-edit-old",
+            transaction_type=TransactionType.STOCK_EDIT_OLD,
             stock_id=entry.stock_id,
             best_before_date=entry.best_before_date,
             purchased_date=entry.purchased_date,
@@ -852,7 +852,7 @@ class StockService:
             actor=actor,
             product_id=entry.product_id,
             amount=entry.amount,
-            transaction_type="stock-edit-new",
+            transaction_type=TransactionType.STOCK_EDIT_NEW,
             stock_id=entry.stock_id,
             best_before_date=entry.best_before_date,
             purchased_date=entry.purchased_date,
@@ -1071,8 +1071,8 @@ class StockService:
         )
         if subsequent is not None:
             raise GrocyError("Undo later stock changes first", code="dependent_booking")
-        if log.transaction_type in {"stock-edit-new", "stock-edit-old"}:
-            if log.transaction_type == "stock-edit-old":
+        if log.transaction_type in {TransactionType.STOCK_EDIT_NEW, TransactionType.STOCK_EDIT_OLD}:
+            if log.transaction_type == TransactionType.STOCK_EDIT_OLD:
                 entry = await self.session.get(StockEntry, log.stock_row_id)
                 if entry is None:
                     raise GrocyError("Stock entry no longer exists", code="dependent_booking")
@@ -1084,8 +1084,8 @@ class StockService:
                 entry.opened_date = log.opened_date
                 entry.open = int(log.opened_date is not None)
                 entry.note = log.note
-        elif log.transaction_type == "purchase" or (
-            log.transaction_type == "inventory-correction" and amount > 0
+        elif log.transaction_type == TransactionType.PURCHASE or (
+            log.transaction_type == TransactionType.INVENTORY_CORRECTION and amount > 0
         ):
             entries = (
                 await self.session.scalars(
@@ -1095,7 +1095,10 @@ class StockService:
             # Grocy 4.5.0 removes the full compacted entry for this stock ID.
             for entry in entries:
                 await self.session.delete(entry)
-        elif log.transaction_type in {"consume", "inventory-correction"} and amount < 0:
+        elif (
+            log.transaction_type in {TransactionType.CONSUME, TransactionType.INVENTORY_CORRECTION}
+            and amount < 0
+        ):
             self.session.add(
                 StockEntry(
                     product_id=log.product_id,
@@ -1110,7 +1113,7 @@ class StockService:
                     note=log.note,
                 )
             )
-        elif log.transaction_type == "product-opened":
+        elif log.transaction_type == TransactionType.PRODUCT_OPENED:
             entry = await self.session.scalar(
                 select(StockEntry)
                 .where(
@@ -1125,7 +1128,7 @@ class StockService:
                 entry.open = 0
                 entry.opened_date = None
                 entry.best_before_date = log.best_before_date
-        elif log.transaction_type == "transfer_to":
+        elif log.transaction_type == TransactionType.TRANSFER_TO:
             entry = await self.session.scalar(
                 select(StockEntry)
                 .where(
@@ -1140,7 +1143,7 @@ class StockService:
             entry.amount -= amount
             if entry.amount == 0:
                 await self.session.delete(entry)
-        elif log.transaction_type == "transfer_from":
+        elif log.transaction_type == TransactionType.TRANSFER_FROM:
             entry = await self.session.scalar(
                 select(StockEntry)
                 .where(
@@ -1167,8 +1170,7 @@ class StockService:
                         note=log.note,
                     )
                 )
-        elif log.transaction_type == "transfer":
-            # Read stock history created by earlier Grocy Next releases.
+        elif log.transaction_type == TransactionType.LEGACY_TRANSFER:
             entry = await self.session.get(StockEntry, log.stock_row_id)
             if entry is None or entry.amount < abs(amount):
                 raise GrocyError("Undo later stock changes first", code="dependent_booking")

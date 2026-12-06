@@ -6,18 +6,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.php import filter_int
 from grocy.domains.custom_data import service as custom_data
+from grocy.domains.stock.types import TransactionType
 
-TRANSACTION_TYPES = [
-    "consume",
-    "inventory-correction",
-    "product-opened",
-    "purchase",
-    "self-production",
-    "stock-edit-new",
-    "stock-edit-old",
-    "transfer_from",
-    "transfer_to",
-]
+TRANSACTION_TYPES = sorted(
+    kind.value for kind in TransactionType if kind is not TransactionType.LEGACY_TRANSFER
+)
 
 
 class JournalChoice(BaseModel):
