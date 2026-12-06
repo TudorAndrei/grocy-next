@@ -140,6 +140,18 @@ def pdo_parameter(value: Any) -> str | None:
     return php_string(value)
 
 
+def pdo_text(parameter: str | bytes | None) -> Any:
+    """A bound text value as SQLite receives it from PDO: cut at the first NUL byte."""
+    if isinstance(parameter, bytes):
+        return parameter.split(b"\0", 1)[0]
+    return parameter.split("\0", 1)[0] if parameter is not None else None
+
+
+def quote_identifier(name: str) -> str:
+    """LessQL's Database::quoteIdentifier for SQLite."""
+    return ".".join("`" + part.replace("`", "``") + "`" for part in name.split("."))
+
+
 def purified(value: Any) -> Any:
     if isinstance(value, (bool, list, dict)):
         return value

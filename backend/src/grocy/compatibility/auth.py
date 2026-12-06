@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from grocy.compatibility.php import (
     column_index_error,
     pdo_parameter,
+    pdo_text,
     reject_quoted_array,
 )
 from grocy.core.php_values import empty
@@ -98,10 +99,7 @@ async def _select_credential(
     )
     for value in values:
         reject_quoted_array(value)
-    parameters = tuple(
-        None if (parameter := _parameter(value)) is None else parameter.split(b"\0", 1)[0]
-        for value in values
-    )
+    parameters = tuple(pdo_text(_parameter(value)) for value in values)
     placeholders = ",".join("CAST(? AS TEXT)" for _ in parameters)
     connection = await session.connection()
     user = (

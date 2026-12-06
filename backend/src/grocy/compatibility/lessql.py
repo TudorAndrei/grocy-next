@@ -8,7 +8,14 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.input import database_error
-from grocy.compatibility.php import INT_MAX, INT_MIN, argument_error, intval, php_error
+from grocy.compatibility.php import (
+    INT_MAX,
+    INT_MIN,
+    argument_error,
+    intval,
+    php_error,
+    quote_identifier,
+)
 from grocy.core.errors import GrocyError
 
 _QUERY_KEYS = ("query", "limit", "offset", "order")
@@ -103,10 +110,6 @@ def filtered(parameters: dict[Any, Any]) -> bool:
     return any(key in parameters for key in _QUERY_KEYS)
 
 
-def _identifier(name: str) -> str:
-    return ".".join("`" + part.replace("`", "``") + "`" for part in name.split("."))
-
-
 def _query_error(message: str, caught: bool) -> GrocyError:
     return GrocyError(message, code=None) if caught else php_error(message)
 
@@ -156,10 +159,10 @@ def _order(order: Any, caught: bool = False) -> str:
         raise php_error("explode(): Argument #2 ($string) must be of type string, array given")
     parts = order.split(":")
     if len(parts) == 1:
-        return f"{_identifier(parts[0])} ASC"
+        return f"{quote_identifier(parts[0])} ASC"
     if parts[1] not in {"asc", "desc"}:
         raise _query_error(f"Invalid sort order {parts[1]}", caught)
-    return f"{_identifier(parts[0])} {parts[1]}"
+    return f"{quote_identifier(parts[0])} {parts[1]}"
 
 
 async def query_rows(
@@ -190,8 +193,8 @@ async def query_rows(
     if "limit" in parameters or "offset" in parameters:
         limit = (intval(parameters.get("limit", -1)), intval(parameters.get("offset", 0)))
     order = _order(parameters["order"], caught) if "order" in parameters else None
-    projection = ",".join(_identifier(column) for column in columns) if columns else "*"
-    statement = f"SELECT {projection} FROM {_identifier(table)}"
+    projection = ",".join(quote_identifier(column) for column in columns) if columns else "*"
+    statement = f"SELECT {projection} FROM {quote_identifier(table)}"
     if conditions:
         statement += " WHERE (" + ") AND (".join(conditions) + ")"
     if order is not None:
