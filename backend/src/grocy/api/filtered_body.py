@@ -1,9 +1,8 @@
-"""Apply the upstream request filter before FastAPI converts body fields."""
+"""Pass a JSON body through Grocy's request filter before FastAPI validates it."""
 
 import json
 from collections.abc import Callable, Coroutine
 from contextlib import aclosing
-from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, get_args, get_origin
@@ -15,14 +14,14 @@ from pydantic import BaseModel, model_validator
 from grocy.api.auth import authenticate_request
 from grocy.api.permissions import require_request_permission
 from grocy.api.session import get_db_session
-from grocy.compatibility.native_runtime import native_worker
+from grocy.compatibility.php import has_json_content_type, parse_request_body
 from grocy.core.errors import GrocyError
 from grocy.core.request_context import bound
 
-_FILTER_MARKER = "grocy_filtered_body"
 
+class FilteredBody(BaseModel):
+    """A body whose optional fields read Grocy's empty string as their default."""
 
-class CompatibilityBody(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def optional_empty_values(cls, values: Any) -> Any:
@@ -41,23 +40,7 @@ class CompatibilityBody(BaseModel):
         return values
 
 
-@dataclass(frozen=True)
-class BodyFilter:
-    null_status: int | None
-    permission_before_filter: bool
-
-
-def filtered_body[T: Callable[..., Any]](
-    *, null_status: int | None = 400, permission_before_filter: bool = True
-) -> Callable[[T], T]:
-    def decorate(endpoint: T) -> T:
-        setattr(endpoint, _FILTER_MARKER, BodyFilter(null_status, permission_before_filter))
-        return endpoint
-
-    return decorate
-
-
-class FilteredRequest(Request):
+class _FilteredRequest(Request):
     def __init__(self, original: Request, body: bytes) -> None:
         super().__init__(original.scope, original.receive)
         self._filtered_body = body
@@ -66,38 +49,24 @@ class FilteredRequest(Request):
         return self._filtered_body
 
 
-class CompatibilityRoute(APIRoute):
+class FilteredBodyRoute(APIRoute):
+    """Check the actor and the Content-Type first, like Grocy; an unreadable body is empty."""
+
     def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
         original = super().get_route_handler()
-        rule: BodyFilter | None = getattr(self.endpoint, _FILTER_MARKER, None)
-        if rule is None:
+        if self.body_field is None:
             return original
 
         async def handle(request: Request) -> Response:
             async with aclosing(get_db_session(request)) as sessions:
                 session = await anext(sessions)
                 actor = await authenticate_request(request, session)
-                if rule.permission_before_filter:
-                    require_request_permission(request, actor)
+                require_request_permission(request, actor)
                 with bound(request, session, actor):
-                    if request.headers.get("content-type") != "application/json":
+                    if not has_json_content_type(request):
                         raise GrocyError("Bad Content-Type")
-                    raw = await request.body()
-                    if worker := native_worker(request):
-                        body = await worker.purify(raw)
-                    else:
-                        body = json.loads(raw) if raw else {}
-                    if not rule.permission_before_filter:
-                        require_request_permission(request, actor)
-                    if body is None:
-                        if rule.null_status is not None:
-                            raise GrocyError(
-                                "Request body could not be parsed", status_code=rule.null_status
-                            )
-                        body = {}
-                    elif isinstance(body, list):
-                        body = {str(index): value for index, value in enumerate(body)}
-                    raw = json.dumps(body, ensure_ascii=False).encode()
-                    return await original(FilteredRequest(request, raw))
+                    body = parse_request_body(await request.body()) or {}
+                    filtered = json.dumps(body, ensure_ascii=False).encode()
+                    return await original(_FilteredRequest(request, filtered))
 
         return handle

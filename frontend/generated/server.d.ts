@@ -705,74 +705,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/recipes/{recipe_id}/fulfillment": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Scaled Recipe Fulfillment */
-        get: operations["scaled_recipe_fulfillment_api_v2_recipes__recipe_id__fulfillment_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/recipes/{recipe_id}/consume": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Scaled Recipe Consume */
-        post: operations["scaled_recipe_consume_api_v2_recipes__recipe_id__consume_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/recipes/{recipe_id}/add-not-fulfilled-products-to-shoppinglist": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Scaled Recipe Add Missing */
-        post: operations["scaled_recipe_add_missing_api_v2_recipes__recipe_id__add_not_fulfilled_products_to_shoppinglist_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v2/recipes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create Recipe */
-        post: operations["create_recipe_api_v2_recipes_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/chores": {
         parameters: {
             query?: never;
@@ -1974,10 +1906,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Overview
-         * @description Project the same initial metadata and due state as BatteriesController.
-         */
+        /** Overview */
         get: operations["overview_api_v2_batteries_overview_get"];
         put?: never;
         post?: never;
@@ -2113,7 +2042,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Native Create Key */
+        /**
+         * Native Create Key
+         * @description Grocy creates the key on this GET (ApiKeyService::CreateApiKey); keep that contract.
+         */
         get: operations["native_create_key_api_v2_access_api_keys_new_get"];
         put?: never;
         post?: never;
@@ -2612,6 +2544,74 @@ export interface paths {
         get: operations["get_recipe_view_api_v2_recipes__recipe_id__view_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/recipes/{recipe_id}/fulfillment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Scaled Recipe Fulfillment */
+        get: operations["scaled_recipe_fulfillment_api_v2_recipes__recipe_id__fulfillment_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/recipes/{recipe_id}/consume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Scaled Recipe Consume */
+        post: operations["scaled_recipe_consume_api_v2_recipes__recipe_id__consume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/recipes/{recipe_id}/add-not-fulfilled-products-to-shoppinglist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Scaled Recipe Add Missing */
+        post: operations["scaled_recipe_add_missing_api_v2_recipes__recipe_id__add_not_fulfilled_products_to_shoppinglist_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/recipes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Recipe */
+        post: operations["create_recipe_api_v2_recipes_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6920,150 +6920,6 @@ export interface operations {
             };
         };
     };
-    scaled_recipe_fulfillment_api_v2_recipes__recipe_id__fulfillment_get: {
-        parameters: {
-            query?: {
-                servings?: number | string | null;
-            };
-            header?: {
-                "GROCY-API-KEY"?: string | null;
-            };
-            path: {
-                recipe_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    scaled_recipe_consume_api_v2_recipes__recipe_id__consume_post: {
-        parameters: {
-            query?: {
-                servings?: number | string | null;
-            };
-            header?: {
-                "GROCY-API-KEY"?: string | null;
-            };
-            path: {
-                recipe_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    scaled_recipe_add_missing_api_v2_recipes__recipe_id__add_not_fulfilled_products_to_shoppinglist_post: {
-        parameters: {
-            query?: {
-                servings?: number | string | null;
-            };
-            header?: {
-                "GROCY-API-KEY"?: string | null;
-            };
-            path: {
-                recipe_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["RecipeShoppingBody"] | null;
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_recipe_api_v2_recipes_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "GROCY-API-KEY"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RecipeCreateBody"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_chores_api_chores_get: {
         parameters: {
             query?: never;
@@ -11209,6 +11065,150 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecipeView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    scaled_recipe_fulfillment_api_v2_recipes__recipe_id__fulfillment_get: {
+        parameters: {
+            query?: {
+                servings?: number | string | null;
+            };
+            header?: {
+                "GROCY-API-KEY"?: string | null;
+            };
+            path: {
+                recipe_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    scaled_recipe_consume_api_v2_recipes__recipe_id__consume_post: {
+        parameters: {
+            query?: {
+                servings?: number | string | null;
+            };
+            header?: {
+                "GROCY-API-KEY"?: string | null;
+            };
+            path: {
+                recipe_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    scaled_recipe_add_missing_api_v2_recipes__recipe_id__add_not_fulfilled_products_to_shoppinglist_post: {
+        parameters: {
+            query?: {
+                servings?: number | string | null;
+            };
+            header?: {
+                "GROCY-API-KEY"?: string | null;
+            };
+            path: {
+                recipe_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RecipeShoppingBody"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_recipe_api_v2_recipes_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "GROCY-API-KEY"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecipeCreateBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

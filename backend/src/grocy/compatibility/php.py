@@ -312,8 +312,13 @@ def _reject_constant(name: str) -> Any:
     raise ValueError(name)
 
 
+def has_json_content_type(request: Request) -> bool:
+    """PHP joins repeated Content-Type headers, so only one exact JSON header passes."""
+    return ", ".join(request.headers.getlist("content-type")) == "application/json"
+
+
 async def request_body(request: Request, *, caught: bool = False) -> dict[Any, Any] | None:
-    if ", ".join(request.headers.getlist("content-type")) != "application/json":
+    if not has_json_content_type(request):
         if caught:
             raise GrocyError("Bad Content-Type", code=None)
         raise _failure("Bad Content-Type", 400, sys._getframe(1))
