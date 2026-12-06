@@ -138,7 +138,7 @@ export function productSheet(p: {
       } else mode.set("");
     }
   }
-  /** "Quantity (packs)" in the unit the open product is stocked in. */
+  /** "Quantity (pack)": the singular name of the unit the open product is stocked in. */
   const quantityLabel = (): Msg =>
     stockUnit() ? ["Quantity (%s)", unitName(stockUnit())] : "Quantity";
   /** The open product's stock, whatever the list is filtered to. */
