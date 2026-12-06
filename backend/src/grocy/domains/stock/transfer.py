@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.db import rows as db
 from grocy.domains.stock.barcode_lookup import barcode_lookup_plugin_name
+from grocy.domains.units.service import PICKER_COLUMNS, UnitsService
 
 
 async def transfer_editor(session: AsyncSession) -> dict:
@@ -31,9 +32,5 @@ async def transfer_editor(session: AsyncSession) -> dict:
         ),
         # Do not regenerate, filter, sort, or coerce this saved cache. The native
         # amount picker uses the first matching row and the saved unit names.
-        "conversions": await db.rows(
-            session,
-            "SELECT product_id,from_qu_id,to_qu_id,factor,to_qu_name,to_qu_name_plural "
-            "FROM cache__quantity_unit_conversions_resolved",
-        ),
+        "conversions": await UnitsService(session).cached_conversions(columns=PICKER_COLUMNS),
     }

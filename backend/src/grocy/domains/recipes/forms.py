@@ -9,6 +9,7 @@ from grocy.core.errors import NotFoundError
 from grocy.db import rows as db
 from grocy.domains.custom_data import service as custom_data
 from grocy.domains.stock.barcode_lookup import barcode_lookup_plugin_name
+from grocy.domains.units.service import UnitsService
 
 
 async def _selected(session: AsyncSession, table: str, identity: int) -> dict[str, Any]:
@@ -37,9 +38,7 @@ async def recipe_form_context(session: AsyncSession, recipe_id: int | None) -> d
         ),
         "products": await db.rows(session, "SELECT * FROM products ORDER BY name COLLATE NOCASE"),
         "units": await db.rows(session, "SELECT * FROM quantity_units"),
-        "conversions": await db.rows(
-            session, "SELECT * FROM cache__quantity_unit_conversions_resolved"
-        ),
+        "conversions": await UnitsService(session).cached_conversions(),
         "fields": await custom_data.fields(session, "recipes"),
         "values": (
             await custom_data.values(session, "recipes", recipe_id) if recipe_id is not None else {}
@@ -66,8 +65,6 @@ async def recipe_ingredient_context(
         "units": await db.rows(
             session, "SELECT * FROM quantity_units ORDER BY name COLLATE NOCASE"
         ),
-        "conversions": await db.rows(
-            session, "SELECT * FROM cache__quantity_unit_conversions_resolved"
-        ),
+        "conversions": await UnitsService(session).cached_conversions(),
         "barcode_lookup_plugin_name": await barcode_lookup_plugin_name(),
     }

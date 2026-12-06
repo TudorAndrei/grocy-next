@@ -1,19 +1,52 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.core.errors import GrocyError
+from grocy.db import rows as db
 from grocy.db.models.catalog import Product, QuantityUnit
 from grocy.db.models.units import QuantityUnitConversion
 from grocy.db.types import database_time
 
+PICKER_COLUMNS = "product_id,from_qu_id,to_qu_id,factor,to_qu_name,to_qu_name_plural"
+_ALL_PRODUCTS = object()
+
 
 class UnitsService:
+    """Unit conversions.
+
+    The cached_* reads return Grocy's stored resolution
+    (cache__quantity_unit_conversions_resolved), which Grocy's pages and printers
+    use. convert() resolves for the v2 API and falls back to the product factor
+    and a search over direct conversions when no resolved row exists.
+    """
+
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
+
+    async def cached_conversions(
+        self, product_id: object = _ALL_PRODUCTS, *, columns: str = "*"
+    ) -> list[dict]:
+        """Resolved rows: all, of one product, or with product_id None the global rows."""
+        statement = f"SELECT {columns} FROM cache__quantity_unit_conversions_resolved"
+        if product_id is _ALL_PRODUCTS:
+            return await db.rows(self.session, statement)
+        if product_id is None:
+            return await db.rows(self.session, statement + " WHERE product_id IS NULL")
+        return await db.rows(self.session, statement + " WHERE product_id=:id", {"id": product_id})
+
+    async def cached_factor(self, product_id: Any, from_qu_id: Any, to_qu_id: Any) -> Any:
+        """The first resolved factor, bound positionally like Grocy's LessQL query; or None."""
+        return await db.value(
+            self.session,
+            "SELECT factor FROM `cache__quantity_unit_conversions_resolved` "
+            "WHERE (product_id = ? AND from_qu_id = ? AND to_qu_id = ?)",
+            (product_id, from_qu_id, to_qu_id),
+        )
 
     async def list_conversions(
         self,

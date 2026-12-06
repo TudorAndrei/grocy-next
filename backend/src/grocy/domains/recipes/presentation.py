@@ -12,6 +12,7 @@ from grocy.core.errors import NotFoundError
 from grocy.core.php_values import empty
 from grocy.db import rows as db
 from grocy.domains.custom_data import service as custom_data
+from grocy.domains.units.service import UnitsService
 
 
 class RecipeIngredient(BaseModel):
@@ -127,9 +128,7 @@ async def recipe_view(session: AsyncSession, recipe_id: int) -> RecipeView:
             nested_positions.setdefault(position["recipe_pos_id"], position)
 
     conversions: dict[tuple[int, int, int], float] = {}
-    for conversion in await db.rows(
-        session, "SELECT * FROM cache__quantity_unit_conversions_resolved"
-    ):
+    for conversion in await UnitsService(session).cached_conversions():
         conversions.setdefault(
             (conversion["product_id"], conversion["from_qu_id"], conversion["to_qu_id"]),
             float(conversion["factor"]),

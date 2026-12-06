@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.db import rows as db
 from grocy.domains.stock.barcode_lookup import barcode_lookup_plugin_name
+from grocy.domains.units.service import PICKER_COLUMNS, UnitsService
 
 
 async def consume_editor(session: AsyncSession) -> dict:
@@ -29,11 +30,7 @@ async def consume_editor(session: AsyncSession) -> dict:
             session, "SELECT product_id,barcodes FROM product_barcodes_comma_separated"
         ),
         # Keep saved order, factor text, unit names, and disconnected rows intact.
-        "conversions": await db.rows(
-            session,
-            "SELECT product_id,from_qu_id,to_qu_id,factor,to_qu_name,to_qu_name_plural "
-            "FROM cache__quantity_unit_conversions_resolved",
-        ),
+        "conversions": await UnitsService(session).cached_conversions(columns=PICKER_COLUMNS),
         "recipes": await db.rows(
             session, "SELECT id,name FROM recipes WHERE type='normal' ORDER BY name COLLATE NOCASE"
         ),

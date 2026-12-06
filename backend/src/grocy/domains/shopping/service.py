@@ -17,6 +17,7 @@ from grocy.db.session_info import actor_user_id
 from grocy.domains.content_editor import editor_document
 from grocy.domains.custom_data import service as custom_data
 from grocy.domains.products.service import ProductsService
+from grocy.domains.units.service import PICKER_COLUMNS, UnitsService
 
 
 def native_list_selection(raw_query: bytes) -> tuple[Any, str | None]:
@@ -163,10 +164,8 @@ class ShoppingService:
             "barcodes": await db.rows(
                 self.session, "SELECT product_id,barcodes FROM product_barcodes_comma_separated"
             ),
-            "conversions": await db.rows(
-                self.session,
-                "SELECT product_id,from_qu_id,to_qu_id,factor,to_qu_name,to_qu_name_plural "
-                "FROM cache__quantity_unit_conversions_resolved",
+            "conversions": await UnitsService(self.session).cached_conversions(
+                columns=PICKER_COLUMNS
             ),
             "fields": await custom_data.fields(
                 self.session, "shopping_list", columns=custom_data.EDITOR_COLUMNS
@@ -229,8 +228,6 @@ class ShoppingService:
         note: str | None = None,
         qu_id: int | None = None,
     ) -> dict:
-        from grocy.domains.units.service import UnitsService
-
         if not amount.is_finite() or amount <= 0:
             raise GrocyError("Amount must be positive", code="invalid_amount")
         product = await self.products.get(product_id)

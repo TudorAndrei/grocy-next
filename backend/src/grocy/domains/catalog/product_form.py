@@ -8,6 +8,7 @@ from grocy.core.errors import NotFoundError
 from grocy.db.rows import rows, value
 from grocy.domains.custom_data import service as custom_data
 from grocy.domains.system.page import page_context
+from grocy.domains.units.service import UnitsService
 
 _CONNECTED_UNITS = (
     "id IN (SELECT to_qu_id FROM cache__quantity_unit_conversions_resolved WHERE product_id=:id)"
@@ -65,11 +66,8 @@ async def _choices(session: AsyncSession, product_id: int | None) -> dict[str, A
                 parameters,
             )
         ),
-        "conversions": await rows(
-            session,
-            "SELECT from_qu_id,to_qu_id,factor FROM cache__quantity_unit_conversions_resolved "
-            "WHERE product_id=:id",
-            parameters,
+        "conversions": await UnitsService(session).cached_conversions(
+            product_id, columns="from_qu_id,to_qu_id,factor"
         )
         if existing
         else [],

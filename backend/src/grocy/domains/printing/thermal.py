@@ -28,6 +28,7 @@ from grocy.core.errors import GrocyError
 from grocy.core.php_values import truthy
 from grocy.core.time import server_timezone
 from grocy.db.rows import rows
+from grocy.domains.units.service import UnitsService
 from grocy.vendor import vendor_path
 
 _ESCPOS_CHARACTERS = vendor_path(
@@ -193,17 +194,13 @@ async def shopping_list_lines(session: AsyncSession, list_id: Any) -> list[str]:
                 ),
                 None,
             )
-            conversions = await rows(
-                session,
-                "SELECT * FROM `cache__quantity_unit_conversions_resolved` "
-                "WHERE (product_id = ? AND from_qu_id = ? AND to_qu_id = ?)",
-                (
-                    pdo_parameter(None if product is None else product["id"]),
-                    pdo_parameter(None if product is None else product["qu_id_stock"]),
-                    pdo_parameter(item["qu_id"]),
-                ),
+            factor = await UnitsService(session).cached_factor(
+                pdo_parameter(None if product is None else product["id"]),
+                pdo_parameter(None if product is None else product["qu_id_stock"]),
+                pdo_parameter(item["qu_id"]),
             )
-            factor = conversions[0]["factor"] if conversions else 1.0
+            if factor is None:
+                factor = 1.0
             amount = php_round(numeric_value(item["amount"]) * numeric_value(factor))
             if print_notes and not loose_equals(item["note"], ""):
                 note = " (" + php_string(item["note"]) + ")"

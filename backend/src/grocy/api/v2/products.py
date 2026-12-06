@@ -21,6 +21,7 @@ from grocy.api.v2.schemas import (
 from grocy.core.auth import DbSession
 from grocy.domains.catalog import product_form
 from grocy.domains.catalog.product_master import products_master_context
+from grocy.domains.units.service import UnitsService
 
 router = APIRouter(tags=["products"])
 
@@ -159,13 +160,8 @@ async def resolved_conversions(
         if row is not None:
             selected = ResolvedProduct(**row)
     # The native page falls back to the global cache when the product lookup is empty.
-    where = "product_id=:id" if selected is not None else "product_id IS NULL"
-    rows = await session.execute(
-        text(
-            "SELECT id,from_qu_id,to_qu_id,factor "
-            f"FROM cache__quantity_unit_conversions_resolved WHERE {where}"
-        ),
-        {"id": selected.id} if selected is not None else {},
+    rows = await UnitsService(session).cached_conversions(
+        selected.id if selected is not None else None, columns="id,from_qu_id,to_qu_id,factor"
     )
     units = await session.execute(
         text(
@@ -175,7 +171,7 @@ async def resolved_conversions(
     )
     return ResolvedConversions(
         product=selected,
-        rows=[ResolvedConversion(**row) for row in rows.mappings()],
+        rows=[ResolvedConversion(**row) for row in rows],
         units=[ResolvedUnit(**row) for row in units.mappings()],
     )
 

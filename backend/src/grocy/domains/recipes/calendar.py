@@ -15,6 +15,7 @@ from grocy.compatibility.sanitizer import render_html
 from grocy.core.time import server_timestamp
 from grocy.db import rows as db
 from grocy.domains.stock.service import StockService
+from grocy.domains.units.service import UnitsService
 
 
 async def mealplan_calendar(session: AsyncSession, parameters: dict[Any, Any]) -> dict[str, Any]:
@@ -86,9 +87,7 @@ async def mealplan_calendar(session: AsyncSession, parameters: dict[Any, Any]) -
         "units": await db.rows(
             session, "SELECT * FROM quantity_units ORDER BY name COLLATE NOCASE"
         ),
-        "conversions": await db.rows(
-            session, "SELECT * FROM cache__quantity_unit_conversions_resolved"
-        ),
+        "conversions": await UnitsService(session).cached_conversions(),
         "sections": await db.rows(session, "SELECT * FROM meal_plan_sections ORDER BY sort_number"),
         "used_sections": await db.rows(
             session,
