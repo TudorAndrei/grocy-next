@@ -25,7 +25,7 @@ from grocy.compatibility.php import (
 from grocy.core.actor import Actor
 from grocy.core.errors import GrocyError
 from grocy.core.php_values import empty, is_numeric
-from grocy.db.native_schema import SCHEMA
+from grocy.db.pinned_schema import SCHEMA
 from grocy.domains.printing.labels import product_label, stock_label
 from grocy.domains.products.merge import merge_products
 from grocy.domains.shopping.service import ShoppingService

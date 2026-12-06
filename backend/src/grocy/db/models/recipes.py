@@ -3,9 +3,9 @@ from decimal import Decimal
 from sqlalchemy import ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from grocy.db.grocy_checks import native_checks
 from grocy.db.models.base import Base, TimestampMixin
 from grocy.db.native_columns import NativeNumeric
+from grocy.db.pinned_schema import native_checks
 
 
 class Recipe(Base, TimestampMixin):

@@ -13,7 +13,7 @@ from grocy.core.php_values import truthy
 from grocy.db import rows as db
 from grocy.db.models.catalog import Product
 from grocy.db.models.stock import CachedLastPurchase, StockEntry, StockLog
-from grocy.db.native_schema import SCHEMA
+from grocy.db.pinned_schema import SCHEMA
 from grocy.domains.products.service import ProductsService
 from grocy.domains.stock.history import StockHistory
 from grocy.domains.stock.records import ordered_entries, serialize_entry

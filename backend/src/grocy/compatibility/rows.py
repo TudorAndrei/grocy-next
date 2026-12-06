@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.php import pdo_parameter
 from grocy.core.errors import GrocyError
-from grocy.db.native_schema import SCHEMA
+from grocy.db.pinned_schema import SCHEMA
 
 
 def _identifier(name: str) -> str:

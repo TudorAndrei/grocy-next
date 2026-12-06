@@ -5,9 +5,9 @@ from sqlalchemy import ForeignKey, Index, Integer, Numeric, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from grocy.db.dates import NativeDate
-from grocy.db.grocy_checks import native_checks
 from grocy.db.models.base import Base, TimestampMixin
 from grocy.db.native_columns import native_datetime
+from grocy.db.pinned_schema import native_checks
 from grocy.db.types import DateOrDateTime
 
 

@@ -12,7 +12,7 @@ from grocy.core.errors import GrocyError
 from grocy.db import rows as db
 from grocy.db.models.catalog import Product
 from grocy.db.models.stock import StockEntry, StockLog
-from grocy.db.native_schema import SCHEMA
+from grocy.db.pinned_schema import SCHEMA
 from grocy.db.types import database_time
 from grocy.domains.products.service import ProductsService
 

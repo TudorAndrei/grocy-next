@@ -3,9 +3,9 @@ from datetime import datetime
 from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from grocy.db.grocy_checks import native_checks
 from grocy.db.models.base import Base, TimestampMixin
 from grocy.db.native_columns import native_datetime
+from grocy.db.pinned_schema import native_checks
 
 
 class UserSetting(Base, TimestampMixin):

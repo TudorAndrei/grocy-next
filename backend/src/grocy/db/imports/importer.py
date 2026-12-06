@@ -137,7 +137,7 @@ def import_grocy_sqlite(source: str | Path, destination: str | Path) -> dict:
     if source_path == target or target.exists():
         raise ValueError("Destination must be a new database file")
     target.parent.mkdir(parents=True, exist_ok=True)
-    snapshot = target.with_suffix(target.suffix + ".source.sqlite")
+    snapshot = project_models.source_snapshot(target)
     if snapshot.exists():
         raise ValueError("Source snapshot path already exists")
     fd, temporary = tempfile.mkstemp(prefix=".grocy-import-", dir=target.parent)

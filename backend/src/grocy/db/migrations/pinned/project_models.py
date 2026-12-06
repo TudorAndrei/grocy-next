@@ -41,6 +41,11 @@ def grant_admin_to_users_without_permissions(connection: Connection) -> None:
     )
 
 
+def source_snapshot(database: Path) -> Path:
+    """The read-only copy of the Grocy source database that an import keeps beside its target."""
+    return database.with_suffix(database.suffix + ".source.sqlite")
+
+
 def record_imported_api_keys(connection: Connection, keys: Iterable[tuple[int, str]]) -> None:
     """Mark saved keys that came from a Grocy source database as native credentials."""
     for key_id, key in keys:

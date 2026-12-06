@@ -6096,7 +6096,7 @@ def test_native_base_path_dispatches_encoded_file_routes(api, configuration_valu
 def test_native_mode_reads_and_writes_its_own_database(
     api, configuration_values, native_data_directory, mode, suffix
 ):
-    from grocy.db.native_schema import SCHEMA
+    from grocy.db.pinned_schema import SCHEMA
 
     path = native_data_directory / f"grocy_{suffix or 'de'}.db"
     assert not path.exists()

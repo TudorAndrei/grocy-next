@@ -20,7 +20,7 @@ from grocy.core.config import DEMO_MODES, get_settings
 from grocy.core.errors import GrocyError
 from grocy.core.permissions import PERMISSIONS
 from grocy.core.time import server_timestamp
-from grocy.db.native_schema import SCHEMA
+from grocy.db.pinned_schema import SCHEMA
 from grocy.domains.users.passwords import hash_password
 
 

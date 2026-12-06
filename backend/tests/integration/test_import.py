@@ -141,7 +141,7 @@ def test_import_and_startup_keep_saved_conversion_cache_and_counter(
     from fastapi.testclient import TestClient
 
     from grocy.core.config import clear_settings_cache
-    from grocy.db.native_schema import SCHEMA
+    from grocy.db.pinned_schema import SCHEMA
     from grocy.main import create_app
 
     source, target = tmp_path / "source.db", tmp_path / "next.db"
@@ -475,7 +475,7 @@ def test_import_keeps_native_version_history_and_calendar_secret(tmp_path, monke
     from fastapi.testclient import TestClient
 
     from grocy.core.config import clear_settings_cache
-    from grocy.db.native_schema import SCHEMA
+    from grocy.db.pinned_schema import SCHEMA
     from grocy.main import create_app
 
     source, target = tmp_path / "source.db", tmp_path / "imported.db"
@@ -526,7 +526,7 @@ def test_imported_and_application_keys_keep_distinct_expiry_rules(
     from fastapi.testclient import TestClient
 
     from grocy.core.config import clear_settings_cache
-    from grocy.db.native_schema import SCHEMA
+    from grocy.db.pinned_schema import SCHEMA
     from grocy.main import create_app
 
     source, target = tmp_path / "source.db", tmp_path / "target.db"

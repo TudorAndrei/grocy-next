@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError
 from grocy.core.php_values import truthy
-from grocy.db.native_schema import SCHEMA
+from grocy.db.pinned_schema import SCHEMA
 from grocy.db.rows import rows
 from grocy.domains.codes import grocycode
 from grocy.domains.system.service import translator

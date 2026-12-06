@@ -1,4 +1,3 @@
-from grocy.db.grocy_references import configure_native_references
 from grocy.db.models.base import Base
 from grocy.db.models.catalog import (
     Location,
@@ -36,6 +35,7 @@ from grocy.db.models.shopping import ShoppingList, ShoppingListItem
 from grocy.db.models.stock import StockEntry, StockLog
 from grocy.db.models.units import QuantityUnitConversion
 from grocy.db.models.users import ApiKey, ImportedApiKey, User, UserPermission
+from grocy.db.pinned_schema import configure_native_references
 
 configure_native_references(Base.metadata)
 

@@ -20,7 +20,7 @@ def upgrade() -> None:
     filename = bind.engine.url.database
     if filename and filename != ":memory:":
         database = Path(filename).resolve()
-        snapshot = database.with_suffix(database.suffix + ".source.sqlite")
+        snapshot = project_models.source_snapshot(database)
         if snapshot.is_file():
             with closing(sqlite3.connect(snapshot.as_uri() + "?mode=ro", uri=True)) as original:
                 if original.execute(

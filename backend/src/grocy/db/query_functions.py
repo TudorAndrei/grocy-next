@@ -1,17 +1,41 @@
 """SQL functions that the pinned Grocy views and native queries call."""
 
+import math
 import sqlite3
+from functools import lru_cache
 from typing import Any
 
+import regex
 from sqlalchemy import event
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import Session, SessionTransaction
 
-from grocy.compatibility.sqlite_functions import register_sqlite_functions
 from grocy.core.config import get_settings
 from grocy.db.session_info import actor_user_id, native_user_defaults
 
 _STATE = "grocy_user_settings"
+
+
+@lru_cache(maxsize=256)
+def _compile(pattern: str) -> regex.Pattern:
+    return regex.compile(pattern, regex.VERSION1 | regex.DOTALL)
+
+
+def _regexp(pattern: Any, value: Any) -> int:
+    try:
+        if isinstance(pattern, bytes):
+            pattern = pattern.decode()
+        else:
+            pattern = "" if pattern is None else str(pattern)
+        value = value.decode() if isinstance(value, bytes) else "" if value is None else str(value)
+        return int(_compile(pattern).search(value, timeout=1) is not None)
+    except (regex.error, UnicodeDecodeError, TimeoutError):
+        return 0
+
+
+def _ceil(value: Any) -> float:
+    number = float(value) if value is not None else 0.0
+    return float(math.ceil(number)) if math.isfinite(number) else number
 
 
 class _UserSettings:
@@ -44,7 +68,8 @@ class _UserSettings:
 
 
 def register_query_functions(dbapi_connection: Any, database: sqlite3.Connection, record: Any):
-    register_sqlite_functions(dbapi_connection)
+    dbapi_connection.create_function("regexp", 2, _regexp, deterministic=True)
+    dbapi_connection.create_function("ceil", 1, _ceil, deterministic=True)
     state = _UserSettings(database)
     record.info[_STATE] = state
     dbapi_connection.create_function("grocy_user_setting", 1, state)
