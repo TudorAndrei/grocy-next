@@ -9,7 +9,7 @@ from grocy.domains.household import task_overview as overview_module
 @pytest.fixture
 def tasks_page(client, api_headers, monkeypatch):
     client.headers.update(api_headers)
-    monkeypatch.setattr(overview_module, "php_date", lambda: "2028-03-11 12:00:00")
+    monkeypatch.setattr(overview_module, "server_timestamp", lambda: "2028-03-11 12:00:00")
     client.post(
         "/api/objects/userfields",
         json={"entity": "tasks", "name": "notes", "caption": "Task notes", "type": "text"},

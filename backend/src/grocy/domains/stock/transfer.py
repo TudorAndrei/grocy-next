@@ -3,12 +3,10 @@
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.domains.stock.barcode_lookup import barcode_lookup_plugin_name
 
 
 async def transfer_editor(session: AsyncSession) -> dict:
-    await configure_compatibility_queries(session)
 
     async def rows(sql: str) -> list[dict]:
         result = await session.execute(text(sql))

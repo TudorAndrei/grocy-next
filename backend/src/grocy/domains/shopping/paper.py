@@ -22,7 +22,6 @@ from grocy.core.client_defaults import client_defaults
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.core.php_values import empty, truthy
-from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.domains.files.service import FilesService
 from grocy.domains.print_assets import print_font_styles
 from grocy.domains.shopping.service import ShoppingService, native_list_selection
@@ -152,7 +151,6 @@ class ShoppingPaper:
                 raise NotFoundError(f"Shopping list {list_id} not found")
             shopping = lists[0]
         else:
-            await configure_compatibility_queries(self.session)
             selected, list_binding = native_list_selection(native_query)
             lists = await self._rows(
                 "SELECT * FROM shopping_lists_view ORDER BY name COLLATE NOCASE"

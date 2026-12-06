@@ -1,7 +1,4 @@
-"""Values that one request carries from middleware to dependencies and handlers.
-
-`get_db_session` in grocy.core.auth reads the bound session by its key name.
-"""
+"""Values that one request carries from middleware to dependencies and handlers."""
 
 from __future__ import annotations
 
@@ -63,6 +60,10 @@ def cookie_header(request: HTTPConnection) -> bytes:
 
 def bind_session(request: HTTPConnection, session: AsyncSession) -> None:
     setattr(request.state, _SESSION, session)
+
+
+def bound_session(request: HTTPConnection) -> AsyncSession | None:
+    return getattr(request.state, _SESSION, None)
 
 
 def current_actor(request: HTTPConnection) -> Actor | None:

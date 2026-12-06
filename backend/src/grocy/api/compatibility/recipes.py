@@ -11,7 +11,6 @@ from grocy.compatibility.php import PhpJSONResponse, request_body
 from grocy.core.auth import DbSession
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError
-from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.domains.recipes.legacy import LegacyRecipesService
 from grocy.domains.recipes.service import RecipesService
 from grocy.domains.system.service import SystemService, localization
@@ -34,7 +33,6 @@ class RecipeCreateBody(BaseModel):
 async def recipes_fulfillment(
     request: Request, _actor: CurrentActor, session: DbSession
 ) -> Response:
-    await configure_compatibility_queries(session)
     return PhpJSONResponse(
         await query_rows(
             session,
@@ -51,7 +49,6 @@ async def recipe_fulfillment(
     _actor: CurrentActor,
     session: DbSession,
 ) -> Response:
-    await configure_compatibility_queries(session)
     rows = await query_rows(
         session, "recipes_resolved", {}, where="recipe_id = ?", bindings=(recipe_id,), caught=True
     )

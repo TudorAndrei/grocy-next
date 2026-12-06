@@ -19,6 +19,7 @@ from grocy.core.errors import GrocyError, grocy_error_handler
 from grocy.core.request_context import bind_session, set_api_path
 from grocy.core.routing import is_next_api
 from grocy.db.session import get_session_factory
+from grocy.db.session_info import set_native_user_defaults
 
 
 class NativeProtocol:
@@ -52,9 +53,9 @@ class NativeProtocol:
                 context = result["context"]
                 bind_native_request(request, runtime, context)
                 bind_session(request, session)
-                session.info["native_user_defaults"] = {
-                    "stock_due_soon_days": decode_value(context["stock_due_soon_days"])
-                }
+                set_native_user_defaults(
+                    session, {"stock_due_soon_days": decode_value(context["stock_due_soon_days"])}
+                )
                 if context["base_path"] and path.startswith(context["base_path"]):
                     set_api_path(scope, path[len(context["base_path"]) :])
                 if not result["matched"]:

@@ -8,7 +8,6 @@ from grocy.compatibility.php import find, loose_equals, php_string
 from grocy.compatibility.sanitizer import render_html
 from grocy.core.config import get_settings
 from grocy.core.php_values import truthy
-from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.domains.stock.journal import JournalChoice
 from grocy.domains.stock.quantity_label import catalog_quantity_label, quantity_label
 from grocy.domains.system.service import localization
@@ -40,7 +39,6 @@ class OverviewView(BaseModel):
 
 
 async def overview_view(session: AsyncSession, user_id: int, locale: str) -> OverviewView:
-    await configure_compatibility_queries(session)
     show_all = await UsersService(session).setting(
         user_id, "stock_overview_show_all_out_of_stock_products"
     )

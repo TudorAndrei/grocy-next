@@ -1,7 +1,7 @@
 {
   "baseline": "Grocy 4.5.0",
   "commit": "21aa5eab218c8466f90729154cb293fffbe10c21",
-  "license": "../../compatibility/LICENSE.grocy",
+  "license": "LICENSE.grocy",
   "triggers": {
     "prevent_internal_meal_plan_section_removal": "CREATE TRIGGER prevent_internal_meal_plan_section_removal BEFORE DELETE ON meal_plan_sections\r\nBEGIN\r\n\tSELECT CASE WHEN((\r\n\t\tSELECT 1\r\n\t\tFROM meal_plan_sections\r\n\t\tWHERE id = OLD.id\r\n\t\t\tAND id = -1\r\n\t) NOTNULL) THEN RAISE(ABORT, \"This is an internally used/required default section and therefore can't be deleted\") END;\r\nEND",
     "default_qu_INS": "CREATE TRIGGER default_qu_INS AFTER INSERT ON product_barcodes\r\nBEGIN\r\n\tUPDATE product_barcodes\r\n\tSET qu_id = (SELECT qu_id_stock FROM products WHERE id = product_barcodes.product_id)\r\n\tWHERE id = NEW.id\r\n\t\tAND IFNULL(qu_id, 0) = 0;\r\nEND",

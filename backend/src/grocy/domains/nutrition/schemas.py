@@ -5,6 +5,8 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 
+from grocy.db.models.nutrition import NUTRIENT_FIELDS
+
 
 class BasisUnit(StrEnum):
     G = "g"
@@ -24,60 +26,6 @@ class ProposalStatus(StrEnum):
     REJECTED = "rejected"
     EXPIRED = "expired"
     CONFLICT = "conflict"
-
-
-CORE_NUTRIENT_FIELDS = (
-    "energy_kj",
-    "energy_kcal",
-    "protein_g",
-    "carbohydrates_g",
-    "sugars_g",
-    "fat_g",
-    "saturated_fat_g",
-    "fiber_g",
-    "salt_g",
-)
-
-# Optional label items and the EU 1169/2011 Annex XIII vitamins and minerals.
-EXTENDED_NUTRIENT_FIELDS = (
-    "monounsaturated_fat_g",
-    "polyunsaturated_fat_g",
-    "trans_fat_g",
-    "cholesterol_mg",
-    "sodium_mg",
-    "polyols_g",
-    "starch_g",
-    "added_sugars_g",
-    "vitamin_a_ug",
-    "vitamin_d_ug",
-    "vitamin_e_mg",
-    "vitamin_k_ug",
-    "vitamin_c_mg",
-    "thiamin_mg",
-    "riboflavin_mg",
-    "niacin_mg",
-    "vitamin_b6_mg",
-    "folate_ug",
-    "vitamin_b12_ug",
-    "biotin_ug",
-    "pantothenic_acid_mg",
-    "potassium_mg",
-    "chloride_mg",
-    "calcium_mg",
-    "phosphorus_mg",
-    "magnesium_mg",
-    "iron_mg",
-    "zinc_mg",
-    "copper_mg",
-    "manganese_mg",
-    "fluoride_mg",
-    "selenium_ug",
-    "chromium_ug",
-    "molybdenum_ug",
-    "iodine_ug",
-)
-
-NUTRIENT_FIELDS = CORE_NUTRIENT_FIELDS + EXTENDED_NUTRIENT_FIELDS
 
 
 class Allergen(StrEnum):

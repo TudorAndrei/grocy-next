@@ -6,7 +6,7 @@ from pathlib import Path
 
 from alembic import op
 
-from grocy.db.models.users import ImportedApiKey
+from grocy.db.migrations.pinned import project_models
 
 revision = "20261016_0023"
 down_revision = "20261015_0022"
@@ -16,7 +16,7 @@ depends_on = None
 
 def upgrade() -> None:
     bind = op.get_bind()
-    ImportedApiKey.metadata.tables["grocy_imported_api_keys"].create(bind, checkfirst=True)
+    project_models.create_missing_tables(bind, ["grocy_imported_api_keys"])
     filename = bind.engine.url.database
     if filename and filename != ":memory:":
         database = Path(filename).resolve()
@@ -26,12 +26,9 @@ def upgrade() -> None:
                 if original.execute(
                     "SELECT 1 FROM sqlite_master WHERE type='table' AND name='api_keys'"
                 ).fetchone():
-                    for key_id, key in original.execute("SELECT id,api_key FROM api_keys"):
-                        bind.exec_driver_sql(
-                            "INSERT OR IGNORE INTO grocy_imported_api_keys(api_key_id) "
-                            "SELECT id FROM api_keys WHERE id=? AND api_key=?",
-                            (key_id, key),
-                        )
+                    project_models.record_imported_api_keys(
+                        bind, original.execute("SELECT id,api_key FROM api_keys")
+                    )
     # Earlier application keys had no expiry or used token_urlsafe(32).
     # Original Grocy-generated default keys have 50 characters and a saved expiry.
     bind.exec_driver_sql(

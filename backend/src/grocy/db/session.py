@@ -1,8 +1,14 @@
+import sqlite3
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import Any
+from pathlib import Path
+from typing import Any, NamedTuple
 
-from sqlalchemy import event
+from alembic import command
+from alembic.config import Config
+from fastapi import Request
+from sqlalchemy import Engine, event
+from sqlalchemy.engine import URL, Connection, make_url
 from sqlalchemy.ext.asyncio import (
     AsyncConnection,
     AsyncEngine,
@@ -10,26 +16,40 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import Pool, StaticPool
 
-from grocy.compatibility.sqlite_functions import register_sqlite_functions
 from grocy.core.config import Settings, get_settings
+from grocy.core.request_context import bound_session
 from grocy.db.change_signal import ChangeTrackedSession, install_change_signal
+from grocy.db.query_functions import register_query_functions, track_statements
+from grocy.db.session_info import begin_write
 
-_engines: dict[str, AsyncEngine] = {}
-_session_factories: dict[str, async_sessionmaker[AsyncSession]] = {}
+MIGRATIONS = Path(__file__).with_name("migrations")
+
+
+class _Database(NamedTuple):
+    engine: AsyncEngine
+    sessions: async_sessionmaker[AsyncSession]
+
+
+_databases: dict[str, _Database] = {}
+
+
+def sqlite_file(url: str | URL) -> Path | None:
+    """The database file of a SQLite URL, or None for an in-memory database."""
+    database = make_url(url).database
+    return Path(database) if database and database != ":memory:" else None
 
 
 def reset_engine() -> None:
-    _engines.clear()
-    _session_factories.clear()
+    _databases.clear()
 
 
-async def close_engines(startup_engine: AsyncEngine) -> None:
-    engines = {*_engines.values(), startup_engine}
+async def close_engines() -> None:
+    databases = list(_databases.values())
     reset_engine()
-    for engine in engines:
-        await engine.dispose()
+    for database in databases:
+        await database.engine.dispose()
 
 
 def _native_text(value: bytes) -> str | bytes | None:
@@ -40,99 +60,103 @@ def _native_text(value: bytes) -> str | bytes | None:
         return value
 
 
-def get_engine(settings: Settings | None = None) -> AsyncEngine:
+def _configure_connection(dbapi_connection: Any, record: Any) -> None:
+    driver = getattr(dbapi_connection, "driver_connection", dbapi_connection)
+    database: sqlite3.Connection = (
+        driver if isinstance(driver, sqlite3.Connection) else driver._conn
+    )
+    register_query_functions(dbapi_connection, database, record)
+    # Grocy uses PDO::NULL_EMPTY_STRING when it reads SQLite text.
+    database.text_factory = _native_text
+    cursor = dbapi_connection.cursor()
+    cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.close()
+
+
+def configure_engine(engine: Engine) -> None:
+    """Prepare each new SQLite connection of an engine like an application connection."""
+    event.listen(engine, "connect", _configure_connection)
+    track_statements(engine)
+
+
+def build_engine(settings: Settings, *, poolclass: type[Pool] | None = None) -> AsyncEngine:
+    url = settings.active_database_url()
+    path = sqlite_file(url)
+    engine = create_async_engine(
+        url,
+        connect_args={
+            "timeout": settings.database_busy_timeout_ms / 1000,
+            "check_same_thread": False,
+        },
+        poolclass=poolclass or (StaticPool if path is None else None),
+    )
+    configure_engine(engine.sync_engine)
+    if path is not None:
+        install_change_signal(engine.sync_engine, path, settings.database_busy_timeout_ms / 1000)
+    return engine
+
+
+def _database(settings: Settings | None = None) -> _Database:
     cfg = settings or get_settings()
     url = cfg.active_database_url()
-    if url not in _engines:
-        connect_args: dict[str, object] = {}
-        engine_kwargs: dict[str, object] = {}
-        if url.startswith("sqlite"):
-            connect_args["timeout"] = cfg.database_busy_timeout_ms / 1000
-            connect_args["check_same_thread"] = False
-            if ":memory:" in url:
-                engine_kwargs["poolclass"] = StaticPool
-        engine = create_async_engine(
-            url,
-            connect_args=connect_args,
-            **engine_kwargs,
+    if url not in _databases:
+        engine = build_engine(cfg)
+        _databases[url] = _Database(
+            engine,
+            async_sessionmaker(
+                engine, expire_on_commit=False, sync_session_class=ChangeTrackedSession
+            ),
         )
-        _engines[url] = engine
-        _session_factories[url] = async_sessionmaker(
-            engine, expire_on_commit=False, sync_session_class=ChangeTrackedSession
-        )
-        if url.startswith("sqlite"):
-            if engine.url.database and engine.url.database != ":memory:":
-                from pathlib import Path
+    return _databases[url]
 
-                install_change_signal(
-                    engine.sync_engine,
-                    Path(engine.url.database),
-                    cfg.database_busy_timeout_ms / 1000,
-                )
 
-            @event.listens_for(engine.sync_engine, "connect")
-            def configure_connection(connection: Any, _record: Any) -> None:
-                register_sqlite_functions(connection)
-                # Grocy uses PDO::NULL_EMPTY_STRING when it reads SQLite text.
-                connection.driver_connection.text_factory = _native_text
-                cursor = connection.cursor()
-                cursor.execute("PRAGMA foreign_keys=ON")
-                cursor.execute(f"PRAGMA busy_timeout={cfg.database_busy_timeout_ms}")
-                cursor.close()
-
-    return _engines[url]
+def get_engine(settings: Settings | None = None) -> AsyncEngine:
+    return _database(settings).engine
 
 
 def get_session_factory(settings: Settings | None = None) -> async_sessionmaker[AsyncSession]:
-    cfg = settings or get_settings()
-    get_engine(cfg)
-    return _session_factories[cfg.active_database_url()]
+    return _database(settings).sessions
+
+
+async def get_db_session(request: Request) -> AsyncGenerator[AsyncSession]:
+    if session := bound_session(request):
+        yield session
+        return
+    async with get_session_factory()() as session:
+        if request.method not in {"GET", "HEAD", "OPTIONS"}:
+            await begin_write(session)
+        yield session
 
 
 async def configure_sqlite(engine: AsyncEngine, settings: Settings) -> None:
-    if not settings.active_database_url().startswith("sqlite"):
-        return
-    async with engine.begin() as conn:
-        await conn.exec_driver_sql("PRAGMA foreign_keys=ON")
-        if settings.database_wal and ":memory:" not in settings.active_database_url():
+    if settings.database_wal and sqlite_file(settings.active_database_url()) is not None:
+        async with engine.begin() as conn:
             await conn.exec_driver_sql("PRAGMA journal_mode=WAL")
-        await conn.exec_driver_sql(f"PRAGMA busy_timeout={settings.database_busy_timeout_ms}")
 
 
 @asynccontextmanager
 async def migration_connection(engine: AsyncEngine) -> AsyncGenerator[AsyncConnection]:
     async with engine.connect() as connection:
-        sqlite = engine.dialect.name == "sqlite"
-        if sqlite:
-            # SQLite batch rebuilds require this setting before the transaction starts.
-            await connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
-            await connection.commit()
+        # SQLite batch rebuilds require this setting before the transaction starts.
+        await connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+        await connection.commit()
         try:
             async with connection.begin():
-                if sqlite:
-                    # Include DDL in the transaction, including on legacy sqlite3 control.
-                    await connection.exec_driver_sql("BEGIN IMMEDIATE")
-
+                # Include DDL in the transaction, including on legacy sqlite3 control.
+                await connection.exec_driver_sql("BEGIN IMMEDIATE")
                 yield connection
         finally:
-            if sqlite:
-                await connection.exec_driver_sql("PRAGMA foreign_keys=ON")
-                await connection.commit()
+            await connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+            await connection.commit()
+
+
+def run_migrations(connection: Connection, revision: str = "head") -> None:
+    config = Config()
+    config.set_main_option("script_location", str(MIGRATIONS))
+    config.attributes["connection"] = connection
+    command.upgrade(config, revision)
 
 
 async def upgrade_schema(engine: AsyncEngine | None = None) -> None:
-    from pathlib import Path
-
-    from alembic import command
-    from alembic.config import Config
-
-    config = Config()
-    config.set_main_option("script_location", str(Path(__file__).parent / "migrations"))
-    eng = engine or get_engine()
-    async with migration_connection(eng) as connection:
-
-        def upgrade(sync_connection):
-            config.attributes["connection"] = sync_connection
-            command.upgrade(config, "head")
-
-        await connection.run_sync(upgrade)
+    async with migration_connection(engine or get_engine()) as connection:
+        await connection.run_sync(run_migrations)

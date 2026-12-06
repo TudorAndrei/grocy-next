@@ -3,7 +3,7 @@
 from alembic import op
 from sqlalchemy import CheckConstraint, inspect, text
 
-from grocy.db.native_columns import native_column_rules
+from grocy.db.migrations.pinned.grocy_4_5_0 import column_rules
 
 revision = "20261015_0019"
 down_revision = "20261015_0018"
@@ -22,7 +22,7 @@ def upgrade() -> None:
         bind.exec_driver_sql("SELECT name,sql FROM sqlite_master WHERE type='table'").all()
     )
     changes = {}
-    for table, rules in native_column_rules().items():
+    for table, rules in column_rules().items():
         if table not in schema:
             continue
         columns = {column["name"]: column for column in inspector.get_columns(table)}

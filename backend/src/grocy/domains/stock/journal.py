@@ -5,7 +5,6 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.php import filter_int, loose_equals
-from grocy.db.compatibility_views import configure_compatibility_queries
 
 TRANSACTION_TYPES = [
     "consume",
@@ -78,7 +77,6 @@ async def journal_summary(
     user_id: str | None,
     transaction_type: str | None,
 ) -> JournalSummaryView:
-    await configure_compatibility_queries(session)
     parameters = {
         key: value
         for key, value in {
@@ -111,7 +109,6 @@ async def journal_summary(
 async def journal_view(
     session: AsyncSession, product: str | None, months: str | None
 ) -> JournalView:
-    await configure_compatibility_queries(session)
     # The native controller validates the number, then keeps the original text
     # in SQLite's date modifier (including signs and surrounding whitespace).
     span = months if months is not None and filter_int(months) is not None else "6"

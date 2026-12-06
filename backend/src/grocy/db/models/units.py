@@ -1,9 +1,10 @@
 from decimal import Decimal
 
-from sqlalchemy import ForeignKey, Integer, Numeric, UniqueConstraint
+from sqlalchemy import ForeignKey, Integer, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from grocy.db.models.base import Base, TimestampMixin
+from grocy.db.native_columns import NativeNumeric
 
 
 class QuantityUnitConversion(Base, TimestampMixin):
@@ -21,5 +22,5 @@ class QuantityUnitConversion(Base, TimestampMixin):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     from_qu_id: Mapped[int] = mapped_column(ForeignKey("quantity_units.id"), nullable=False)
     to_qu_id: Mapped[int] = mapped_column(ForeignKey("quantity_units.id"), nullable=False)
-    factor: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
+    factor: Mapped[Decimal] = mapped_column(NativeNumeric("REAL", 18, 8), nullable=False)
     product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"))

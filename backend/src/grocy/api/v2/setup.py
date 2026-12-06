@@ -15,13 +15,17 @@ from grocy.core.auth import DbSession
 from grocy.core.config import get_settings, setup_token
 from grocy.core.errors import ConflictError, GrocyError, UnauthorizedError
 from grocy.core.time import server_timezone
-from grocy.db.models.users import ApiKey, User, UserPermission
-from grocy.db.seed import has_ever_had_users
+from grocy.db.models.users import ApiKey, User
+from grocy.domains.users.credentials import (
+    KEY_TYPE,
+    create_admin,
+    create_api_key,
+    has_ever_had_users,
+)
 from grocy.domains.users.ldap import authenticate_user as authenticate_directory_user
 
 router = APIRouter(tags=["setup"])
 
-ADMIN_PERMISSION_ID = 1
 # Compared when the username is unknown, so both paths cost one bcrypt check.
 _DUMMY_HASH = bcrypt.hashpw(b"grocy-next", bcrypt.gensalt())
 
@@ -47,14 +51,6 @@ class SessionGrant(BaseModel):
     user_id: int
     username: str
     api_key: str
-
-
-async def _issue_key(session: DbSession, user_id: int, description: str) -> str:
-    key = secrets.token_urlsafe(32)
-    session.add(
-        ApiKey(user_id=user_id, api_key=key, key_type="grocy-next", description=description)
-    )
-    return key
 
 
 async def _issue_cookie(
@@ -93,16 +89,14 @@ async def run_setup(
     if not secrets.compare_digest(body.setup_token.strip(), setup_token()):
         raise GrocyError("Invalid setup token", status_code=403, code="forbidden")
     hashed = await run_in_threadpool(bcrypt.hashpw, body.password.encode(), bcrypt.gensalt())
-    user = User(
+    user = await create_admin(
+        session,
         username=body.username.strip(),
         first_name=body.first_name,
         last_name=body.last_name,
         password=hashed.decode().replace("$2b$", "$2y$", 1),
     )
-    session.add(user)
-    await session.flush()
-    session.add(UserPermission(user_id=user.id, permission_id=ADMIN_PERMISSION_ID))
-    key = await _issue_key(session, user.id, "Setup wizard")
+    key = create_api_key(session, user.id, description="Setup wizard").api_key
     await _issue_cookie(session, user.id, request, response)
     await session.commit()
     return SessionGrant(user_id=user.id, username=user.username, api_key=key)
@@ -135,7 +129,7 @@ async def login(
             valid = False
     if user is None or not valid:
         raise UnauthorizedError("Invalid username or password")
-    key = await _issue_key(session, user.id, "Web login")
+    key = create_api_key(session, user.id, description="Web login").api_key
     await _issue_cookie(session, user.id, request, response)
     await session.commit()
     return SessionGrant(user_id=user.id, username=user.username, api_key=key)
@@ -145,7 +139,7 @@ async def login(
 async def logout(actor: AuthenticatedActor, session: DbSession, request: Request) -> Response:
     if actor.api_key:
         await session.execute(
-            delete(ApiKey).where(ApiKey.api_key == actor.api_key, ApiKey.key_type == "grocy-next")
+            delete(ApiKey).where(ApiKey.api_key == actor.api_key, ApiKey.key_type == KEY_TYPE)
         )
     if cookie := request.cookies.get("grocy_session"):
         await session.execute(

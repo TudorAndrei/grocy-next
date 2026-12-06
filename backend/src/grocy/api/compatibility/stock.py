@@ -19,7 +19,6 @@ from grocy.compatibility.php import (
 from grocy.core.auth import DbSession
 from grocy.core.errors import GrocyError
 from grocy.core.php_values import empty, is_numeric
-from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.db.native_schema import SCHEMA
 from grocy.domains.printing import product_label, stock_entry, stock_label
 from grocy.domains.shopping.service import ShoppingService
@@ -149,7 +148,6 @@ async def _product_stock_rows(
         bindings = (identity, identity)
     if table == "stock_next_use":
         where = f"({where}) AND open IN (0, 1)"
-    await configure_compatibility_queries(session)
     return PhpJSONResponse(
         await query_rows(session, table, parameters, where=where, bindings=bindings)
     )

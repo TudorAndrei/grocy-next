@@ -1,42 +1,25 @@
 """Credentials shared by every API family: the database session, API keys and actors."""
 
-from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import Depends, Request
-from sqlalchemy import or_, select, text, update
+from fastapi import Depends
+from sqlalchemy import or_, select, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.core.actor import Actor
-from grocy.core.config import get_settings
 from grocy.core.errors import UnauthorizedError
 from grocy.core.permissions import resolve_permissions
 from grocy.core.time import server_timestamp, server_timezone
 from grocy.db.change_signal import AUTHENTICATION_WRITE
 from grocy.db.models.users import ApiKey, ImportedApiKey, User, UserPermission
-from grocy.db.session import get_session_factory
+from grocy.db.session import get_db_session
+from grocy.db.session_info import set_actor_user_id
 
 
 class MissingKeyUser(UnauthorizedError):
     """A selected credential has no user, so no later credential can replace it."""
-
-
-async def get_db_session(request: Request) -> AsyncGenerator[AsyncSession]:
-    if session := getattr(request.state, "grocy_session", None):
-        yield session
-        return
-    factory = get_session_factory()
-    async with factory() as session:
-        if request.method not in {
-            "GET",
-            "HEAD",
-            "OPTIONS",
-        } and get_settings().active_database_url().startswith("sqlite"):
-            await session.execute(text("BEGIN IMMEDIATE"))
-            session.info["write_lock"] = True
-        yield session
 
 
 DbSession = Annotated[AsyncSession, Depends(get_db_session)]
@@ -107,7 +90,7 @@ async def actor_for_user(
 ) -> Actor:
     result = await session.execute(select(User.username).where(User.id == user_id))
     username = result.scalar_one_or_none() if allow_missing else result.scalar_one()
-    session.info["actor_user_id"] = user_id
+    set_actor_user_id(session, user_id)
     ids = set(
         (
             await session.execute(

@@ -2,7 +2,6 @@
 
 import base64
 import json
-from pathlib import Path
 from typing import Any
 from urllib.parse import quote_from_bytes
 
@@ -18,6 +17,7 @@ from grocy.core.errors import GrocyError, UnauthorizedError
 from grocy.core.php_values import truthy
 from grocy.core.request_context import joined_header
 from grocy.core.routing import is_calendar_feed
+from grocy.db.session import sqlite_file
 
 
 def bind_native_request(request: Request, worker: NativeWorker, context: dict[str, Any]) -> None:
@@ -83,10 +83,8 @@ def native_configuration(session: AsyncSession) -> dict[str, Any]:
     configuration.update(
         {"GROCY_" + name: value for name, value in settings.thermal_printer_configuration().items()}
     )
-    filename = session.get_bind().engine.url.database
-    configuration["NATIVE_DATABASE_FILE"] = (
-        str(Path(filename).resolve()) if filename and filename != ":memory:" else None
-    )
+    database = sqlite_file(session.get_bind().engine.url)
+    configuration["NATIVE_DATABASE_FILE"] = str(database.resolve()) if database else None
     return configuration
 
 

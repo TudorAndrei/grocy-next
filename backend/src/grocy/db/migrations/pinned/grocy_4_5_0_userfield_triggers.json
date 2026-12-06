@@ -1,7 +1,7 @@
 {
   "baseline": "Grocy 4.5.0",
   "commit": "21aa5eab218c8466f90729154cb293fffbe10c21",
-  "license": "../../compatibility/LICENSE.grocy",
+  "license": "LICENSE.grocy",
   "triggers": {
     "prevent_empty_userfields_INS": "CREATE TRIGGER prevent_empty_userfields_INS AFTER INSERT ON userfield_values\r\nBEGIN\r\n\tDELETE FROM userfield_values\r\n\tWHERE id = NEW.id\r\n\t\tAND IFNULL(value, '') = '';\r\nEND",
     "prevent_empty_userfields_UPD": "CREATE TRIGGER prevent_empty_userfields_UPD AFTER UPDATE ON userfield_values\r\nBEGIN\r\n\tDELETE FROM userfield_values\r\n\tWHERE id = NEW.id\r\n\t\tAND IFNULL(value, '') = '';\r\nEND",

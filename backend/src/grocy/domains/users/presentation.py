@@ -1,7 +1,5 @@
 """Native users/access page data, separate from compatibility mutation contracts."""
 
-import secrets
-import string
 from typing import Any
 
 from sqlalchemy import text
@@ -17,6 +15,7 @@ from grocy.core.errors import NotFoundError
 from grocy.core.php_values import truthy
 from grocy.domains.catalog.custom_data import custom_data_fields
 from grocy.domains.catalog.objects import GenericObjectsService
+from grocy.domains.users.credentials import NATIVE_KEY_EXPIRY, native_key
 
 
 class UsersPresentation:
@@ -120,16 +119,20 @@ class UsersPresentation:
                 "?string",
                 description,
             )
-        characters = string.digits + string.ascii_lowercase + string.ascii_uppercase
-        key = "".join(secrets.choice(characters) for _ in range(50))
+        key = native_key()
         try:
             connection = await self.session.connection()
             result = await connection.execute(
                 text(
                     "INSERT INTO api_keys(api_key,user_id,expires,key_type,description) "
-                    "VALUES(:key,:user_id,'2999-12-31 23:59:59','default',:description)"
+                    "VALUES(:key,:user_id,:expires,'default',:description)"
                 ),
-                {"key": key, "user_id": actor.user_id, "description": description},
+                {
+                    "key": key,
+                    "user_id": actor.user_id,
+                    "expires": NATIVE_KEY_EXPIRY,
+                    "description": description,
+                },
             )
             identity = result.lastrowid
             await self.session.commit()

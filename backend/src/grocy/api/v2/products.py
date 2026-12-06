@@ -19,7 +19,6 @@ from grocy.api.v2.schemas import (
 )
 from grocy.core.auth import DbSession
 from grocy.core.errors import NotFoundError
-from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.domains.catalog.product_form import native_product_editor
 from grocy.domains.catalog.product_master import products_master_context
 
@@ -204,7 +203,6 @@ async def product_form_options(
         text("SELECT EXISTS(SELECT 1 FROM products WHERE id=:id)"), parameters
     ):
         raise NotFoundError("Product not found")
-    await configure_compatibility_queries(session)
 
     async def ids(statement: str) -> list[int]:
         return list((await session.scalars(text(statement), parameters)).all())

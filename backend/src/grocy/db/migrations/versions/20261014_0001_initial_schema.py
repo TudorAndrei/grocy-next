@@ -9,6 +9,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
+from grocy.db.migrations.pinned import project_models
+
 revision: str = "20261014_0001"
 down_revision: str | None = None
 branch_labels: str | Sequence[str] | None = None
@@ -16,14 +18,10 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    from grocy.db.models import Base
-
-    bind = op.get_bind()
-    Base.metadata.create_all(bind=bind)
+    project_models.create_missing_tables(op.get_bind(), list(project_models.TABLES))
 
 
 def downgrade() -> None:
-    from grocy.db.models import Base
-
     bind = op.get_bind()
-    Base.metadata.drop_all(bind=bind)
+    for statement in project_models.DROP:
+        bind.exec_driver_sql(statement)

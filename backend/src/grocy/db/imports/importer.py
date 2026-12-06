@@ -1,21 +1,132 @@
-"""Copy supported Grocy tables into a new database and retain a source snapshot."""
+"""Copy supported Grocy tables into a new database and retain a source snapshot.
+
+The importer migrates an empty database to IMPORT_REVISION with the normal
+migrations, copies the source rows into it, and leaves the later revisions to
+the first application start. Those revisions convert the copied rows (inverse
+unit conversions, native triggers and internal recipes, key provenance from the
+source snapshot next to the final database file). If the importer copied rows
+into a head schema instead, the native triggers would change rows during the
+copy and these conversions would not run.
+"""
 
 import os
 import sqlite3
 import tempfile
+from collections.abc import Callable
 from contextlib import closing
 from datetime import date
 from pathlib import Path
+from typing import Any
 
-from sqlalchemy import Date, DateTime, Text, create_engine, event, literal
+from sqlalchemy import Date, DateTime, Table, Text, create_engine, literal
+from sqlalchemy.engine import Connection
 
-from grocy.db.compatibility_views import install_compatibility_views
 from grocy.db.imports.validate import validate_grocy_sqlite
+from grocy.db.migrations.pinned import project_models
+from grocy.db.migrations.pinned.grocy_4_5_0 import SCHEMA, legacy_field_ids
 from grocy.db.models import Base
-from grocy.db.native_schema import SCHEMA
-from grocy.db.userfield_identity import legacy_field_ids
+from grocy.db.session import configure_engine, run_migrations
 
+IMPORT_REVISION = "20261015_0009"
 _CONVERSION_CACHE = "cache__quantity_unit_conversions_resolved"
+
+# Returns the row values to insert, or None to skip the source row.
+type _RowAdapter = Callable[[dict[str, Any], sqlite3.Row], dict[str, Any] | None]
+
+
+def _userfield_values(source: sqlite3.Connection, columns: set[str]) -> _RowAdapter:
+    field_ids = {}
+    if "field_id" not in columns:
+        field_ids = legacy_field_ids(
+            [
+                tuple(row)
+                for row in source.execute("SELECT entity,name,id FROM userfields ORDER BY id")
+            ],
+            [
+                tuple(row)
+                for row in source.execute("SELECT DISTINCT entity,name FROM userfield_values")
+            ],
+        )
+
+    def adapt(values: dict[str, Any], row: sqlite3.Row) -> dict[str, Any] | None:
+        if "field_id" not in columns:
+            values["field_id"] = field_ids[row["entity"] or "", row["name"] or ""]
+        if values.get("value") in {None, ""}:
+            return None
+        values["object_id"] = str(values["object_id"])
+        if "entity" not in columns:
+            definition = source.execute(
+                "SELECT entity,name FROM userfields WHERE id=?", (values["field_id"],)
+            ).fetchone()
+            if definition is not None:
+                values.update(entity=definition[0], name=definition[1])
+        return values
+
+    return adapt
+
+
+def _recipe_positions(source: sqlite3.Connection, _columns: set[str]) -> _RowAdapter:
+    def adapt(values: dict[str, Any], _row: sqlite3.Row) -> dict[str, Any] | None:
+        if not values.get("qu_id"):
+            unit = source.execute(
+                "SELECT qu_id_stock FROM products WHERE id = ?", (values["product_id"],)
+            ).fetchone()
+            if unit:
+                values["qu_id"] = unit[0]
+        return values
+
+    return adapt
+
+
+_ROW_ADAPTERS: dict[str, Callable[[sqlite3.Connection, set[str]], _RowAdapter]] = {
+    "userfield_values": _userfield_values,
+    "recipes_pos": _recipe_positions,
+}
+
+
+def _copy_table(
+    source: sqlite3.Connection,
+    target: Connection,
+    table: Table,
+    columns: set[str],
+    target_columns: set[str],
+) -> int:
+    adapter = _ROW_ADAPTERS.get(table.name)
+    adapt = adapter(source, columns) if adapter else None
+    count = 0
+    for row in source.execute(f'SELECT * FROM "{table.name}"'):
+        values: dict[str, Any] | None = {}
+        for column in table.columns:
+            if column.name not in columns or column.name not in target_columns:
+                continue
+            value = row[column.name]
+            if (
+                value is None
+                and not column.nullable
+                and (column.default is not None or column.server_default is not None)
+            ):
+                continue
+            if isinstance(column.type, DateTime):
+                # Import SQLite values without the runtime timestamp codec.
+                # Native values can include fractions and PHP year 0000.
+                value = literal(value, type_=Text())
+            elif isinstance(value, str) and value and isinstance(column.type, Date):
+                value = date.fromisoformat(value[:10])
+            values[column.name] = value
+        if adapt is not None:
+            values = adapt(values, row)
+        if values is None:
+            continue
+        target.execute(table.insert().values(**values))
+        count += 1
+    return count
+
+
+def _columns(connection: sqlite3.Connection | Connection, table: str) -> list[str]:
+    statement = f'PRAGMA table_info("{table}")'
+    if isinstance(connection, Connection):
+        return [row[1] for row in connection.exec_driver_sql(statement)]
+    return [row[1] for row in connection.execute(statement)]
 
 
 def import_grocy_sqlite(source: str | Path, destination: str | Path) -> dict:
@@ -51,14 +162,10 @@ def import_grocy_sqlite(source: str | Path, destination: str | Path) -> dict:
                 saved.backup(backup)
         Path(temporary).unlink()
         engine = create_engine(f"sqlite:///{temporary}")
-
-        @event.listens_for(engine, "connect")
-        def foreign_keys(connection, _record):
-            connection.execute("PRAGMA foreign_keys=ON")
-
-        Base.metadata.create_all(engine)
+        configure_engine(engine)
+        with engine.begin() as conn:
+            run_migrations(conn, IMPORT_REVISION)
         with closing(sqlite3.connect(snapshot)) as source_db, engine.begin() as conn:
-            install_compatibility_views(conn)
             source_db.row_factory = sqlite3.Row
             conn.exec_driver_sql("PRAGMA defer_foreign_keys=ON")
             source_tables = {
@@ -70,76 +177,17 @@ def import_grocy_sqlite(source: str | Path, destination: str | Path) -> dict:
             for table in Base.metadata.sorted_tables:
                 if table.name not in source_tables:
                     continue
-                columns = {r[1] for r in source_db.execute(f'PRAGMA table_info("{table.name}")')}
-                target_columns = set(table.columns.keys())
+                columns = set(_columns(source_db, table.name))
+                target_columns = set(_columns(conn, table.name))
                 ignored[table.name] = sorted(columns - target_columns)
-                count = 0
-                field_ids = {}
-                if table.name == "userfield_values" and "field_id" not in columns:
-                    field_ids = legacy_field_ids(
-                        [
-                            tuple(row)
-                            for row in source_db.execute(
-                                "SELECT entity,name,id FROM userfields ORDER BY id"
-                            )
-                        ],
-                        [
-                            tuple(row)
-                            for row in source_db.execute(
-                                "SELECT DISTINCT entity,name FROM userfield_values"
-                            )
-                        ],
-                    )
-                for row in source_db.execute(f'SELECT * FROM "{table.name}"'):
-                    values = {}
-                    for column in table.columns:
-                        if column.name not in columns:
-                            continue
-                        value = row[column.name]
-                        if (
-                            value is None
-                            and not column.nullable
-                            and (column.default is not None or column.server_default is not None)
-                        ):
-                            continue
-                        if isinstance(column.type, DateTime):
-                            # Import SQLite values without the runtime timestamp codec.
-                            # Native values can include fractions and PHP year 0000.
-                            value = literal(value, type_=Text())
-                        elif isinstance(value, str) and value and isinstance(column.type, Date):
-                            value = date.fromisoformat(value[:10])
-                        values[column.name] = value
-                    if table.name == "userfield_values":
-                        if "field_id" not in columns:
-                            values["field_id"] = field_ids[row["entity"] or "", row["name"] or ""]
-                        if values.get("value") in {None, ""}:
-                            continue
-                        values["object_id"] = str(values["object_id"])
-                        if "entity" not in columns:
-                            definition = source_db.execute(
-                                "SELECT entity,name FROM userfields WHERE id=?",
-                                (values["field_id"],),
-                            ).fetchone()
-                            if definition is not None:
-                                values.update(entity=definition[0], name=definition[1])
-                    if table.name == "recipes_pos" and not values.get("qu_id"):
-                        unit = source_db.execute(
-                            "SELECT qu_id_stock FROM products WHERE id = ?", (values["product_id"],)
-                        ).fetchone()
-                        if unit:
-                            values["qu_id"] = unit[0]
-                    conn.execute(table.insert().values(**values))
-                    count += 1
-                copied[table.name] = count
+                copied[table.name] = _copy_table(source_db, conn, table, columns, target_columns)
             if _CONVERSION_CACHE in source_tables:
                 # The native pickers read this saved table, including its row
                 # order, text factors, stale names, global rows, and empty state.
-                # Creating it here also prevents revision 0021 from rebuilding it.
+                # Revision 0021 builds the table only when it is absent, so the
+                # saved rows replace the rebuild.
                 conn.exec_driver_sql(SCHEMA["ddl"][_CONVERSION_CACHE])
-                columns = [
-                    row[1]
-                    for row in conn.exec_driver_sql(f'PRAGMA table_info("{_CONVERSION_CACHE}")')
-                ]
+                columns = _columns(conn, _CONVERSION_CACHE)
                 fields = ",".join(f'"{name}"' for name in columns)
                 records = source_db.execute(
                     f'SELECT {fields} FROM "{_CONVERSION_CACHE}" ORDER BY rowid'
@@ -152,9 +200,8 @@ def import_grocy_sqlite(source: str | Path, destination: str | Path) -> dict:
                     )
                 copied[_CONVERSION_CACHE] = len(records)
             if "api_keys" in source_tables:
-                conn.exec_driver_sql(
-                    "INSERT OR IGNORE INTO grocy_imported_api_keys(api_key_id) "
-                    "SELECT id FROM api_keys"
+                project_models.record_imported_api_keys(
+                    conn, source_db.execute("SELECT id,api_key FROM api_keys")
                 )
             if "migrations" in source_tables:
                 conn.exec_driver_sql(SCHEMA["ddl"]["migrations"])
@@ -189,13 +236,7 @@ def import_grocy_sqlite(source: str | Path, destination: str | Path) -> dict:
                         (sequence[0], sequence[1], sequence[0]),
                     )
             if "user_permissions" not in source_tables:
-                conn.exec_driver_sql(
-                    "INSERT INTO user_permissions (user_id, permission_id) SELECT id, 1 FROM users"
-                )
-            conn.exec_driver_sql(
-                "CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL PRIMARY KEY)"
-            )
-            conn.exec_driver_sql("INSERT INTO alembic_version VALUES ('20261015_0009')")
+                project_models.grant_admin_to_users_without_permissions(conn)
             if conn.exec_driver_sql("PRAGMA foreign_key_check").fetchone():
                 raise ValueError("Imported database has invalid references")
         engine.dispose()

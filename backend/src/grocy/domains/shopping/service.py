@@ -11,8 +11,8 @@ from grocy.compatibility.lessql import query_parameters
 from grocy.compatibility.php import loose_equals, pdo_parameter, php_error
 from grocy.core.actor import Actor
 from grocy.core.errors import GrocyError, NotFoundError
-from grocy.db.compatibility_views import configure_compatibility_queries
 from grocy.db.models.shopping import ShoppingList, ShoppingListItem
+from grocy.db.session_info import actor_user_id
 from grocy.domains.content_editor import editor_document
 from grocy.domains.products.service import ProductsService
 
@@ -59,7 +59,6 @@ class ShoppingService:
 
     async def native_context(self, raw_query: bytes, locale: str) -> dict[str, Any]:
         """ShoppingList's raw PDO selection, distinct from the modern integer resource."""
-        await configure_compatibility_queries(self.session)
         selected, binding = native_list_selection(raw_query)
         rows = await self.session.execute(
             text(
@@ -332,7 +331,7 @@ class ShoppingService:
         from grocy.core.client_defaults import client_defaults
         from grocy.db.models.settings import UserSetting
 
-        user_id = self.session.info.get("actor_user_id", 1)
+        user_id = actor_user_id(self.session)
         stored = (
             await self.session.scalars(select(UserSetting).where(UserSetting.user_id == user_id))
         ).all()
@@ -450,7 +449,7 @@ class ShoppingService:
 
         precision = await self.session.scalar(
             select(UserSetting.value).where(
-                UserSetting.user_id == self.session.info.get("actor_user_id", 1),
+                UserSetting.user_id == actor_user_id(self.session),
                 UserSetting.key == "stock_decimal_places_amounts",
             )
         )

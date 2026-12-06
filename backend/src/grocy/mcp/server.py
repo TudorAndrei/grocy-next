@@ -15,6 +15,7 @@ from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.core.request_context import current_actor
 from grocy.db.session import get_session_factory
+from grocy.db.session_info import begin_write, set_actor_user_id
 from grocy.lifespan import lifespan
 from grocy.mcp import tools
 
@@ -47,14 +48,8 @@ async def dispatch(session, actor: Actor, name: str, arguments: dict[str, Any]) 
     if "actor" in inspect.signature(fn).parameters:
         args["actor"] = actor
     try:
-        if (
-            tool.write
-            and get_settings().active_database_url().startswith("sqlite")
-            and not session.info.get("write_lock")
-        ):
-            from sqlalchemy import text
-
-            await session.execute(text("BEGIN IMMEDIATE"))
+        if tool.write:
+            await begin_write(session)
         return await fn(session, **args)
     except (ValueError, TypeError) as exc:
         raise GrocyError(str(exc), status_code=422, code="invalid_arguments") from exc
@@ -101,7 +96,7 @@ def create_mcp_server(*, http: bool = False):
                 session, settings.mcp_api_key or settings.dev_open_api_key
             )
         if actor := current_actor(request):
-            session.info["actor_user_id"] = actor.user_id
+            set_actor_user_id(session, actor.user_id)
             return actor
         return await authenticate_http(request, session)
 
