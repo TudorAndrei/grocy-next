@@ -1,6 +1,7 @@
-import { Image, Scroll, Text, View, token, type JSX } from "nsh";
+import { Image, Scroll, Text, View, token, windowSize, type JSX } from "nsh";
 import { dueSoon, type DueKind } from "./settings";
-import { dateLocale, formatDate, t, tn } from "./i18n";
+import { dateLocale, formatDate, t, tr, type Msg } from "./i18n";
+import { dueIn, dueLabel, isNever, shortDate } from "./format";
 import { Button, Input, Select, Sheet, DatePicker, Checkbox } from "nsh/base";
 import "./assets/fonts/Geist-400.woff2";
 import "./assets/fonts/Geist-500.woff2";
@@ -30,36 +31,11 @@ import iconHouse from "./assets/icons/house.svg";
 import iconScan from "./assets/icons/scan-barcode.svg";
 
 /*
- * Quiet Precision. Colours are theme tokens (frontend/theme.json), used as
- * classes: bg-background, bg-card, text-foreground, text-muted-foreground,
- * border-border, border-input, bg-primary (saffron, used sparingly),
- * text-destructive (expired/overdue only), text-due (due soon), bg-selected.
- * `color` stays for inline styles; it resolves the same tokens.
+ * Quiet Precision. Colours are theme tokens (frontend/theme.json), used as classes:
+ * bg-background, bg-card, text-foreground, text-muted-foreground, border-border,
+ * border-input, bg-primary (saffron, used sparingly), text-destructive (expired and
+ * overdue only), text-due (due soon), bg-selected.
  */
-export const color = {
-  get ink() {
-    return token("foreground");
-  },
-  get muted() {
-    return token("muted-foreground");
-  },
-  get accent() {
-    return token("primary");
-  },
-  get paper() {
-    return token("background");
-  },
-  get line() {
-    return token("border");
-  },
-  get danger() {
-    return token("destructive");
-  },
-  get due() {
-    return token("due");
-  },
-};
-
 const icons = {
   package: iconPackage,
   cart: iconCart,
@@ -86,19 +62,16 @@ const icons = {
   scan: iconScan,
 };
 export type IconName = keyof typeof icons;
+type Tint =
+  | "foreground"
+  | "muted-foreground"
+  | "primary-foreground"
+  | "background"
+  | "destructive"
+  | "due";
 
 /** A 1.5px line icon tinted from a theme token (default: muted text). */
-export function Icon(p: {
-  name: IconName;
-  size?: number;
-  tint?:
-    | "foreground"
-    | "muted-foreground"
-    | "primary-foreground"
-    | "background"
-    | "destructive"
-    | "due";
-}) {
+export function Icon(p: { name: IconName; size?: number; tint?: Tint }) {
   const size = p.size ?? 16;
   return (
     <Image
@@ -114,10 +87,15 @@ export function Icon(p: {
   );
 }
 
-const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
+/** The saffron focus outline every pressable element carries. */
+export const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
+/** The same outline drawn inside: for targets at a screen edge or packed tight, where an offset is cut off or covers a neighbour. */
+export const focusInset = "focus:outline-2 focus:outline-ring";
+/** The desktop layout begins at the `md` breakpoint. */
+export const wide = () => windowSize().width >= 768;
 
 export function Action(p: {
-  label: string;
+  label: Msg;
   onPress: () => void;
   disabled?: boolean;
   primary?: boolean;
@@ -126,7 +104,7 @@ export function Action(p: {
   icon?: IconName;
   shortcut?: string;
   compact?: boolean;
-  accessibilityLabel?: string;
+  accessibilityLabel?: Msg;
 }) {
   const shape = p.primary
     ? "bg-primary hover:bg-primary/90 active:bg-primary/80"
@@ -140,7 +118,7 @@ export function Action(p: {
       : "text-foreground";
   return (
     <Button
-      accessibilityLabel={t(p.accessibilityLabel ?? p.label)}
+      accessibilityLabel={tr(p.accessibilityLabel ?? p.label)}
       onPress={p.onPress}
       disabled={p.disabled}
       class={`${p.compact ? "min-h-9 px-2.5" : "min-h-11 md:min-h-9 px-3"} flex-row gap-1.5 rounded-lg justify-center items-center ${shape} ${focusRing} disabled:opacity-40`}
@@ -152,7 +130,7 @@ export function Action(p: {
           tint={p.primary ? "primary-foreground" : p.danger ? "destructive" : "foreground"}
         />
       ) : null}
-      <Text class={`text-sm font-medium ${text}`}>{t(p.label)}</Text>
+      <Text class={`text-sm font-medium ${text}`}>{tr(p.label)}</Text>
       {p.shortcut ? (
         <View
           class={`hidden md:flex ml-1 px-1.5 rounded border ${p.primary ? "border-primary-foreground/20" : "border-border"}`}
@@ -165,6 +143,98 @@ export function Action(p: {
         </View>
       ) : null}
     </Button>
+  );
+}
+
+/** A quiet square button with one icon; the label is for assistive technology. 44pt on phones. */
+export function IconButton(p: {
+  icon: IconName;
+  label: Msg;
+  onPress: () => void;
+  disabled?: boolean;
+  selected?: boolean;
+  /** 32pt on desktop, for the actions at the end of a list row. */
+  small?: boolean;
+  size?: number;
+  tint?: Tint;
+  /** A strong count on the corner, such as pending reviews. */
+  count?: number;
+  class?: string;
+}) {
+  return (
+    <Button
+      accessibilityLabel={tr(p.label)}
+      selected={p.selected}
+      disabled={p.disabled}
+      onPress={p.onPress}
+      class={`relative w-11 h-11 ${p.small ? "md:w-8 md:h-8 rounded-md" : "md:w-9 md:h-9 rounded-lg"} items-center justify-center ${p.selected ? "bg-selected" : "hover:bg-accent active:bg-accent"} ${focusRing} disabled:opacity-40 ${p.class ?? ""}`}
+    >
+      <Icon name={p.icon} size={p.size ?? (p.small ? 15 : 16)} tint={p.tint} />
+      {p.count ? (
+        <View class="absolute top-1 right-1">
+          <Count value={p.count} strong />
+        </View>
+      ) : null}
+    </Button>
+  );
+}
+
+/**
+ * An inline confirmation for a step that cannot be undone: what happens, a way back,
+ * and the danger action. `row` lays it out in one line on desktop, for list rows.
+ */
+export function Confirm(p: {
+  text: Msg;
+  keep: Msg;
+  confirm?: Msg;
+  icon?: IconName | null;
+  busy?: boolean;
+  row?: boolean;
+  onKeep: () => void;
+  onConfirm: () => void;
+}) {
+  const icon = p.icon === undefined ? "trash" : p.icon;
+  return (
+    <View
+      class={`rounded-lg bg-danger-soft px-3 py-2.5 gap-2 ${p.row ? "md:flex-row md:items-center md:justify-between" : ""}`}
+    >
+      <View class={`flex-row items-center gap-2 ${p.row ? "flex-1 min-w-0" : ""}`}>
+        <Icon name="alert" size={15} tint="destructive" />
+        <Text role="alert" class="text-sm text-foreground flex-1">
+          {tr(p.text)}
+        </Text>
+      </View>
+      <View class="flex-row gap-2 justify-end">
+        <Action label={p.keep} quiet onPress={p.onKeep} />
+        <Action
+          label={p.confirm ?? "Confirm delete"}
+          danger
+          icon={icon ?? undefined}
+          disabled={p.busy}
+          onPress={p.onConfirm}
+        />
+      </View>
+    </View>
+  );
+}
+
+/** What happened to the last action: a quiet strip with a check, or a red one with the error. */
+export function Feedback(p: { error: string; success: string }) {
+  return (
+    <View
+      class={`flex-row items-center gap-2 rounded-lg px-3 py-2 ${p.error ? "bg-danger-soft" : "bg-secondary"}`}
+      style={{ display: p.error || p.success ? "flex" : "none" }}
+    >
+      <Icon
+        name={p.error ? "alert" : "check"}
+        size={15}
+        tint={p.error ? "destructive" : "foreground"}
+      />
+      <View class="flex-1 min-w-0">
+        {p.error ? <Note error>{p.error}</Note> : null}
+        {p.success && !p.error ? <Text class="text-sm text-foreground">{p.success}</Text> : null}
+      </View>
+    </View>
   );
 }
 
@@ -191,14 +261,14 @@ export function Segments(p: {
   items: { value: string; label: string; count?: number }[];
   value: string;
   onChange: (v: string) => void;
-  label?: string;
+  label?: Msg;
   /** The labels are the client's own wording; leave them off for names from the server. */
   fixed?: boolean;
 }) {
   return (
     <Scroll horizontal scrollbar={false} class="max-w-full grow-0">
       <View
-        accessibilityLabel={p.label ? t(p.label) : undefined}
+        accessibilityLabel={p.label ? tr(p.label) : undefined}
         class="flex-row gap-0.5 p-0.5 rounded-lg bg-secondary self-start"
       >
         <Each of={p.items}>
@@ -227,21 +297,21 @@ export function Segments(p: {
 }
 
 export function Field(p: {
-  label: string;
+  label: Msg;
   value: string;
   onChange: (text: string) => void;
   secret?: boolean;
   multiline?: boolean;
-  placeholder?: string;
+  placeholder?: Msg;
   numeric?: boolean;
   onSubmit?: () => void;
   autoFocus?: boolean;
 }) {
   return (
     <View class="gap-1.5 min-w-0">
-      <Text class="text-[13px] font-medium text-muted-foreground">{t(p.label)}</Text>
+      <Text class="text-[13px] font-medium text-muted-foreground">{tr(p.label)}</Text>
       <Input
-        accessibilityLabel={t(p.label)}
+        accessibilityLabel={tr(p.label)}
         value={p.value}
         onChange={(e) => p.onChange(e.value)}
         masked={p.secret}
@@ -250,7 +320,7 @@ export function Field(p: {
         keyboardType={p.numeric ? "decimal-pad" : "default"}
         autoFocus={p.autoFocus}
         multiline={p.multiline}
-        placeholder={p.placeholder ? t(p.placeholder) : undefined}
+        placeholder={p.placeholder ? tr(p.placeholder) : undefined}
         onSubmit={p.onSubmit}
         class={`min-h-11 md:min-h-10 rounded-lg border border-input bg-card px-3 py-2 text-[15px] text-foreground placeholder:text-muted-foreground ${p.numeric ? "tabular-nums" : ""} focus:border-ring focus:outline-2 focus:outline-ring/30`}
       />
@@ -260,11 +330,11 @@ export function Field(p: {
 
 /** A search input with a leading icon and an optional keyboard hint. */
 export function Search(p: {
-  label: string;
+  label: Msg;
   value: string;
   onChange: (text: string) => void;
-  placeholder?: string;
-  hint?: string;
+  placeholder?: Msg;
+  hint?: Msg;
   onSubmit?: () => void;
 }) {
   return (
@@ -273,18 +343,18 @@ export function Search(p: {
         <Icon name="search" size={15} />
       </View>
       <Input
-        accessibilityLabel={t(p.label)}
+        accessibilityLabel={tr(p.label)}
         value={p.value}
         onChange={(e) => p.onChange(e.value)}
         autoCapitalize="none"
         autoCorrect={false}
-        placeholder={t(p.placeholder ?? p.label)}
+        placeholder={tr(p.placeholder ?? p.label)}
         onSubmit={p.onSubmit}
         class="min-h-11 md:min-h-9 rounded-lg border border-input bg-card pl-9 pr-12 py-1.5 text-[15px] md:text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-2 focus:outline-ring/30"
       />
       {p.hint ? (
         <View class="hidden md:flex absolute right-2 px-1.5 rounded border border-border bg-background">
-          <Text class="text-[11px] text-muted-foreground">{t(p.hint)}</Text>
+          <Text class="text-[11px] text-muted-foreground">{tr(p.hint)}</Text>
         </View>
       ) : null}
     </View>
@@ -292,14 +362,14 @@ export function Search(p: {
 }
 
 /** Screen title with an optional quiet count or subtitle beside it. */
-export function Heading(p: { title: string; detail?: string }) {
+export function Heading(p: { title: Msg; detail?: string }) {
   return (
     <View class="flex-row items-baseline gap-3 min-w-0">
       <Text
         role="header"
         class="text-[22px] md:text-2xl font-semibold tracking-tight text-foreground"
       >
-        {t(p.title)}
+        {tr(p.title)}
       </Text>
       {p.detail ? <Text class="text-sm text-muted-foreground tabular-nums">{p.detail}</Text> : null}
     </View>
@@ -307,22 +377,17 @@ export function Heading(p: { title: string; detail?: string }) {
 }
 
 /** A section label inside a screen: small, medium weight, never uppercase. */
-export function Subheading(p: { title: string; detail?: string }) {
+export function Subheading(p: { title: Msg; detail?: string }) {
   return (
     <View class="flex-row items-baseline gap-2">
       <Text role="header" class="text-sm font-semibold text-foreground">
-        {t(p.title)}
+        {tr(p.title)}
       </Text>
       {p.detail ? (
         <Text class="text-[13px] text-muted-foreground tabular-nums">{p.detail}</Text>
       ) : null}
     </View>
   );
-}
-
-/** A hairline-separated row. Lists sit directly on the page, never in cards. */
-export function Line(p: { children?: JSX.Element }) {
-  return <View class="py-3 border-b border-border gap-2">{p.children}</View>;
 }
 
 /** A bordered surface for one grouped object (the ruler, a review diff). */
@@ -345,8 +410,8 @@ export function Note(p: { children?: JSX.Element; error?: boolean }) {
 
 /** Empty state: what will appear here and how to add the first one. */
 export function Empty(p: {
-  title: string;
-  detail?: string;
+  title: Msg;
+  detail?: Msg;
   children?: JSX.Element;
   /** Drop the closing hairline when the empty state is not ending a list. */
   plain?: boolean;
@@ -357,9 +422,9 @@ export function Empty(p: {
         p.plain ? "py-10 items-center gap-2" : "py-10 items-center gap-2 border-b border-border"
       }
     >
-      <Text class="text-[15px] font-medium text-foreground">{t(p.title)}</Text>
+      <Text class="text-[15px] font-medium text-foreground">{tr(p.title)}</Text>
       {p.detail ? (
-        <Text class="text-sm text-muted-foreground text-center max-w-sm">{t(p.detail)}</Text>
+        <Text class="text-sm text-muted-foreground text-center max-w-sm">{tr(p.detail)}</Text>
       ) : null}
       {p.children}
     </View>
@@ -367,7 +432,7 @@ export function Empty(p: {
 }
 
 export function Choice(p: {
-  label: string;
+  label: Msg;
   value: string;
   /** `fixed` marks the client's own wording; other titles come from the server and stay as they are. */
   items: { value: string; title: string; fixed?: boolean }[];
@@ -379,11 +444,11 @@ export function Choice(p: {
     p.fixed || i.fixed ? t(i.title) : i.title;
   return (
     <View class="gap-1.5">
-      <Text class="text-[13px] font-medium text-muted-foreground">{t(p.label)}</Text>
+      <Text class="text-[13px] font-medium text-muted-foreground">{tr(p.label)}</Text>
       <Select
-        accessibilityLabel={t(p.label)}
+        accessibilityLabel={tr(p.label)}
         searchable
-        searchAccessibilityLabel={t("Search %s", t(p.label))}
+        searchAccessibilityLabel={t("Search %s", tr(p.label))}
         value={p.value || null}
         items={p.items.map((i) => ({ ...i, title: shown(i) }))}
         onChange={(e) => p.onChange(e.value ?? "")}
@@ -409,7 +474,7 @@ export function Choice(p: {
 
 export function Panel(p: {
   open: boolean;
-  title: string;
+  title: Msg;
   onClose: () => void;
   children?: JSX.Element;
   footer?: JSX.Element;
@@ -431,17 +496,16 @@ export function Panel(p: {
         <View class="flex-row items-center justify-between gap-3 pl-5 pr-3 py-3 border-b border-border">
           <View class="flex-1 min-w-0">
             <Text role="header" class="text-[17px] font-semibold text-foreground">
-              {t(p.title)}
+              {tr(p.title)}
             </Text>
           </View>
-          <Button
-            accessibilityLabel={t("Close")}
+          <IconButton
+            icon="x"
+            label="Close"
+            tint="foreground"
             disabled={p.busy}
             onPress={p.onClose}
-            class={`w-11 h-11 md:w-9 md:h-9 rounded-lg items-center justify-center hover:bg-accent ${focusRing} disabled:opacity-40`}
-          >
-            <Icon name="x" size={16} tint="foreground" />
-          </Button>
+          />
         </View>
         <Scroll class="flex-1">
           <View class="p-5 gap-5">{p.children}</View>
@@ -458,14 +522,14 @@ export function Panel(p: {
 }
 
 export function Toggle(p: {
-  label: string;
+  label: Msg;
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
 }) {
   return (
     <Checkbox
-      accessibilityLabel={t(p.label)}
+      accessibilityLabel={tr(p.label)}
       checked={p.checked}
       disabled={p.disabled}
       onChange={(e) => p.onChange(e.checked)}
@@ -474,24 +538,24 @@ export function Toggle(p: {
       indicator={p.checked ? <Icon name="check" size={13} tint="background" /> : null}
     >
       <Text style={{ numberOfLines: 2 }} class="flex-1 min-w-0 text-[15px] text-foreground">
-        {t(p.label)}
+        {tr(p.label)}
       </Text>
     </Checkbox>
   );
 }
 
 export function DateField(p: {
-  label: string;
+  label: Msg;
   value: string;
   onChange: (v: string) => void;
   optional?: boolean;
-  emptyLabel?: string;
+  emptyLabel?: Msg;
 }) {
   return (
     <View class="gap-1.5">
-      <Text class="text-[13px] font-medium text-muted-foreground">{t(p.label)}</Text>
+      <Text class="text-[13px] font-medium text-muted-foreground">{tr(p.label)}</Text>
       <DatePicker
-        accessibilityLabel={t(p.label)}
+        accessibilityLabel={tr(p.label)}
         value={p.value || null}
         onChange={(e) => p.onChange(typeof e.value === "string" ? e.value : "")}
         trigger={
@@ -499,11 +563,11 @@ export function DateField(p: {
             <Icon name="calendar" size={15} />
             <Text class="text-[15px] text-foreground tabular-nums">
               {p.value
-                ? p.value.slice(0, 4) >= "2888"
+                ? isNever(p.value)
                   ? t("Never")
                   : shortDate(p.value)
                 : p.optional
-                  ? t(p.emptyLabel ?? t("No date"))
+                  ? tr(p.emptyLabel ?? "No date")
                   : t("Choose date")}
             </Text>
           </View>
@@ -536,40 +600,9 @@ export function DateField(p: {
     </View>
   );
 }
-export function dateISO(date = new Date()): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-export function addDays(value: string, days: number): string {
-  const date = new Date(value.slice(0, 10) + "T12:00:00");
-  date.setDate(date.getDate() + days);
-  return dateISO(date);
-}
-export function shortDate(value: string): string {
-  return formatDate(new Date(value.slice(0, 10) + "T12:00:00"), { day: "numeric", month: "short" });
-}
-export function dueDays(value?: string | null): number | null {
-  if (!value || value.slice(0, 4) >= "2888") return null;
-  const d = Date.parse(value.slice(0, 10) + "T12:00:00");
-  return Number.isFinite(d)
-    ? Math.round((d - Date.parse(dateISO() + "T12:00:00")) / 86400000)
-    : null;
-}
-export function dueLabel(value?: string | null, soon = dueSoon("stock")): string {
-  const days = dueDays(value);
-  if (days == null) return "";
-  return days < 0
-    ? tn("%s day overdue", "%s days overdue", Math.abs(days), Math.abs(days))
-    : days === 0
-      ? t("Due today")
-      : days === 1
-        ? t("Due tomorrow")
-        : days <= soon
-          ? t("Due in %s days", days)
-          : shortDate(value!);
-}
 /** Due text: destructive when overdue, amber within the due-soon days, muted after. */
 export function Due(p: { value?: string | null; soon?: DueKind }) {
-  const days = () => dueDays(p.value) ?? 99;
+  const days = () => dueIn(p.value);
   const soon = () => dueSoon(p.soon ?? "stock");
   return (
     <Text

@@ -1,15 +1,14 @@
 import { Clipboard, signal, Text, View } from "nsh";
-import { Button } from "nsh/base";
 import { Api, type Row } from "../api";
-import { remote, operations, Feedback, LoadState } from "../data";
-import { Picture } from "./Media";
+import { remote, operations, LoadState } from "../data";
+import { Picture } from "../files";
 import {
   Action,
   Choice,
+  Confirm,
   DateField,
   Empty,
   Field,
-  Icon,
   Note,
   Panel,
   Search,
@@ -17,13 +16,12 @@ import {
   Surface,
   Tabs,
   Toggle,
-  addDays,
-  dateISO,
-  shortDate,
+  IconButton,
+  Feedback,
 } from "../ui";
-import { t } from "../i18n";
-
-const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
+import { addDays, dateISO, isNever, shortDate } from "../format";
+import { t, raw, type Msg } from "../i18n";
+import { routes, getRows, currentUserId } from "../queries";
 
 /** Plain names for Grocy's permission hierarchy, by permission name. */
 const permissionLabels: Record<string, string> = {
@@ -62,7 +60,7 @@ const permissionLabels: Record<string, string> = {
 const has = (r?: Row) => Boolean(r && Number(r.has_permission));
 const keyName = (k: Row) => String(k.description || t("Key %s", k.id));
 type Permission = { id: number; name: string; parent: number | null; depth: number };
-const label = (perm: Permission) => t(permissionLabels[perm.name] ?? perm.name);
+const label = (perm: Permission): Msg => permissionLabels[perm.name] ?? raw(perm.name);
 const userName = (u?: Row | null) =>
   u ? String(u.display_name || u.username || t("User %s", u.id)) : "";
 
@@ -79,62 +77,13 @@ export function Access(p: { api: Api }) {
   );
 }
 
-function RowAction(p: {
-  icon: "pencil" | "trash" | "settings";
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <Button
-      accessibilityLabel={t(p.label)}
-      disabled={p.disabled}
-      onPress={p.onPress}
-      class={`w-11 h-11 md:w-8 md:h-8 rounded-md items-center justify-center hover:bg-accent active:bg-accent ${focusRing} disabled:opacity-40`}
-    >
-      <Icon name={p.icon} size={15} />
-    </Button>
-  );
-}
-
-/** The inline delete confirmation shared by both lists. */
-function ConfirmDelete(p: {
-  text: string;
-  keep: string;
-  busy: boolean;
-  onKeep: () => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <View class="mb-3 md:mx-3 rounded-lg bg-danger-soft px-3 py-2.5 gap-2 md:flex-row md:items-center md:justify-between">
-      <View class="flex-row items-center gap-2 flex-1 min-w-0">
-        <Icon name="alert" size={15} tint="destructive" />
-        <Text role="alert" class="text-sm text-foreground flex-1">
-          {p.text}
-        </Text>
-      </View>
-      <View class="flex-row gap-2 justify-end">
-        <Action label={p.keep} quiet onPress={p.onKeep} />
-        <Action
-          label="Confirm delete"
-          danger
-          icon="trash"
-          disabled={p.busy}
-          onPress={p.onConfirm}
-        />
-      </View>
-    </View>
-  );
-}
-
 function Users(p: { api: Api }) {
   const state = remote(async (s) => {
     const [users, me] = await Promise.all([
-      p.api.request<Row[]>("/api/users", "GET", undefined, s),
-      p.api.request<Row[] | Row>("/api/user", "GET", undefined, s).catch(() => null),
+      getRows(p.api, routes.users, s),
+      currentUserId(p.api, s),
     ]);
-    const current = Array.isArray(me) ? me[0] : me;
-    return { users, current: current?.id == null ? null : Number(current.id) };
+    return { users, current: me };
   });
   const op = operations(state.refresh);
   const query = signal(""),
@@ -172,7 +121,7 @@ function Users(p: { api: Api }) {
         if (id() == null) {
           if (!d.password) throw new Error(t("Password is required."));
           body.password = d.password;
-          await p.api.post("/api/users", body);
+          await p.api.request("/api/users", "POST", body);
         } else {
           // Editing sends the whole profile; keep the current picture.
           body.password = d.password;
@@ -180,7 +129,7 @@ function Users(p: { api: Api }) {
           await p.api.request(`/api/users/${id()}`, "PUT", body);
         }
       },
-      id() == null ? t("User added.") : t("User saved."),
+      id() == null ? "User added." : "User saved.",
     );
     if (ok) editing.set(false);
   }
@@ -201,14 +150,14 @@ function Users(p: { api: Api }) {
       <Feedback error={op.error()} success={op.success()} />
       <Panel
         open={editing()}
-        title={id() == null ? t("New user") : t("Edit user")}
+        title={id() == null ? "New user" : "Edit user"}
         onClose={() => editing.set(false)}
         busy={op.busy()}
         footer={
           <View class="gap-2">
             <Feedback error={op.error()} success="" />
             <Action
-              label={id() == null ? t("Create user") : t("Save user")}
+              label={id() == null ? "Create user" : "Save user"}
               primary
               disabled={op.busy()}
               onPress={() => void save()}
@@ -233,7 +182,7 @@ function Users(p: { api: Api }) {
         />
         <View class="gap-1.5">
           <Field
-            label={id() == null ? t("Password") : t("New password")}
+            label={id() == null ? "Password" : "New password"}
             value={draft().password}
             secret
             onChange={(v) => draft.set({ ...draft(), password: v })}
@@ -284,11 +233,11 @@ function Users(p: { api: Api }) {
           />
         )}
       </Each>
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       {loaded() && !users().length ? (
         <Empty title="No users yet" detail="Add the first user and they will be listed here." />
       ) : loaded() && !visible().length ? (
-        <Empty title="No matches" detail={t("No user matches “%s”.", query().trim())}>
+        <Empty title="No matches" detail={["No user matches “%s”.", query().trim()]}>
           <Action label="Clear search" quiet onPress={() => query.set("")} />
         </Empty>
       ) : null}
@@ -312,25 +261,28 @@ function Users(p: { api: Api }) {
                   </Text>
                 </View>
                 <View class="flex-row items-center md:gap-0.5">
-                  <RowAction
+                  <IconButton
+                    small
                     icon="settings"
-                    label={t("Permissions for %s", userName(u()))}
+                    label={["Permissions for %s", userName(u())]}
                     disabled={op.busy()}
                     onPress={() => {
                       deleting.set(null);
                       permissionsFor.set(u());
                     }}
                   />
-                  <RowAction
+                  <IconButton
+                    small
                     icon="pencil"
-                    label={t("Edit %s", userName(u()))}
+                    label={["Edit %s", userName(u())]}
                     disabled={op.busy()}
                     onPress={() => edit(u())}
                   />
                   {isMe(u()) ? null : (
-                    <RowAction
+                    <IconButton
+                      small
                       icon="trash"
-                      label={t("Delete %s", userName(u()))}
+                      label={["Delete %s", userName(u())]}
                       disabled={op.busy()}
                       onPress={() => deleting.set(Number(u().id))}
                     />
@@ -338,21 +290,24 @@ function Users(p: { api: Api }) {
                 </View>
               </View>
               {deleting() === Number(u().id) ? (
-                <ConfirmDelete
-                  text={t(
-                    "Delete %s? Their API keys stop working. This cannot be undone.",
-                    userName(u()),
-                  )}
-                  keep="Keep user"
-                  busy={op.busy()}
-                  onKeep={() => deleting.set(null)}
-                  onConfirm={() =>
-                    void op.run(async () => {
-                      await p.api.request(`/api/users/${u().id}`, "DELETE");
-                      deleting.set(null);
-                    }, "User deleted.")
-                  }
-                />
+                <View class="mb-3 md:mx-3">
+                  <Confirm
+                    row
+                    text={[
+                      "Delete %s? Their API keys stop working. This cannot be undone.",
+                      userName(u()),
+                    ]}
+                    keep="Keep user"
+                    busy={op.busy()}
+                    onKeep={() => deleting.set(null)}
+                    onConfirm={() =>
+                      void op.run(async () => {
+                        await p.api.request(`/api/users/${u().id}`, "DELETE");
+                        deleting.set(null);
+                      }, "User deleted.")
+                    }
+                  />
+                </View>
               ) : null}
             </View>
           )}
@@ -397,7 +352,7 @@ function Permissions(p: {
     walk(null, 0);
     return ordered;
   });
-  const saving = operations(async () => {});
+  const saving = operations();
   const list = () => state.data() ?? [];
   const find = (id: number | null) => list().find((x) => x.id === id);
   /** The chosen permission above this one, if any. */
@@ -433,7 +388,7 @@ function Permissions(p: {
   return (
     <Panel
       open
-      title={t("Permissions for %s", userName(p.user))}
+      title={["Permissions for %s", userName(p.user)]}
       onClose={p.onClose}
       busy={saving.busy()}
       footer={
@@ -455,7 +410,7 @@ function Permissions(p: {
             )
           : t("A permission includes every permission listed under it.")}
       </Note>
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       <View>
         <Each of={list()}>
           {(perm) => (
@@ -477,7 +432,7 @@ function Permissions(p: {
 /** Never-expiring keys carry Grocy's far-future date. */
 function expiry(value: unknown): string {
   const text = value == null ? "" : String(value);
-  if (!text || text.slice(0, 4) >= "2888") return t("Never expires");
+  if (!text || isNever(text)) return t("Never expires");
   return t("Expires %s", shortDate(text));
 }
 
@@ -485,11 +440,10 @@ function Keys(p: { api: Api }) {
   const state = remote(async (s) => {
     const [keys, users, me] = await Promise.all([
       p.api.v2("/api/v2/api-keys", { signal: s }),
-      p.api.request<Row[]>("/api/users", "GET", undefined, s),
-      p.api.request<Row[] | Row>("/api/user", "GET", undefined, s).catch(() => null),
+      getRows(p.api, routes.users, s),
+      currentUserId(p.api, s),
     ]);
-    const current = Array.isArray(me) ? me[0] : me;
-    return { keys, users, current: current?.id == null ? "" : String(current.id) };
+    return { keys, users, current: me == null ? "" : String(me) };
   });
   const op = operations(state.refresh);
   const deleting = signal<number | null>(null),
@@ -549,7 +503,7 @@ function Keys(p: { api: Api }) {
       <Feedback error={creating() ? "" : op.error()} success={creating() ? "" : op.success()} />
       <Panel
         open={creating()}
-        title={created() ? t("Key created") : t("New API key")}
+        title={created() ? "Key created" : "New API key"}
         onClose={() => {
           creating.set(false);
           created.set(null);
@@ -623,7 +577,7 @@ function Keys(p: { api: Api }) {
           </View>
         )}
       </Panel>
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       {loaded() && !keys().length ? (
         <Empty title="No API keys yet" detail="Create a key to connect an app or assistant." />
       ) : null}
@@ -646,29 +600,33 @@ function Keys(p: { api: Api }) {
                     {`${ownerName(k().user_id)} · ${expiry(k().expires)}`}
                   </Text>
                 </View>
-                <RowAction
+                <IconButton
+                  small
                   icon="trash"
-                  label={t("Delete %s", keyName(k()))}
+                  label={["Delete %s", keyName(k())]}
                   disabled={op.busy()}
                   onPress={() => deleting.set(Number(k().id))}
                 />
               </View>
               {deleting() === Number(k().id) ? (
-                <ConfirmDelete
-                  text={t("Delete %s? Apps that use it lose access at once.", keyName(k()))}
-                  keep="Keep key"
-                  busy={op.busy()}
-                  onKeep={() => deleting.set(null)}
-                  onConfirm={() =>
-                    void op.run(async () => {
-                      await p.api.v2("/api/v2/api-keys/{key_id}", {
-                        method: "delete",
-                        params: { key_id: k().id },
-                      });
-                      deleting.set(null);
-                    }, "Key deleted.")
-                  }
-                />
+                <View class="mb-3 md:mx-3">
+                  <Confirm
+                    row
+                    text={["Delete %s? Apps that use it lose access at once.", keyName(k())]}
+                    keep="Keep key"
+                    busy={op.busy()}
+                    onKeep={() => deleting.set(null)}
+                    onConfirm={() =>
+                      void op.run(async () => {
+                        await p.api.v2("/api/v2/api-keys/{key_id}", {
+                          method: "delete",
+                          params: { key_id: k().id },
+                        });
+                        deleting.set(null);
+                      }, "Key deleted.")
+                    }
+                  />
+                </View>
               ) : null}
             </View>
           )}

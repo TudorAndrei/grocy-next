@@ -1,23 +1,27 @@
-import { cleanup, effect, Image, Picker, signal, Text, View } from "nsh";
-import { Button } from "nsh/base";
-import { Api, message, plain, type Row } from "../api";
-import { remote, operations, Feedback, LoadState } from "../data";
-import { fileKey, openOutside, storedName } from "./Media";
+import { cleanup, computed, effect, Image, signal, Text, View } from "nsh";
+import { Api, plain, type Row } from "../api";
+import { remote, operations, LoadState } from "../data";
+import { deleteUnused, fileKey, openOutside, pickOne, storedName, upload } from "../files";
 import {
   Action,
   Choice,
+  Confirm,
   DateField,
   Empty,
   Field,
-  Icon,
   Note,
   Panel,
   Search,
   Subheading,
   Tabs,
   Toggle,
+  IconButton,
+  Feedback,
 } from "../ui";
-import { t, tn } from "../i18n";
+import { t, tn, raw, type Msg } from "../i18n";
+import { truthy } from "../format";
+import { message } from "../errors";
+import { getRows } from "../queries";
 
 /*
  * Custom data: the household's own record types (custom entities), the extra
@@ -25,8 +29,6 @@ import { t, tn } from "../i18n";
  * custom entity. Grocy stores a record's values as custom-field values of the
  * namespace `userentity-<name>`.
  */
-
-const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
 
 /** Field types in the server's order, named the way the household reads them. */
 const typeNames: Record<string, string> = {
@@ -57,7 +59,6 @@ const humanize = (name: string) => {
   const words = name.replace(/_/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
-const truthy = (v: unknown) => v === true || v === 1 || v === "1";
 
 type Catalog = {
   entities: string[];
@@ -71,8 +72,8 @@ export function CustomData(p: { api: Api }) {
   const state = remote(async (s): Promise<Catalog> => {
     const [catalog, userentities, fields] = await Promise.all([
       p.api.v2("/api/v2/custom-data/catalog", { signal: s }),
-      p.api.request<Row[]>("/api/objects/userentities", "GET", undefined, s),
-      p.api.request<Row[]>("/api/v2/custom-data/fields", "GET", undefined, s),
+      getRows(p.api, "/api/objects/userentities", s),
+      p.api.v2("/api/v2/custom-data/fields", { signal: s }),
     ]);
     return {
       entities: catalog.entities,
@@ -91,10 +92,7 @@ export function CustomData(p: { api: Api }) {
     return humanize(entity);
   };
   // Tabs stay mounted while a save reloads the catalog, so their feedback survives.
-  const ready = signal(false);
-  effect(() => {
-    if (state.data() && !ready()) ready.set(true);
-  });
+  const ready = computed(() => state.data() != null);
   const catalog = () => state.data()!;
   return (
     <View class="gap-5">
@@ -107,11 +105,7 @@ export function CustomData(p: { api: Api }) {
         </Note>
       </View>
       <Tabs items={["Records", "Fields", "Entities"]} value={tab()} onChange={(v) => tab.set(v)} />
-      <LoadState
-        loading={state.loading() && !ready()}
-        error={ready() ? "" : state.error()}
-        retry={state.refresh}
-      />
+      <LoadState of={state} keep />
       {ready() && tab() === "Records" ? (
         <RecordsTab api={p.api} catalog={catalog} openEntities={() => tab.set("Entities")} />
       ) : null}
@@ -125,25 +119,6 @@ export function CustomData(p: { api: Api }) {
   );
 }
 
-/** A square icon button for quiet row actions; 44pt on phones. */
-function RowAction(p: {
-  icon: "pencil" | "trash";
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <Button
-      accessibilityLabel={t(p.label)}
-      disabled={p.disabled}
-      onPress={p.onPress}
-      class={`w-11 h-11 md:w-8 md:h-8 rounded-md items-center justify-center hover:bg-accent active:bg-accent ${focusRing} disabled:opacity-40`}
-    >
-      <Icon name={p.icon} size={15} />
-    </Button>
-  );
-}
-
 /** One hairline row: a title, a muted line of detail, edit and delete. */
 function ItemRow(p: {
   title: string;
@@ -152,7 +127,7 @@ function ItemRow(p: {
   onEdit: () => void;
   onDelete: () => void;
   confirming: boolean;
-  confirmText: string;
+  confirmText: Msg;
   keepLabel: string;
   onKeep: () => void;
   onConfirm: () => void;
@@ -177,38 +152,32 @@ function ItemRow(p: {
           ) : null}
         </View>
         <View class="flex-row items-center md:gap-0.5">
-          <RowAction
+          <IconButton
+            small
             icon="pencil"
-            label={t("Edit %s", p.title)}
+            label={["Edit %s", p.title]}
             disabled={p.busy}
             onPress={p.onEdit}
           />
-          <RowAction
+          <IconButton
+            small
             icon="trash"
-            label={t("Delete %s", p.title)}
+            label={["Delete %s", p.title]}
             disabled={p.busy}
             onPress={p.onDelete}
           />
         </View>
       </View>
       {p.confirming ? (
-        <View class="mb-3 md:mx-3 rounded-lg bg-danger-soft px-3 py-2.5 gap-2 md:flex-row md:items-center md:justify-between">
-          <View class="flex-row items-center gap-2 flex-1 min-w-0">
-            <Icon name="alert" size={15} tint="destructive" />
-            <Text role="alert" class="text-sm text-foreground flex-1">
-              {p.confirmText}
-            </Text>
-          </View>
-          <View class="flex-row gap-2 justify-end">
-            <Action label={p.keepLabel} quiet onPress={p.onKeep} />
-            <Action
-              label="Confirm delete"
-              danger
-              icon="trash"
-              disabled={p.busy}
-              onPress={p.onConfirm}
-            />
-          </View>
+        <View class="mb-3 md:mx-3">
+          <Confirm
+            row
+            text={p.confirmText}
+            keep={p.keepLabel}
+            busy={p.busy}
+            onKeep={p.onKeep}
+            onConfirm={p.onConfirm}
+          />
         </View>
       ) : null}
     </View>
@@ -267,7 +236,7 @@ function EntitiesTab(p: { api: Api; catalog: () => Catalog; refresh: () => Promi
       <Feedback error={editing() ? "" : op.error()} success={op.success()} />
       <Panel
         open={editing()}
-        title={id() == null ? t("New entity") : t("Edit entity")}
+        title={id() == null ? "New entity" : "Edit entity"}
         onClose={() => editing.set(false)}
         busy={op.busy()}
         footer={
@@ -324,7 +293,7 @@ function EntitiesTab(p: { api: Api; catalog: () => Catalog; refresh: () => Promi
               onEdit={() => edit(e())}
               onDelete={() => deleting.set(Number(e().id))}
               confirming={deleting() === Number(e().id)}
-              confirmText={t("Delete %s? This cannot be undone.", e().caption || e().name)}
+              confirmText={["Delete %s? This cannot be undone.", e().caption || e().name]}
               keepLabel="Keep entity"
               onKeep={() => deleting.set(null)}
               onConfirm={() =>
@@ -449,7 +418,7 @@ function FieldsTab(p: {
       <Feedback error={editing() ? "" : op.error()} success={op.success()} />
       <Panel
         open={editing()}
-        title={id() == null ? t("New field") : t("Edit field")}
+        title={id() == null ? "New field" : "Edit field"}
         onClose={() => editing.set(false)}
         busy={op.busy()}
         footer={
@@ -555,10 +524,10 @@ function FieldsTab(p: {
                     onEdit={() => edit(f())}
                     onDelete={() => deleting.set(Number(f().id))}
                     confirming={deleting() === Number(f().id)}
-                    confirmText={t(
+                    confirmText={[
                       "Delete %s? Its saved values are removed too. This cannot be undone.",
                       f().caption || f().name,
-                    )}
+                    ]}
                     keepLabel="Keep field"
                     onKeep={() => deleting.set(null)}
                     onConfirm={() =>
@@ -671,11 +640,10 @@ function Records(p: { api: Api; name: string }) {
       }
       if (Object.keys(body).length)
         await p.api.request(`/api/userfields/${namespace}/${id()}`, "PUT", body);
-      // The record no longer points at replaced or removed files; a leftover file is harmless.
+      // The record no longer points at replaced or removed files.
       const old = unused;
       unused = [];
-      for (const u of old)
-        await p.api.raw(`/api/files/${u.group}/${u.stored}`, { method: "DELETE" }).catch(() => {});
+      for (const u of old) await deleteUnused(p.api, `/api/files/${u.group}/${u.stored}`);
     }, "Record saved.");
     if (ok) editing.set(false);
   }
@@ -700,7 +668,7 @@ function Records(p: { api: Api; name: string }) {
   return (
     <View class="gap-4">
       <View class="gap-3 md:flex-row md:items-center md:justify-between">
-        <Subheading title={caption()} detail={loaded() ? String(rows().length) : undefined} />
+        <Subheading title={raw(caption())} detail={loaded() ? String(rows().length) : undefined} />
         <View class="flex-row items-center gap-2">
           <Search label="Search records" value={query()} onChange={(v) => query.set(v)} />
           <Action
@@ -715,7 +683,7 @@ function Records(p: { api: Api; name: string }) {
       <Feedback error={editing() ? "" : op.error()} success={op.success()} />
       <Panel
         open={editing()}
-        title={id() == null ? t("New %s record", caption()) : t("Edit %s record", caption())}
+        title={id() == null ? ["New %s record", caption()] : ["Edit %s record", caption()]}
         onClose={() => editing.set(false)}
         busy={op.busy()}
         footer={
@@ -742,14 +710,14 @@ function Records(p: { api: Api; name: string }) {
           )}
         </Each>
       </Panel>
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       {loaded() && !rows().length ? (
         <Empty
-          title={t("No %s records yet", caption())}
+          title={["No %s records yet", caption()]}
           detail="Add the first record and it will be listed here."
         />
       ) : loaded() && !visible().length ? (
-        <Empty title="No matches" detail={t("No record matches “%s”.", query().trim())}>
+        <Empty title="No matches" detail={["No record matches “%s”.", query().trim()]}>
           <Action label="Clear search" quiet onPress={() => query.set("")} />
         </Empty>
       ) : null}
@@ -763,7 +731,7 @@ function Records(p: { api: Api; name: string }) {
               onEdit={() => edit(r())}
               onDelete={() => deleting.set(Number(r().id))}
               confirming={deleting() === Number(r().id)}
-              confirmText={t("Delete %s? This cannot be undone.", title(r()))}
+              confirmText={["Delete %s? This cannot be undone.", title(r())]}
               keepLabel="Keep record"
               onKeep={() => deleting.set(null)}
               onConfirm={() =>
@@ -805,18 +773,19 @@ function ValueField(p: {
   onChange: (v: string) => void;
   discard: (group: string, stored: string) => void;
 }) {
-  const label = `${p.field.caption || p.field.name}${truthy(p.field.input_required) ? "" : t(" (optional)")}`;
+  const caption = String(p.field.caption || p.field.name);
+  const label = truthy(p.field.input_required) ? caption : t("%s (optional)", caption);
   const type = String(p.field.type);
   if (type === "checkbox")
     return (
       <Toggle
-        label={String(p.field.caption || p.field.name)}
+        label={raw(caption)}
         checked={p.value === "1"}
         onChange={(v) => p.onChange(v ? "1" : "0")}
       />
     );
   if (type === "date")
-    return <DateField label={label} value={p.value} optional onChange={p.onChange} />;
+    return <DateField label={raw(label)} value={p.value} optional onChange={p.onChange} />;
   if (type === "file" || type === "image")
     return (
       <FileValue
@@ -831,7 +800,7 @@ function ValueField(p: {
   if (type === "preset-list")
     return (
       <Choice
-        label={label}
+        label={raw(label)}
         value={p.value}
         items={[
           { value: "", title: "None", fixed: true },
@@ -849,7 +818,7 @@ function ValueField(p: {
         <Each of={all}>
           {(o) => (
             <Toggle
-              label={o()}
+              label={raw(o())}
               checked={chosen().includes(o())}
               onChange={(v) =>
                 p.onChange(all.filter((x) => (x === o() ? v : chosen().includes(x))).join(","))
@@ -876,12 +845,12 @@ function ValueField(p: {
     return (
       <View class="gap-3">
         <Field
-          label={t("%s: title", label)}
+          label={["%s: title", label]}
           value={String(data().title ?? "")}
           onChange={(v) => update({ title: v })}
         />
         <Field
-          label={t("%s: address", label)}
+          label={["%s: address", label]}
           value={String(data().link ?? "")}
           placeholder="https://"
           onChange={(v) => update({ link: v })}
@@ -891,12 +860,12 @@ function ValueField(p: {
   }
   return (
     <Field
-      label={label}
+      label={raw(label)}
       value={p.value}
       numeric={type.startsWith("number-")}
       multiline={type === "text-multi-line"}
       placeholder={
-        type === "datetime" ? t("YYYY-MM-DD HH:MM:SS") : type === "link" ? "https://" : undefined
+        type === "datetime" ? "YYYY-MM-DD HH:MM:SS" : type === "link" ? "https://" : undefined
       }
       onChange={p.onChange}
     />
@@ -908,7 +877,6 @@ function ValueField(p: {
  * the file lives in `userfiles` (files) or `userpictures` (images) under the
  * stored name, and the second part is the name people see.
  */
-const b64 = (text: string) => fileKey(text);
 const unb64 = (text: string): string => {
   try {
     return new TextDecoder().decode(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)));
@@ -933,8 +901,9 @@ function FileValue(p: {
   let active = true;
   let shownUrl = "";
   const group = p.image ? "userpictures" : "userfiles";
-  const busy = signal(false),
-    error = signal(""),
+  // Uploading only stores the file; the record changes when it is saved.
+  const op = operations(),
+    loadError = signal(""),
     url = signal("");
   const show = (value: string) => {
     if (shownUrl) URL.revokeObjectURL(shownUrl);
@@ -959,53 +928,32 @@ function FileValue(p: {
         const blob = await response.blob();
         if (active && loaded === value) show(URL.createObjectURL(blob));
       } catch (e) {
-        if (active) error.set(t("The image could not be loaded. %s", message(e)));
+        if (active) loadError.set(t("The image could not be loaded. %s", message(e)));
       }
     })();
   });
-  async function choose() {
-    if (busy()) return;
-    busy.set(true);
-    error.set("");
-    try {
-      let original: string, body: Blob, type: string;
-      if (p.image) {
-        const image = (await Picker.pickImages({ maxDimension: 1600, quality: 0.85 }))[0];
-        if (!image?.file) return;
-        ({ name: original, type } = image.file);
-        body = image.file;
-      } else {
-        const chosen = (await Picker.pickFiles({ maxSize: 50 * 1024 * 1024 }))[0];
-        if (!chosen) return;
-        if (!chosen.file) throw new Error(t("%s is too large to upload.", chosen.name));
-        original = chosen.name;
-        type = chosen.type;
-        body = chosen.file;
-      }
-      const stored = storedName(original || "file", type, p.image ? "picture" : "file");
-      await p.api.raw(`/api/files/${group}/${b64(stored)}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/octet-stream" },
-        body,
-      });
-      const previous = p.value;
-      if (previous) p.discard(group, fileParts(previous).stored);
-      p.onChange(`${b64(stored)}_${b64(original || stored)}`);
-    } catch (e) {
-      if (active) error.set(message(e));
-    } finally {
-      if (active) busy.set(false);
-    }
-  }
-  async function open() {
-    try {
-      await openOutside(
-        await p.api.downloadUrl(`/api/files/${group}/${fileParts(p.value).stored}`),
-      );
-    } catch (e) {
-      error.set(message(e));
-    }
-  }
+  const choose = () =>
+    op.run(
+      async () => {
+        const picked = await pickOne(p.image);
+        if (!picked) return;
+        const fallback = p.image ? "picture" : "file";
+        const stored = storedName(picked.name || fallback, picked.type, fallback);
+        await upload(p.api, `/api/files/${group}/${fileKey(stored)}`, picked.body);
+        const previous = p.value;
+        if (previous) p.discard(group, fileParts(previous).stored);
+        p.onChange(`${fileKey(stored)}_${fileKey(picked.name || stored)}`);
+      },
+      "",
+      { write: false },
+    );
+  const open = () =>
+    op.run(
+      async () =>
+        openOutside(await p.api.downloadUrl(`/api/files/${group}/${fileParts(p.value).stored}`)),
+      "",
+      { write: false },
+    );
   const noun = p.image ? "image" : "file";
   return (
     <View class="gap-2">
@@ -1021,24 +969,24 @@ function FileValue(p: {
       <View class="flex-row flex-wrap gap-2">
         {p.value && !p.image ? (
           <Action
-            label={t("Open %s", p.label)}
+            label={["Open %s", p.label]}
             quiet
-            disabled={busy()}
+            disabled={op.busy()}
             onPress={() => void open()}
           />
         ) : null}
         <Action
-          label={p.value ? t("Replace %s: %s", noun, p.label) : t("Add %s: %s", noun, p.label)}
+          label={p.value ? ["Replace %s: %s", noun, p.label] : ["Add %s: %s", noun, p.label]}
           icon={p.value ? "pencil" : "plus"}
-          disabled={busy()}
+          disabled={op.busy()}
           onPress={() => void choose()}
         />
         {p.value ? (
           <Action
-            label={t("Remove %s: %s", noun, p.label)}
+            label={["Remove %s: %s", noun, p.label]}
             icon="trash"
             quiet
-            disabled={busy()}
+            disabled={op.busy()}
             onPress={() => {
               p.discard(group, fileParts(p.value).stored);
               p.onChange("");
@@ -1046,7 +994,8 @@ function FileValue(p: {
           />
         ) : null}
       </View>
-      {error() ? <Note error>{error()}</Note> : null}
+      {loadError() ? <Note error>{loadError()}</Note> : null}
+      <Feedback error={op.error()} success="" />
     </View>
   );
 }

@@ -58,7 +58,7 @@ test("overview uses server data and shortcuts select the correct batch action", 
   await app.press("Connect");
   await app.waitFor("Oats");
   await app.press("Overview");
-  await app.waitFor("1 products in stock");
+  await app.waitFor("1 product in stock");
   await app.press("Consume");
   await app.waitFor("Consume and continue");
   expect(app.texts()).toContain("Spoiled / wasted");

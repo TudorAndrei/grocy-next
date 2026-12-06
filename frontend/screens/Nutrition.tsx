@@ -1,12 +1,12 @@
 import { Text, View } from "nsh";
 import { Api, type Row } from "../api";
 import type { components } from "../generated/server";
-import { remote, operations, Feedback, LoadState } from "../data";
-import { Action, Empty, Icon, Note, Subheading, Surface } from "../ui";
+import { remote, operations, LoadState } from "../data";
+import { Action, Empty, Icon, Note, Subheading, Surface, Feedback } from "../ui";
 import { t } from "../i18n";
+import { nutritionProposals, routes, getRows } from "../queries";
 type Proposal = components["schemas"]["NutritionProposalView"];
-type Record = components["schemas"]["NutritionRecord"];
-type Revision = components["schemas"]["NutritionRevisionView"];
+type NutritionRecord = components["schemas"]["NutritionRecord"];
 
 type Nutrient = [key: string, label: string, unit: string];
 /** Nutrients in label order, with the unit each value is measured in. */
@@ -122,34 +122,31 @@ const same = (a: unknown, b: unknown) =>
     ? (a ?? "") === (b ?? "")
     : Number(a) === Number(b);
 
+/** A product's nutrition revisions and its current record; no record before the first revision. */
+async function nutrition(api: Api, productId: number, signal: AbortSignal) {
+  const revisions = await api.v2("/api/v2/products/{product_id}/nutrition/revisions", {
+    params: { product_id: productId },
+    signal,
+  });
+  const record = revisions.length
+    ? await api.v2("/api/v2/products/{product_id}/nutrition", {
+        params: { product_id: productId },
+        signal,
+      })
+    : null;
+  return { revisions, record };
+}
+
 export function Nutrition(p: { api: Api; onReviewed?: () => void }) {
   const state = remote(async (s) => {
     const [proposals, products] = await Promise.all([
-      p.api.request<Proposal[]>("/api/v2/nutrition/proposals", "GET", undefined, s),
-      p.api.request<Row[]>("/api/objects/products", "GET", undefined, s),
+      nutritionProposals(p.api, s),
+      getRows(p.api, routes.products, s),
     ]);
-    const current: Map<number, Record | null> = new Map();
-    for (const proposal of proposals) {
-      if (!current.has(proposal.product_id)) {
-        const revisions = await p.api.request<Row[]>(
-          `/api/v2/products/${proposal.product_id}/nutrition/revisions`,
-          "GET",
-          undefined,
-          s,
-        );
-        current.set(
-          proposal.product_id,
-          revisions.length
-            ? await p.api.request<Record>(
-                `/api/v2/products/${proposal.product_id}/nutrition`,
-                "GET",
-                undefined,
-                s,
-              )
-            : null,
-        );
-      }
-    }
+    const current: Map<number, NutritionRecord | null> = new Map();
+    for (const proposal of proposals)
+      if (!current.has(proposal.product_id))
+        current.set(proposal.product_id, (await nutrition(p.api, proposal.product_id, s)).record);
     return { proposals, products, current };
   });
   const op = operations(async () => {
@@ -161,7 +158,7 @@ export function Nutrition(p: { api: Api; onReviewed?: () => void }) {
   return (
     <View class="gap-4 max-w-[720px]">
       <Feedback error={op.error()} success={op.success()} />
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       {!state.loading() && !state.error() && !state.data()?.proposals.length ? (
         <Empty
           plain
@@ -179,13 +176,21 @@ export function Nutrition(p: { api: Api; onReviewed?: () => void }) {
             busy={op.busy()}
             onApprove={() =>
               void op.run(
-                () => p.api.post(`/api/v2/nutrition/proposals/${r().id}/approve`),
+                () =>
+                  p.api.v2("/api/v2/nutrition/proposals/{proposal_id}/approve", {
+                    method: "post",
+                    params: { proposal_id: r().id },
+                  }),
                 "Nutrition approved.",
               )
             }
             onReject={() =>
               void op.run(
-                () => p.api.post(`/api/v2/nutrition/proposals/${r().id}/reject`),
+                () =>
+                  p.api.v2("/api/v2/nutrition/proposals/{proposal_id}/reject", {
+                    method: "post",
+                    params: { proposal_id: r().id },
+                  }),
                 "Proposal rejected.",
               )
             }
@@ -223,7 +228,7 @@ function CompareRows(p: { rows: Nutrient[]; was: Row; proposed: Row }) {
 function ProposalCard(p: {
   proposal: Proposal;
   product: string;
-  current: Record | null;
+  current: NutritionRecord | null;
   only: boolean;
   busy: boolean;
   onApprove: () => void;
@@ -357,25 +362,7 @@ function ValueRows(p: { rows: Nutrient[]; values: Row }) {
 }
 
 export function NutritionHistory(p: { api: Api; productId: number }) {
-  const state = remote(async (s) => {
-    const revisions = await p.api.request<Revision[]>(
-      `/api/v2/products/${p.productId}/nutrition/revisions`,
-      "GET",
-      undefined,
-      s,
-    );
-    return {
-      revisions,
-      record: revisions.length
-        ? await p.api.request<Record>(
-            `/api/v2/products/${p.productId}/nutrition`,
-            "GET",
-            undefined,
-            s,
-          )
-        : null,
-    };
-  });
+  const state = remote((s) => nutrition(p.api, p.productId, s));
   const op = operations(state.refresh);
   const record = () => state.data()?.record ?? null;
   const stored = () => (record()?.nutrients ?? {}) as Row;
@@ -395,7 +382,7 @@ export function NutritionHistory(p: { api: Api; productId: number }) {
         title="Nutrition"
         detail={record() ? basis(record()!.basis_quantity, record()!.basis_unit) : undefined}
       />
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       <Feedback error={op.error()} success={op.success()} />
       {record() ? (
         <View class="border-t border-border">
@@ -449,15 +436,19 @@ export function NutritionHistory(p: { api: Api; productId: number }) {
                   ) : (
                     <Action
                       label="Restore"
-                      accessibilityLabel={t("Restore %s", r().revision)}
+                      accessibilityLabel={["Restore %s", r().revision]}
                       icon="undo"
                       quiet
                       disabled={op.busy()}
                       onPress={() =>
                         void op.run(
                           () =>
-                            p.api.post(
-                              `/api/v2/products/${p.productId}/nutrition/revisions/${r().revision}/restore`,
+                            p.api.v2(
+                              "/api/v2/products/{product_id}/nutrition/revisions/{revision}/restore",
+                              {
+                                method: "post",
+                                params: { product_id: p.productId, revision: r().revision },
+                              },
                             ),
                           "Revision restored.",
                         )

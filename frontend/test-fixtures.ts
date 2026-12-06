@@ -18,7 +18,7 @@ export const products = [
     min_stock_amount: 0,
   },
 ];
-export const units = [
+const units = [
   { id: 1, name: "packs" },
   { id: 2, name: "litres" },
 ];

@@ -4,7 +4,7 @@ import { network, server } from "./test-fixtures";
 const link = `${server}/api/calendar/ical?secret=abc123`;
 const calendar = {
   [`GET ${server}/api/calendar/ical/sharing-link`]: { body: { url: link } },
-  [`GET ${server}/api/objects/shopping_lists`]: {
+  [`GET ${server}/api/v2/shopping-lists`]: {
     body: [
       { id: 1, name: "Groceries" },
       { id: 2, name: "Hardware" },

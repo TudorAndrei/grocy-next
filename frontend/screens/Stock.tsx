@@ -1,8 +1,8 @@
-import { signal, Text, View, windowSize } from "nsh";
+import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { Api, message, positive, type Row } from "../api";
+import { Api, positive, type Row } from "../api";
 import { consumeAmount, dueSoon } from "../settings";
-import { remote, operations, Feedback, LoadState } from "../data";
+import { remote, operations, LoadState } from "../data";
 import { RichText } from "../rich";
 import {
   Action,
@@ -20,29 +20,39 @@ import {
   Segments,
   Subheading,
   Toggle,
+  focusRing,
+  wide,
+  Feedback,
+} from "../ui";
+import {
+  NEVER,
   addDays,
+  calendarDate,
   dateISO,
   dueDays,
-} from "../ui";
+  dueIn,
+  findUnit,
+  isNever,
+  relativeDays,
+  unitName,
+} from "../format";
 import { Nutrition, NutritionHistory } from "./Nutrition";
-import { Ruler, relativeDays, type RulerItem } from "./Ruler";
+import { Ruler, type RulerItem } from "./Ruler";
 import { ScanButton } from "../scanner";
-import { Grocycode, Picture, PrintLabel, PrintResult, printing } from "./Media";
+import { Grocycode, Picture } from "../files";
+import { PrintLabel, printing } from "../printing";
 import { LocationContents, MergeProduct, PriceHistory } from "./StockTools";
-import { formatDate, t, tn } from "../i18n";
-
-const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
-
-/** "6 Nov" this year, "12 Jan 2027" otherwise. */
-function calendarDate(value: string): string {
-  const date = new Date(value.slice(0, 10) + "T12:00:00");
-  return formatDate(
-    date,
-    date.getFullYear() === new Date().getFullYear()
-      ? { day: "numeric", month: "short" }
-      : { day: "numeric", month: "short", year: "numeric" },
-  );
-}
+import { t, tn, raw, type Msg } from "../i18n";
+import { message } from "../errors";
+import {
+  dueSoonByDate,
+  nutritionProposals,
+  overdueByDate,
+  productByBarcode,
+  routes,
+  getRows,
+  stockVolatile,
+} from "../queries";
 
 const inStock = (r: Row) => Number(r.amount) > 0;
 const belowMin = (r: Row) =>
@@ -50,10 +60,11 @@ const belowMin = (r: Row) =>
 /** Days to best before for products in stock; null when undated or never due. */
 const daysLeft = (r: Row) => (inStock(r) ? dueDays(r.best_before_date) : null);
 const byName = (a: Row, b: Row) => String(a.product_name).localeCompare(String(b.product_name));
-const urgency = (a: Row, b: Row) => (daysLeft(a) ?? 999) - (daysLeft(b) ?? 999) || byName(a, b);
+/** Days to best before for sorting and thresholds: undated and empty products come last. */
+const dueOrder = (r: Row) => (inStock(r) ? dueIn(r.best_before_date) : Infinity);
+const urgency = (a: Row, b: Row) => dueOrder(a) - dueOrder(b) || byName(a, b);
 const attention = (r: Row) =>
-  Number(r.amount) < Number(r.min_stock_amount) ||
-  (Number(r.amount) > 0 && (dueDays(r.best_before_date) ?? 99) <= dueSoon("stock"));
+  Number(r.amount) < Number(r.min_stock_amount) || dueOrder(r) <= dueSoon("stock");
 
 /**
  * One status filter, two views of it: the urgent statuses are segments above
@@ -66,17 +77,13 @@ const statuses: { value: string; title: string; short?: string; test: (r: Row) =
   {
     value: "overdue",
     title: "Overdue",
-    test: (r) => (r.volatile ? r.volatile.overdue : (daysLeft(r) ?? 0) < 0),
+    test: (r) => (r.volatile ? r.volatile.overdue : overdueByDate(r)),
   },
   { value: "expired", title: "Expired", test: (r) => Boolean(r.volatile?.expired) },
   {
     value: "due",
     title: "Due soon",
-    test: (r) => {
-      if (r.volatile) return r.volatile.due;
-      const d = daysLeft(r);
-      return d != null && d >= 0 && d <= dueSoon("stock");
-    },
+    test: (r) => (r.volatile ? r.volatile.due : dueSoonByDate(r)),
   },
   {
     value: "low",
@@ -97,14 +104,12 @@ const sorts = [
 ];
 const sortTitle = (value: string) => sorts.find((s) => s.value === value)?.title.toLowerCase();
 
-const wide = () => windowSize().width >= 768;
-
 /** Best-before date cell: red when overdue, "Never" for never-due dates. */
 const dateText = (r: Row) => {
   if (!inStock(r)) return "";
   const value = r.best_before_date as string | undefined;
   if (!value) return t("No date");
-  if (value.slice(0, 4) >= "2888") return t("Never");
+  if (isNever(value)) return t("Never");
   return calendarDate(value);
 };
 
@@ -177,27 +182,15 @@ export function Stock(p: { api: Api }) {
   const state = remote(async (s) => {
     const [overview, products, locations, units] = await Promise.all([
       p.api.v2("/api/v2/stock/overview", { signal: s }),
-      p.api.request<Row[]>("/api/objects/products", "GET", undefined, s),
-      p.api.request<Row[]>("/api/objects/locations", "GET", undefined, s),
-      p.api.request<Row[]>("/api/objects/quantity_units", "GET", undefined, s),
+      getRows(p.api, routes.products, s),
+      getRows(p.api, routes.locations, s),
+      getRows(p.api, routes.units, s),
     ]);
     return { overview, products, locations, units };
   });
-  const groups = remote((s) =>
-    p.api.request<Row[]>("/api/objects/product_groups", "GET", undefined, s),
-  );
-  const proposals = remote((s) =>
-    p.api.request<Row[]>("/api/v2/nutrition/proposals", "GET", undefined, s),
-  );
-  /** The server's due soon, overdue, expired and missing lists; the screen works without them. */
-  const volatile = remote((s) =>
-    p.api.request<Row>(
-      `/api/stock/volatile?due_soon_days=${dueSoon("stock")}`,
-      "GET",
-      undefined,
-      s,
-    ),
-  );
+  const groups = remote((s) => getRows(p.api, routes.productGroups, s));
+  const proposals = remote((s) => nutritionProposals(p.api, s));
+  const volatile = remote((s) => stockVolatile(p.api, s));
   const refreshAll = async () => {
     await Promise.all([state.refresh(), volatile.refresh()]);
   };
@@ -226,9 +219,7 @@ export function Stock(p: { api: Api }) {
     minimum = signal("0"),
     days = signal("0");
   const entries = remote((s) =>
-    product()
-      ? p.api.request<Row[]>(`/api/stock/products/${product()}/entries`, "GET", undefined, s)
-      : Promise.resolve([]),
+    product() ? getRows(p.api, `/api/stock/products/${product()}/entries`, s) : Promise.resolve([]),
   );
   const undo = signal(""),
     notice = signal(""),
@@ -241,8 +232,7 @@ export function Stock(p: { api: Api }) {
     contents = signal(false);
   const labels = printing(p.api);
   const selected = () => state.data()?.products.find((r) => String(r.id) === product());
-  const unit = (id: unknown) =>
-    state.data()?.units.find((r) => String(r.id) === String(id))?.name ?? "";
+  const unit = (id: unknown) => unitName(findUnit(state.data()?.units, id));
   const locationName = (id: unknown) =>
     state.data()?.locations.find((l) => Number(l.id) === Number(id))?.name ?? t("Unknown location");
   /** Every product joined with its stock row, by name. */
@@ -250,12 +240,6 @@ export function Stock(p: { api: Api }) {
     const data = state.data();
     if (!data) return [];
     const list = volatile.data();
-    const idsOf = (key: string, field = "product_id") =>
-      new Set<number>(((list?.[key] ?? []) as Row[]).map((r) => Number(r[field])));
-    const due = idsOf("due_products"),
-      overdue = idsOf("overdue_products"),
-      expired = idsOf("expired_products"),
-      missing = idsOf("missing_products", "id");
     return data.products
       .map((item) => {
         const stock = data.overview.rows.find((r: Row) => Number(r.product_id) === Number(item.id));
@@ -268,10 +252,10 @@ export function Stock(p: { api: Api }) {
           ...stock,
           volatile: list
             ? {
-                due: due.has(Number(item.id)),
-                overdue: overdue.has(Number(item.id)),
-                expired: expired.has(Number(item.id)),
-                missing: missing.has(Number(item.id)),
+                due: list.due.has(Number(item.id)),
+                overdue: list.overdue.has(Number(item.id)),
+                expired: list.expired.has(Number(item.id)),
+                missing: list.missing.has(Number(item.id)),
               }
             : undefined,
           locationLabel:
@@ -382,12 +366,10 @@ export function Stock(p: { api: Api }) {
     unmatched.set("");
     found.set(null);
     try {
-      const result = await p.api.request<Row>(
-        `/api/stock/products/by-barcode/${encodeURIComponent(code)}`,
-      );
+      const result = await productByBarcode(p.api, code);
       if (!op.alive()) return;
       const item = result.product;
-      if (!item?.id) throw new Error(t("No product was returned for this barcode."));
+      if (!item) throw new Error(t("No product was returned for this barcode."));
       if (!state.data()?.products.some((r) => Number(r.id) === Number(item.id)))
         await state.refresh();
       if (!op.alive()) return;
@@ -397,7 +379,7 @@ export function Stock(p: { api: Api }) {
         details({ product_id: item.id });
         if (action !== "details") {
           amount.set(
-            action === "inventory" ? String(result.stock_amount ?? 0) : String(consumeAmount(item)),
+            action === "inventory" ? String(result.stockAmount) : String(consumeAmount(item)),
           );
           mode.set(action);
         }
@@ -514,7 +496,7 @@ export function Stock(p: { api: Api }) {
         body.location_id_from = Number(from());
         body.location_id_to = Number(location());
       }
-      const result = await p.api.post(`/api/stock/products/${id}/${action}`, body);
+      const result = await p.api.request(`/api/stock/products/${id}/${action}`, "POST", body);
       transaction = result?.[0]?.transaction_id ?? "";
     }, "");
     if (ok) {
@@ -529,7 +511,7 @@ export function Stock(p: { api: Api }) {
     const count = consumeAmount(r);
     let transaction = "";
     const ok = await op.run(async () => {
-      const result = await p.api.post(`/api/stock/products/${r.product_id}/consume`, {
+      const result = await p.api.request(`/api/stock/products/${r.product_id}/consume`, "POST", {
         amount: count,
       });
       transaction = result?.[0]?.transaction_id ?? "";
@@ -539,6 +521,9 @@ export function Stock(p: { api: Api }) {
       notice.set(t("Used %s %s of %s.", count, r.unit_label, r.product_name));
     }
   }
+  /** "Quantity (packs)" in the unit the open product is stocked in. */
+  const quantityLabel = (): Msg =>
+    unit(selected()?.qu_id_stock) ? ["Quantity (%s)", unit(selected()?.qu_id_stock)] : "Quantity";
   /** The open product's stock, whatever the list is filtered to. */
   const current = () => allRows().find((r) => String(r.product_id) === product());
 
@@ -731,7 +716,7 @@ export function Stock(p: { api: Api }) {
               }}
             />
             <Action
-              label={scanBusy() ? t("Looking up barcode…") : t("Look up barcode")}
+              label={scanBusy() ? "Looking up barcode…" : "Look up barcode"}
               icon="search"
               disabled={scanBusy() || op.busy() || !barcode().trim()}
               onPress={() => void lookupBarcode()}
@@ -765,7 +750,7 @@ export function Stock(p: { api: Api }) {
               <Note error>{scanError()}</Note>
               {unmatched() && !found() ? (
                 <Action
-                  label={lookingUp() ? t("Looking up online…") : t("Look up online")}
+                  label={lookingUp() ? "Looking up online…" : "Look up online"}
                   icon="search"
                   disabled={lookingUp() || op.busy()}
                   onPress={() => void lookupOnline()}
@@ -811,7 +796,7 @@ export function Stock(p: { api: Api }) {
           </View>
         </View>
       ) : null}
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       <Feedback error={op.error()} success={op.success()} />
       {notice() ? (
         <View class="flex-row flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-secondary pl-3 pr-1.5 min-h-11 py-1">
@@ -828,7 +813,7 @@ export function Stock(p: { api: Api }) {
               disabled={op.busy()}
               onPress={() =>
                 void op.run(async () => {
-                  await p.api.post(`/api/stock/transactions/${undo()}/undo`);
+                  await p.api.request(`/api/stock/transactions/${undo()}/undo`, "POST");
                   if (op.alive()) {
                     undo.set("");
                     notice.set("");
@@ -897,12 +882,12 @@ export function Stock(p: { api: Api }) {
           {!state.loading() && shown().length === 0 ? (
             query() && !narrowed() && view() === "all" ? (
               <Empty
-                title={t("No products match “%s”", query())}
+                title={["No products match “%s”", query()]}
                 detail="Check the spelling, or create it as a new product with a purchase."
               >
                 <View class="pt-2">
                   <Action
-                    label={t("Create %s", query())}
+                    label={["Create %s", query()]}
                     icon="plus"
                     onPress={() => {
                       purchase();
@@ -915,8 +900,8 @@ export function Stock(p: { api: Api }) {
               <Empty
                 title={
                   query()
-                    ? t("No products match “%s” with these filters.", query())
-                    : t("No products match these filters.")
+                    ? ["No products match “%s” with these filters.", query()]
+                    : "No products match these filters."
                 }
                 detail="Try another status or location, or show every product again."
               >
@@ -930,7 +915,7 @@ export function Stock(p: { api: Api }) {
                   />
                   {query().trim() ? (
                     <Action
-                      label={t("Create %s", query())}
+                      label={["Create %s", query()]}
                       icon="plus"
                       quiet
                       onPress={() => {
@@ -1012,7 +997,7 @@ export function Stock(p: { api: Api }) {
           {filterLocation() ? (
             <View class="-mt-2 items-start -ml-3">
               <Action
-                label={t("Show what is in %s", locationName(filterLocation()))}
+                label={["Show what is in %s", locationName(filterLocation())]}
                 icon="package"
                 quiet
                 onPress={() => {
@@ -1022,7 +1007,7 @@ export function Stock(p: { api: Api }) {
               />
             </View>
           ) : null}
-          <LoadState loading={groups.loading()} error={groups.error()} retry={groups.refresh} />
+          <LoadState of={groups} />
           {groups.data()?.length ? (
             <Choice
               label="Product group"
@@ -1042,11 +1027,12 @@ export function Stock(p: { api: Api }) {
             onChange={(v) => sort.set(v || "urgency")}
           />
           <Note>
-            {t(
-              "%s of %s %s shown. Urgency puts what needs attention first.",
+            {tn(
+              "%s of %s product shown. Urgency puts what needs attention first.",
+              "%s of %s products shown. Urgency puts what needs attention first.",
+              count(),
               shown().length,
               count(),
-              count() === 1 ? "product" : "products",
             )}
           </Note>
         </View>
@@ -1055,9 +1041,9 @@ export function Stock(p: { api: Api }) {
         open={Boolean(mode())}
         title={
           mode() === "add"
-            ? t("Add purchase")
+            ? "Add purchase"
             : mode() === "details"
-              ? (selected()?.name ?? "Product")
+              ? raw(selected()?.name ?? t("Product"))
               : ({
                   consume: "Use stock",
                   open: "Open stock",
@@ -1075,10 +1061,10 @@ export function Stock(p: { api: Api }) {
               <Action
                 label={
                   mode() === "add"
-                    ? t("Add to stock")
+                    ? "Add to stock"
                     : mode() === "edit"
-                      ? t("Save product")
-                      : t("Save stock change")
+                      ? "Save product"
+                      : "Save stock change"
                 }
                 primary
                 disabled={op.busy()}
@@ -1193,11 +1179,7 @@ export function Stock(p: { api: Api }) {
                     : undefined
                 }
               />
-              <LoadState
-                loading={entries.loading()}
-                error={entries.error()}
-                retry={entries.refresh}
-              />
+              <LoadState of={entries} />
               {!entries.loading() && !entries.error() && !entries.data()?.length ? (
                 <View class="py-3 border-b border-border">
                   <Note>{t("Nothing in stock right now.")}</Note>
@@ -1222,12 +1204,14 @@ export function Stock(p: { api: Api }) {
                       {labels.label() ? (
                         <Action
                           label="Label"
-                          accessibilityLabel={t(
-                            "Print label for %s %s in %s",
-                            entry().amount,
-                            unit(selected()?.qu_id_stock),
-                            locationName(entry().location_id),
-                          ).replace(/ +/g, " ")}
+                          accessibilityLabel={raw(
+                            t(
+                              "Print label for %s %s in %s",
+                              entry().amount,
+                              unit(selected()?.qu_id_stock),
+                              locationName(entry().location_id),
+                            ).replace(/ +/g, " "),
+                          )}
                           quiet
                           compact
                           disabled={labels.busy()}
@@ -1240,7 +1224,7 @@ export function Stock(p: { api: Api }) {
                   )}
                 </Each>
               </View>
-              <PrintResult error={labels.error()} success={labels.success()} />
+              <Feedback error={labels.error()} success={labels.success()} />
             </View>
             <Each of={[product()]}>
               {(id) => (
@@ -1264,7 +1248,7 @@ export function Stock(p: { api: Api }) {
                 onPress={() =>
                   void op.run(
                     () =>
-                      p.api.post("/api/stock/shoppinglist/add-product", {
+                      p.api.request("/api/stock/shoppinglist/add-product", "POST", {
                         product_id: Number(product()),
                         product_amount: 1,
                       }),
@@ -1335,7 +1319,7 @@ export function Stock(p: { api: Api }) {
               </View>
             ) : null}
             <Field
-              label={`${t("Quantity")}${unit(selected()?.qu_id_stock) ? ` (${unit(selected()?.qu_id_stock)})` : ""}`}
+              label={quantityLabel()}
               numeric
               value={amount()}
               onChange={(v) => amount.set(v)}
@@ -1356,7 +1340,7 @@ export function Stock(p: { api: Api }) {
                     ["Today", dateISO()],
                     ["+3 days", addDays(dateISO(), 3)],
                     ["+1 week", addDays(dateISO(), 7)],
-                    ["Never", "2999-12-31"],
+                    ["Never", NEVER],
                   ]}
                 >
                   {(d) => (
@@ -1376,7 +1360,7 @@ export function Stock(p: { api: Api }) {
               </View>
               <Note>
                 {date()
-                  ? date() === "2999-12-31"
+                  ? date() === NEVER
                     ? t("No due date.")
                     : t("Best-before date selected.")
                   : selected()
@@ -1413,11 +1397,7 @@ export function Stock(p: { api: Api }) {
         ) : null}
         {mode() !== "details" && mode() !== "edit" && mode() !== "add" ? (
           <Field
-            label={
-              mode() === "inventory"
-                ? t("Actually have")
-                : `${t("Quantity")}${unit(selected()?.qu_id_stock) ? ` (${unit(selected()?.qu_id_stock)})` : ""}`
-            }
+            label={mode() === "inventory" ? "Actually have" : quantityLabel()}
             numeric
             value={amount()}
             onChange={(v) => amount.set(v)}
@@ -1437,7 +1417,7 @@ export function Stock(p: { api: Api }) {
         ) : null}
         {["add", "transfer", "edit"].includes(mode()) ? (
           <Choice
-            label={mode() === "transfer" ? t("To location") : t("Location")}
+            label={mode() === "transfer" ? "To location" : "Location"}
             value={location()}
             items={(state.data()?.locations ?? []).map((r) => ({
               value: String(r.id),

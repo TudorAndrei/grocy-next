@@ -1,10 +1,23 @@
-import { cleanup, effect, lifecycle, mount, signal, Storage, Scroll, Text, View } from "nsh";
+import { cleanup, effect, lifecycle, mount, signal, Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { Api, message, type Row } from "./api";
-import { changes, reloadAll, remote } from "./data";
-import { loadForUser, t } from "./i18n";
-import { loadPrefs, prefs } from "./settings";
-import { Action, Count, dueDays, Field, Heading, Icon, Note, Tabs, type IconName } from "./ui";
+import { Api, type Row } from "./api";
+import { onWrite, reloadAll, remote } from "./data";
+import { loadForUser, t, tr, type Msg } from "./i18n";
+import { loadPrefs } from "./settings";
+import {
+  Action,
+  Count,
+  Field,
+  Heading,
+  Icon,
+  IconButton,
+  Note,
+  Tabs,
+  focusInset,
+  focusRing,
+  type IconName,
+} from "./ui";
+import { dueDays } from "./format";
 import { AppearanceChoice, restoreAppearance } from "./appearance";
 import { OfflineIndicator } from "./OfflineIndicator";
 import { Nutrition } from "./screens/Nutrition";
@@ -19,6 +32,11 @@ import { Journal } from "./screens/Journal";
 import { CustomData } from "./screens/CustomData";
 import { Access } from "./screens/Access";
 import { Preferences } from "./screens/Preferences";
+import { message } from "./errors";
+import { chargeDate, household, isDone, nutritionProposals, shoppingList } from "./queries";
+import { recall, remember, storageKeys } from "./storage";
+import { shoppingCache } from "./shopping";
+import { primaryPages, type BatchMode, type Page } from "./navigation";
 function App() {
   const client = signal<Api | null>(null),
     server = signal("http://127.0.0.1:8000"),
@@ -26,22 +44,24 @@ function App() {
     error = signal(""),
     connecting = signal(false);
   restoreAppearance();
-  void Storage.getItem("grocy.server")
-    .then((value) => {
-      if (value && !client()) server.set(value);
-    })
-    .catch(() => {});
+  void recall(storageKeys.server).then((value) => {
+    if (value && !client()) server.set(value);
+  });
   async function connect() {
     if (connecting()) return;
     connecting.set(true);
     error.set("");
     try {
-      const api = new Api(server(), key(), () => {
-        client.set(null);
-        error.set(t("Your session has expired. Enter your API key to reconnect."));
+      const api = new Api(server(), key(), {
+        onUnauthorized: () => {
+          client.set(null);
+          error.set(t("Your session has expired. Enter your API key to reconnect."));
+        },
+        cache: shoppingCache,
       });
+      await api.offline.restore();
       await api.request("/api/system/info");
-      void Storage.setItem("grocy.server", api.base).catch(() => {});
+      void remember(storageKeys.server, api.base);
       client.set(api);
       key.set("");
     } catch (e) {
@@ -94,7 +114,7 @@ function App() {
               <Note>{t("Your key stays in memory until you disconnect or reload.")}</Note>
               {error() ? <Note error>{error()}</Note> : null}
               <Action
-                label={connecting() ? t("Connecting…") : t("Connect")}
+                label={connecting() ? "Connecting…" : "Connect"}
                 primary
                 disabled={connecting()}
                 onPress={() => void connect()}
@@ -128,48 +148,27 @@ const due = (d: unknown) => {
   const n = dueDays(d ? String(d) : null);
   return n != null && n <= 0;
 };
-const rows = (r: Row) => (r.rows ?? []) as Row[];
 function Workspace(p: { api: Api; onDisconnect: () => void }) {
-  const page = signal("Stock"),
-    batchMode = signal("Purchase"),
+  const page = signal<Page>("Stock"),
+    batchMode = signal<BatchMode>("Purchase"),
     settingsTab = signal("Records");
-  const pages: { name: string; icon: IconName }[] = [
-    { name: "Stock", icon: "package" },
-    { name: "Shopping", icon: "cart" },
-    { name: "Meals", icon: "utensils" },
-    { name: "Chores", icon: "circle-check" },
-  ];
-  const proposals = remote((s) =>
-    p.api.request<Row[]>("/api/v2/nutrition/proposals", "GET", undefined, s),
-  );
+  const pages = primaryPages;
+  const proposals = remote((s) => nutritionProposals(p.api, s));
   const pending = () => proposals.data()?.length ?? 0;
   /** What is waiting to be acted on: items left on the default list, chores overdue or due today. */
   const counts = remote(async (s) => {
-    const [lists, tasks, chores, batteries] = await Promise.all([
-      p.api.v2("/api/v2/shopping-lists", { signal: s }),
-      p.api.v2("/api/v2/tasks/overview", { signal: s }),
-      p.api.v2("/api/v2/chores/overview", { signal: s }),
-      p.api.v2("/api/v2/batteries/overview", { signal: s }),
-    ]);
-    const list = lists[0]
-      ? await p.api.v2("/api/v2/shopping-lists/{shopping_list_id}", {
-          params: { shopping_list_id: lists[0].id },
-          signal: s,
-        })
-      : { items: [] };
+    const [list, work] = await Promise.all([shoppingList(p.api, "", s), household(p.api, s)]);
     return {
-      Shopping: (list.items as Row[]).filter((r) => !r.done).length,
+      Shopping: list.items.filter((r) => !isDone(r)).length,
       Chores:
-        rows(tasks).filter((r) => !Number(r.done) && due(r.due_date)).length +
-        rows(chores).filter((r) => due(r.next_estimated_execution_time)).length +
-        rows(batteries).filter(
-          (r) => Number(r.charge_interval_days) > 0 && due(r.next_estimated_charge_time),
-        ).length,
-    } as Record<string, number>;
+        (work.tasks.rows as Row[]).filter((r) => !Number(r.done) && due(r.due_date)).length +
+        (work.chores.rows as Row[]).filter((r) => due(r.next_estimated_execution_time)).length +
+        (work.batteries.rows as Row[]).filter((r) => due(chargeDate(r))).length,
+    } as Partial<Record<Page, number>>;
   });
-  const count = (name: string) => counts.data()?.[name] ?? 0;
+  const count = (name: Page) => counts.data()?.[name] ?? 0;
   // The catalog follows the saved language; a failure leaves English.
-  void loadPrefs(p.api).then(() => loadForUser(p.api, prefs()));
+  void loadPrefs(p.api).then((settings) => loadForUser(p.api, settings));
   // Live refresh: the server's change time is cheap to read; reload what is on screen when it moves.
   let changed = "";
   async function watch(reload: boolean) {
@@ -191,11 +190,15 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
   void watch(false);
   const timer = setInterval(() => void watch(true), 30000);
   cleanup(() => clearInterval(timer));
-  // Refetch the summaries when the destination changes or any screen saves.
+  // Rail counts refetch on navigation and after any successful save.
   effect(() => {
     page();
+    void counts.refresh();
+    void proposals.refresh();
+  });
+  onWrite(() => {
     // This client's own writes move the change time too; take them as the baseline.
-    if (changes()) void watch(false);
+    void watch(false);
     void counts.refresh();
     void proposals.refresh();
   });
@@ -271,7 +274,7 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
             accessibilityLabel={t("Overview")}
             selected={page() === "Overview"}
             onPress={() => page.set("Overview")}
-            class={`min-h-11 px-2 flex-row items-center gap-2.5 rounded-lg ${page() === "Overview" ? "bg-selected" : ""} focus:outline-2 focus:outline-ring`}
+            class={`min-h-11 px-2 flex-row items-center gap-2.5 rounded-lg ${page() === "Overview" ? "bg-selected" : ""} ${focusInset}`}
           >
             <Mark />
             <Text class="text-[15px] font-semibold tracking-tight text-foreground">
@@ -282,12 +285,16 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
             <IconButton
               label="Batch"
               icon="scan"
+              size={20}
+              tint="foreground"
               selected={page() === "Batch"}
               onPress={() => page.set("Batch")}
             />
             <IconButton
-              label={pending() ? t("Review, %s pending", pending()) : t("Review")}
+              label={pending() ? ["Review, %s pending", pending()] : "Review"}
               icon="inbox"
+              size={20}
+              tint="foreground"
               count={pending()}
               selected={page() === "Review"}
               onPress={() => page.set("Review")}
@@ -295,6 +302,8 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
             <IconButton
               label="Settings"
               icon="settings"
+              size={20}
+              tint="foreground"
               selected={page() === "Settings"}
               onPress={() => page.set("Settings")}
             />
@@ -403,7 +412,7 @@ function Mark() {
   );
 }
 function Nav(p: {
-  label: string;
+  label: Msg;
   icon: IconName;
   selected: boolean;
   onPress: () => void;
@@ -415,44 +424,21 @@ function Nav(p: {
     <Button
       selected={p.selected}
       onPress={p.onPress}
-      class={`min-h-9 px-2.5 flex-row items-center gap-2.5 rounded-lg ${p.selected ? "bg-card border border-border shadow-xs" : "border border-transparent hover:bg-accent"} focus:outline-2 focus:outline-offset-2 focus:outline-ring`}
+      class={`min-h-9 px-2.5 flex-row items-center gap-2.5 rounded-lg ${p.selected ? "bg-card border border-border shadow-xs" : "border border-transparent hover:bg-accent"} ${focusRing}`}
     >
       <Icon name={p.icon} size={16} tint={p.selected ? "foreground" : "muted-foreground"} />
       <Text
         class={`flex-1 text-sm ${p.selected ? "font-medium text-foreground" : "text-ink-soft"}`}
       >
-        {t(p.label)}
+        {tr(p.label)}
       </Text>
       {p.count ? <Count value={p.count} strong={p.strong} /> : null}
       {p.selected && !p.count ? <View class="w-1.5 h-1.5 rounded-full bg-primary" /> : null}
     </Button>
   );
 }
-function IconButton(p: {
-  label: string;
-  icon: IconName;
-  selected: boolean;
-  onPress: () => void;
-  count?: number;
-}) {
-  return (
-    <Button
-      accessibilityLabel={t(p.label)}
-      selected={p.selected}
-      onPress={p.onPress}
-      class={`w-11 h-11 rounded-lg items-center justify-center relative ${p.selected ? "bg-selected" : ""} focus:outline-2 focus:outline-ring`}
-    >
-      <Icon name={p.icon} size={20} tint="foreground" />
-      {p.count ? (
-        <View class="absolute top-1 right-1">
-          <Count value={p.count} strong />
-        </View>
-      ) : null}
-    </Button>
-  );
-}
 function Tab(p: {
-  label: string;
+  label: Msg;
   icon: IconName;
   selected: boolean;
   onPress: () => void;
@@ -462,7 +448,7 @@ function Tab(p: {
     <Button
       selected={p.selected}
       onPress={p.onPress}
-      class="min-h-14 pt-2 pb-1.5 items-center justify-center gap-1 focus:outline-2 focus:outline-ring"
+      class={`min-h-14 pt-2 pb-1.5 items-center justify-center gap-1 ${focusInset}`}
     >
       <View
         class={`absolute top-0 h-0.5 w-8 rounded-full ${p.selected ? "bg-primary" : "bg-transparent"}`}
@@ -471,7 +457,7 @@ function Tab(p: {
       <Text
         class={`text-[11px] ${p.selected ? "font-medium text-foreground" : "text-muted-foreground"}`}
       >
-        {t(p.label)}
+        {tr(p.label)}
       </Text>
       {/* After the label in reading order, so the tab reads "Shopping 2"; drawn on the icon's corner. */}
       {p.count ? (

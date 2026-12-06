@@ -1,13 +1,14 @@
-import { Image, signal, Text, token, View } from "nsh";
+import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Api, type Row } from "../api";
-import { remote, operations, Feedback, LoadState } from "../data";
-import { Grocycode, PrintLabel, PrintResult, printing } from "./Media";
+import { remote, operations, LoadState } from "../data";
+import { Grocycode } from "../files";
+import { PrintLabel, printing } from "../printing";
 import { flagSetting } from "../settings";
-import iconCheck from "../assets/icons/check.svg";
 import {
   Action,
   Choice,
+  Confirm,
   DateField,
   Due,
   Empty,
@@ -19,17 +20,44 @@ import {
   Panel,
   Subheading,
   Toggle,
-  addDays,
-  dateISO,
-  dueDays,
+  focusRing,
+  Feedback,
 } from "../ui";
-import { t } from "../i18n";
+import { addDays, dateISO, dueIn } from "../format";
+import { t, raw } from "../i18n";
+import { chargeDate, household, undoCharge, undoExecution } from "../queries";
 
 const groups = ["Overdue", "Today", "This week", "Later", "No date"];
-const kinds: Record<string, { label: string; icon: IconName }> = {
-  tasks: { label: "Task", icon: "circle-check" },
-  chores: { label: "Chore", icon: "calendar" },
-  batteries: { label: "Battery", icon: "battery" },
+/** Each kind of household work: how it is shown, how it is done, and how that is undone. */
+const kinds: Record<
+  string,
+  {
+    label: string;
+    icon: IconName;
+    /** The route action that completes (or, for a done task, reopens) a row. */
+    action: (r: Row) => string;
+    /** The route that undoes it, from the server's answer; "" when it cannot be undone. */
+    undo: (r: Row, result: Row | null) => string;
+  }
+> = {
+  tasks: {
+    label: "Task",
+    icon: "circle-check",
+    action: (r) => (Number(r.done) ? "undo" : "complete"),
+    undo: (r) => `/api/tasks/${r.id}/${Number(r.done) ? "complete" : "undo"}`,
+  },
+  chores: {
+    label: "Chore",
+    icon: "calendar",
+    action: () => "execute",
+    undo: (_, result) => (result?.id ? undoExecution(result.id) : ""),
+  },
+  batteries: {
+    label: "Battery",
+    icon: "battery",
+    action: () => "charge",
+    undo: (_, result) => (result?.id ? undoCharge(result.id) : ""),
+  },
 };
 const key = (r: Row) => `${r.kind}:${r.id}`;
 
@@ -49,7 +77,7 @@ function Complete(p: {
       accessibilityLabel={p.done ? t("Reopen %s", p.name) : t("Complete %s", p.name)}
       disabled={p.disabled}
       onPress={p.onPress}
-      class="group w-11 h-11 md:w-9 md:h-9 -ml-[13px] -mr-[5px] md:-ml-[9px] shrink-0 rounded-lg items-center justify-center hover:bg-accent focus:outline-2 focus:outline-offset-2 focus:outline-ring disabled:opacity-60"
+      class={`group w-11 h-11 md:w-9 md:h-9 -ml-[13px] -mr-[5px] md:-ml-[9px] shrink-0 rounded-lg items-center justify-center hover:bg-accent ${focusRing} disabled:opacity-60`}
     >
       <View
         class={`w-[18px] h-[18px] rounded-full border items-center justify-center transition-colors ${p.filled ? "bg-foreground border-foreground" : "border-input group-hover:border-muted-foreground group-active:bg-foreground group-active:border-foreground"}`}
@@ -61,16 +89,7 @@ function Complete(p: {
               : "opacity-0 group-hover:opacity-100 group-active:opacity-0 transition-opacity"
           }
         >
-          <Image
-            src={iconCheck}
-            accessibilityElementsHidden
-            importantForAccessibility="no"
-            style={{
-              width: 12,
-              height: 12,
-              tintColor: token(p.filled ? "background" : "muted-foreground"),
-            }}
-          />
+          <Icon name="check" size={12} tint={p.filled ? "background" : "muted-foreground"} />
         </View>
       </View>
     </Button>
@@ -89,13 +108,13 @@ function Kind(p: { kind: string }) {
 const group = (r: Row) =>
   Number(r.done)
     ? "Completed"
-    : (dueDays(r.date) ?? 999) < 0
+    : dueIn(r.date) < 0
       ? "Overdue"
-      : dueDays(r.date) === 0
+      : dueIn(r.date) === 0
         ? "Today"
-        : (dueDays(r.date) ?? 999) <= 7
+        : dueIn(r.date) <= 7
           ? "This week"
-          : dueDays(r.date) == null
+          : dueIn(r.date) === Infinity
             ? "No date"
             : "Later";
 /** Chores track at the scheduled time first when the user swapped the buttons. */
@@ -115,14 +134,7 @@ export function Household(p: { api: Api }) {
     mergeInto = signal(""),
     merging = signal(false);
   const state = remote(async (s) => {
-    const [tasks, chores, batteries] = await Promise.all([
-      p.api.v2("/api/v2/tasks/overview", {
-        search: completed() ? "?include_done=1" : "",
-        signal: s,
-      }),
-      p.api.v2("/api/v2/chores/overview", { signal: s }),
-      p.api.v2("/api/v2/batteries/overview", { signal: s }),
-    ]);
+    const { tasks, chores, batteries } = await household(p.api, s, completed());
     const users: Row[] = chores.users ?? [];
     return [
       ...tasks.rows.map((r: Row) => ({
@@ -141,7 +153,7 @@ export function Household(p: { api: Api }) {
       ...batteries.rows.map((r: Row) => ({
         ...r,
         kind: "batteries",
-        date: Number(r.charge_interval_days) > 0 ? r.next_estimated_charge_time : null,
+        date: chargeDate(r),
         place: r.used_in ?? "",
       })),
     ] as Row[];
@@ -151,10 +163,7 @@ export function Household(p: { api: Api }) {
   const rows = (g: string) =>
     (state.data() ?? [])
       .filter((r) => group(r) === g)
-      .toSorted(
-        (a, b) =>
-          (dueDays(a.date) ?? 999) - (dueDays(b.date) ?? 999) || a.name.localeCompare(b.name),
-      );
+      .toSorted((a, b) => dueIn(a.date) - dueIn(b.date) || a.name.localeCompare(b.name));
   const visible = () =>
     [...groups, ...(completed() ? ["Completed"] : [])].filter((g) => rows(g).length);
   const detail = () => {
@@ -171,23 +180,13 @@ export function Household(p: { api: Api }) {
     pending.set(key(r));
     void op
       .run(async () => {
-        const action =
-          r.kind === "tasks"
-            ? Number(r.done)
-              ? "undo"
-              : "complete"
-            : r.kind === "chores"
-              ? "execute"
-              : "charge";
-        const result = await p.api.post(`/api/${r.kind}/${r.id}/${action}`, body);
-        if (op.alive())
-          undo.set(
-            r.kind === "tasks"
-              ? `/api/tasks/${r.id}/${action === "complete" ? "undo" : "complete"}`
-              : result?.id
-                ? `/api/${r.kind}/${r.kind === "batteries" ? "charge-cycles" : "executions"}/${result.id}/undo`
-                : "",
-          );
+        const kind = kinds[r.kind];
+        const result = await p.api.request(
+          `/api/${r.kind}/${r.id}/${kind.action(r)}`,
+          "POST",
+          body,
+        );
+        if (op.alive()) undo.set(kind.undo(r, result));
       }, text)
       .finally(() => {
         if (op.alive()) pending.set("");
@@ -213,7 +212,7 @@ export function Household(p: { api: Api }) {
             disabled={op.busy()}
             onPress={() =>
               void op.run(
-                () => p.api.post("/api/chores/executions/calculate-next-assignments"),
+                () => p.api.request("/api/chores/executions/calculate-next-assignments", "POST"),
                 "Assignments recalculated.",
               )
             }
@@ -230,13 +229,9 @@ export function Household(p: { api: Api }) {
           />
         </View>
       </View>
-      <LoadState
-        loading={state.loading() && !state.data()}
-        error={state.error()}
-        retry={state.refresh}
-      />
+      <LoadState of={state} keep />
       <Feedback error={op.error()} success={undo() ? "" : op.success()} />
-      <PrintResult error={labels.error()} success={labels.success()} />
+      <Feedback error={labels.error()} success={labels.success()} />
       {undo() ? (
         <View class="flex-row items-center gap-2 rounded-lg bg-secondary pl-3 pr-1 py-1 min-h-11">
           <Icon name="check" size={15} tint="foreground" />
@@ -250,7 +245,7 @@ export function Household(p: { api: Api }) {
             disabled={op.busy()}
             onPress={() =>
               void op.run(async () => {
-                await p.api.post(undo());
+                await p.api.request(undo(), "POST");
                 if (op.alive()) undo.set("");
               }, "Completion undone.")
             }
@@ -323,7 +318,7 @@ export function Household(p: { api: Api }) {
                         {labels.label() && r().kind !== "tasks" ? (
                           <Action
                             label="Label"
-                            accessibilityLabel={t("Print label for %s", r().name)}
+                            accessibilityLabel={["Print label for %s", r().name]}
                             quiet
                             compact
                             disabled={labels.busy()}
@@ -335,7 +330,7 @@ export function Household(p: { api: Api }) {
                         {r().kind !== "tasks" ? (
                           <Action
                             label="Options"
-                            accessibilityLabel={t("Options for %s", r().name)}
+                            accessibilityLabel={["Options for %s", r().name]}
                             quiet
                             compact
                             onPress={() => choose(r())}
@@ -366,7 +361,7 @@ export function Household(p: { api: Api }) {
       />
       <Panel
         open={sheetOpen()}
-        title={sheet()?.name ?? t("Options")}
+        title={sheet() ? raw(sheet()!.name) : "Options"}
         onClose={() => sheetOpen.set(false)}
         busy={op.busy()}
         footer={<Feedback error={op.error()} success={op.success()} />}
@@ -385,7 +380,7 @@ export function Household(p: { api: Api }) {
             {sheet()!.kind === "chores" ? (
               <View class="gap-2">
                 <Action
-                  label={atSchedule(sheet()!) ? t("Track now") : t("Track at scheduled time")}
+                  label={atSchedule(sheet()!) ? "Track now" : "Track at scheduled time"}
                   disabled={
                     op.busy() || (!atSchedule(sheet()!) && !sheet()!.next_estimated_execution_time)
                   }
@@ -409,7 +404,7 @@ export function Household(p: { api: Api }) {
                   onPress={() =>
                     void op.run(
                       () =>
-                        p.api.post("/api/chores/executions/calculate-next-assignments", {
+                        p.api.request("/api/chores/executions/calculate-next-assignments", "POST", {
                           chore_id: Number(sheet()!.id),
                         }),
                       "Assignment recalculated.",
@@ -432,38 +427,34 @@ export function Household(p: { api: Api }) {
                   }}
                 />
                 {merging() && other() ? (
-                  <View class="rounded-lg bg-danger-soft px-3 py-2.5 gap-2">
-                    <View class="flex-row items-center gap-2">
-                      <Icon name="alert" size={15} tint="destructive" />
-                      <Text role="alert" class="text-sm text-foreground flex-1">
-                        {t(
-                          "Merge %s into %s? Its history moves to %s and %s is deleted.",
-                          sheet()!.name,
-                          other()!.name,
-                          other()!.name,
-                          sheet()!.name,
-                        )}
-                      </Text>
-                    </View>
-                    <View class="flex-row gap-2 justify-end">
-                      <Action label="Keep both" quiet onPress={() => merging.set(false)} />
-                      <Action
-                        label="Confirm merge"
-                        danger
-                        disabled={op.busy()}
-                        onPress={() =>
-                          void op
-                            .run(
-                              () => p.api.post(`/api/chores/${other()!.id}/merge/${sheet()!.id}`),
-                              "Chores merged.",
-                            )
-                            .then((ok) => {
-                              if (ok) sheetOpen.set(false);
-                            })
-                        }
-                      />
-                    </View>
-                  </View>
+                  <Confirm
+                    text={[
+                      "Merge %s into %s? Its history moves to %s and %s is deleted.",
+                      sheet()!.name,
+                      other()!.name,
+                      other()!.name,
+                      sheet()!.name,
+                    ]}
+                    keep="Keep both"
+                    confirm="Confirm merge"
+                    icon={null}
+                    busy={op.busy()}
+                    onKeep={() => merging.set(false)}
+                    onConfirm={() =>
+                      void op
+                        .run(
+                          () =>
+                            p.api.request(
+                              `/api/chores/${other()!.id}/merge/${sheet()!.id}`,
+                              "POST",
+                            ),
+                          "Chores merged.",
+                        )
+                        .then((ok) => {
+                          if (ok) sheetOpen.set(false);
+                        })
+                    }
+                  />
                 ) : (
                   <Action
                     label="Merge chore"

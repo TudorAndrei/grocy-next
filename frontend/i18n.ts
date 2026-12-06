@@ -153,6 +153,19 @@ export function t(msgid: string, ...args: unknown[]): string {
   return format(found ? found : msgid, args);
 }
 
+/**
+ * What a component shows. Components translate: they take a message id, a message id
+ * with its arguments (`["Edit %s", name]`), or `raw(text)` for text that is never
+ * translated, such as product names and the server's own messages.
+ */
+export type Msg = string | readonly [msgid: string, ...args: unknown[]] | { readonly raw: string };
+export const raw = (text: string): Msg => ({ raw: text });
+export function tr(msg: Msg): string {
+  if (typeof msg === "string") return msg ? t(msg) : "";
+  if ("raw" in msg) return msg.raw;
+  return t(...msg);
+}
+
 /** Chooses singular or plural by the catalog's rule, then fills placeholders (`n` is NOT added). */
 export function tn(singular: string, plural: string, n: number, ...args: unknown[]): string {
   const forms = entry(singular);

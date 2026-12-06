@@ -10,9 +10,7 @@ import { t } from "./i18n";
  * field stays usable by keyboard or connected scanner.
  */
 
-export type ScanMessage =
-  | { type: "code"; value: string }
-  | { type: "unsupported" | "denied" | "error" };
+type ScanMessage = { type: "code"; value: string } | { type: "unsupported" | "denied" | "error" };
 
 /** Reads one message from the scanner page; anything unexpected is an error. */
 export function parseScanMessage(data: string): ScanMessage {
@@ -22,7 +20,7 @@ export function parseScanMessage(data: string): ScanMessage {
       return { type: "code", value: m.value.trim() };
     if (m?.type === "unsupported" || m?.type === "denied") return { type: m.type };
   } catch {
-    // fall through to the error result
+    // Not JSON: an error, like any other unexpected message.
   }
   return { type: "error" };
 }

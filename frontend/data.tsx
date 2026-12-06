@@ -1,11 +1,20 @@
-import { cleanup, signal, Text, View } from "nsh";
-import { message } from "./api";
-import { Action, Icon, Note } from "./ui";
-import { t } from "./i18n";
+import { cleanup, signal, View } from "nsh";
+import { Action, Note } from "./ui";
+import { t, tr, type Msg } from "./i18n";
+import { message } from "./errors";
+
 /** The reloads of every mounted screen's data, so a change made elsewhere can refresh them all. */
 const mounted = new Set<() => void>();
 export function reloadAll() {
   for (const reload of mounted) reload();
+}
+
+/** Told after every successful write this client makes. */
+const writes = new Set<() => void>();
+/** Calls `listener` after each successful write while the calling component stays mounted. */
+export function onWrite(listener: () => void) {
+  writes.add(listener);
+  cleanup(() => writes.delete(listener));
 }
 
 /** A request belongs to the mounted screen; old results never replace a newer load. */
@@ -43,28 +52,45 @@ export function remote<T>(load: (signal: AbortSignal) => Promise<T>) {
   void refresh();
   return { data, error, loading, refresh };
 }
-export function LoadState(p: { loading: boolean; error: string; retry: () => void }) {
+type Resource = {
+  data(): unknown;
+  loading(): boolean;
+  error(): string;
+  refresh(): Promise<void>;
+};
+
+/**
+ * Skeleton bars while a resource loads, its error with a retry after a failure.
+ * `keep` leaves loaded data on screen during a reload instead of the skeleton.
+ */
+export function LoadState(p: { of: Resource; keep?: boolean }) {
+  const loading = () => p.of.loading() && !(p.keep && p.of.data() != null);
   return (
-    <View class="gap-3" style={{ display: p.loading || p.error ? "flex" : "none" }}>
-      {p.loading ? (
+    <View class="gap-3" style={{ display: loading() || p.of.error() ? "flex" : "none" }}>
+      {loading() ? (
         <View class="gap-2">
           <View class="h-3 w-40 rounded bg-secondary" />
           <View class="h-3 w-64 rounded bg-secondary" />
           <Note>{t("Loading…")}</Note>
         </View>
       ) : null}
-      {p.error ? (
+      {p.of.error() ? (
         <View class="gap-3">
-          <Note error>{p.error}</Note>
-          <Action label="Try again" onPress={p.retry} />
+          <Note error>{p.of.error()}</Note>
+          <Action label="Try again" onPress={() => void p.of.refresh()} />
         </View>
       ) : null}
     </View>
   );
 }
-/** Bumped after every successful write, so shell-level summaries (rail counts) can refetch. */
-export const changes = signal(0);
-export function operations(refresh: () => Promise<void>) {
+
+/**
+ * One user action at a time, with its busy, error and success state. After a write,
+ * `refresh` reloads the screen and every `onWrite` listener is told. An action that
+ * only reads or opens something passes `{ write: false }`. `text` is the success
+ * message (see Msg), or a function of the action's result that gives one ("" shows none).
+ */
+export function operations(refresh?: () => Promise<unknown>) {
   let active = true;
   cleanup(() => {
     active = false;
@@ -72,18 +98,28 @@ export function operations(refresh: () => Promise<void>) {
   const busy = signal(false),
     error = signal(""),
     success = signal("");
-  async function run(action: () => Promise<unknown>, text = "Saved.") {
+  async function run<T>(
+    action: () => Promise<T>,
+    text: Msg | ((result: T) => Msg) = "Saved.",
+    options: { write?: boolean } = {},
+  ) {
     if (!active || busy()) return false;
     busy.set(true);
     error.set("");
     success.set("");
     try {
-      await action();
+      const result = await action();
       if (!active) return false;
-      await refresh();
-      changes.set(changes() + 1);
+      if (options.write !== false) {
+        await refresh?.();
+        // Listeners run after the caller has acted on the result (closed its sheet).
+        setTimeout(() => {
+          for (const listener of writes) listener();
+        }, 0);
+      }
       if (!active) return false;
-      success.set(t(text));
+      const shown = typeof text === "function" ? text(result) : text;
+      success.set(tr(shown));
       return true;
     } catch (e) {
       if (active) error.set(message(e));
@@ -93,22 +129,4 @@ export function operations(refresh: () => Promise<void>) {
     }
   }
   return { busy, error, success, run, alive: () => active };
-}
-export function Feedback(p: { error: string; success: string }) {
-  return (
-    <View
-      class={`flex-row items-center gap-2 rounded-lg px-3 py-2 ${p.error ? "bg-danger-soft" : "bg-secondary"}`}
-      style={{ display: p.error || p.success ? "flex" : "none" }}
-    >
-      <Icon
-        name={p.error ? "alert" : "check"}
-        size={15}
-        tint={p.error ? "destructive" : "foreground"}
-      />
-      <View class="flex-1 min-w-0">
-        {p.error ? <Note error>{p.error}</Note> : null}
-        {p.success && !p.error ? <Text class="text-sm text-foreground">{p.success}</Text> : null}
-      </View>
-    </View>
-  );
 }

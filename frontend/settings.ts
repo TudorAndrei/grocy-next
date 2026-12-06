@@ -1,7 +1,8 @@
 import { signal } from "nsh";
-import { Api, type Row } from "./api";
+import type { Api, Row } from "./api";
+import { truthy } from "./format";
 
-/** The user settings this client reads, with Grocy's own defaults. */
+/** The user settings this client reads and edits, with Grocy's own defaults. */
 export const defaults = {
   stock_due_soon_days: 5,
   chores_due_soon_days: 5,
@@ -12,9 +13,12 @@ export const defaults = {
   stock_default_consume_amount: 1,
 } as const;
 export type SettingKey = keyof typeof defaults;
+/** The language setting; empty means the server chooses. */
+export const localeKey = "locale";
 
-/** The signed-in user's settings as the server last reported them. */
-export const prefs = signal<Row>({});
+/** The signed-in user's settings as the server last reported them; written only here. */
+const prefs = signal<Row>({});
+export const userSettings = () => prefs();
 
 function read(key: SettingKey): unknown {
   const value = prefs()[key];
@@ -25,37 +29,42 @@ export function numberSetting(key: SettingKey): number {
   const value = Number(read(key));
   return Number.isFinite(value) && value >= 0 ? value : Number(defaults[key]);
 }
-export function flag(value: unknown): boolean {
-  return value === true || ["1", "true", "on"].includes(String(value).toLowerCase());
-}
 export function flagSetting(key: SettingKey): boolean {
-  return flag(read(key));
+  return truthy(read(key));
 }
 
-export type DueKind = "stock" | "chores" | "batteries" | "tasks";
+export const dueKinds = ["stock", "chores", "batteries", "tasks"] as const;
+export type DueKind = (typeof dueKinds)[number];
+export const dueSoonKey = (kind: DueKind) => `${kind}_due_soon_days` as const;
 /** How many days ahead counts as "due soon" for stock, chores, batteries or tasks. */
 export function dueSoon(kind: DueKind): number {
-  return numberSetting(`${kind}_due_soon_days`);
+  return numberSetting(dueSoonKey(kind));
 }
 /** One tap of "Use" takes the product's quick amount, or the user's default. */
 export function consumeAmount(row: Row): number {
   return Number(row.quick_consume_amount) || numberSetting("stock_default_consume_amount") || 1;
 }
 
-/** Reads the settings once; the screens keep Grocy's defaults when the server cannot answer. */
-export async function loadPrefs(api: Api, abort?: AbortSignal): Promise<void> {
+/**
+ * Reads the user's settings and gives them back, so a caller that needs them next
+ * (the language catalog) gets them directly. When the server cannot answer, the
+ * settings read before stay in force, and before any read Grocy's defaults do.
+ */
+export async function loadPrefs(api: Api, abort?: AbortSignal): Promise<Row> {
   try {
     const found = await api.request<Row>("/api/user/settings", "GET", undefined, abort);
     if (found && typeof found === "object" && !abort?.aborted) prefs.set(found);
   } catch {
-    // The defaults stay in force.
+    // The settings in force stay.
   }
+  return prefs();
 }
-export async function savePref(api: Api, key: string, value: unknown): Promise<void> {
+type Key = SettingKey | typeof localeKey;
+export async function savePref(api: Api, key: Key, value: unknown): Promise<void> {
   await api.request(`/api/user/settings/${encodeURIComponent(key)}`, "PUT", { value });
   prefs.set({ ...prefs(), [key]: value });
 }
-export async function resetPref(api: Api, key: string): Promise<void> {
+export async function resetPref(api: Api, key: Key): Promise<void> {
   await api.request(`/api/user/settings/${encodeURIComponent(key)}`, "DELETE");
   const { [key]: _gone, ...rest } = prefs();
   prefs.set(rest);

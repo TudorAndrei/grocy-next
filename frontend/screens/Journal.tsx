@@ -1,21 +1,22 @@
 import { signal, Text, View } from "nsh";
 import { Api, plain, type Row } from "../api";
-import { remote, operations, Feedback, LoadState } from "../data";
+import { remote, operations, LoadState } from "../data";
 import {
   Action,
   Choice,
+  Confirm,
   DateField,
   Empty,
   Heading,
-  Icon,
   Note,
   Segments,
   Subheading,
   Tabs,
-  dateISO,
-  shortDate,
+  Feedback,
 } from "../ui";
-import { dateLocale, t } from "../i18n";
+import { dateISO, money, quantity, shortDate, when } from "../format";
+import { t, raw, type Msg } from "../i18n";
+import { systemConfig, undoCharge, undoExecution } from "../queries";
 
 /** How many journal rows appear before "Show more". */
 const PAGE = 50;
@@ -41,20 +42,8 @@ const types: Record<string, string> = {
 const typeLabel = (kind: unknown) => t(types[String(kind)] ?? String(kind ?? "Booking"));
 const all = (title: string) => ({ value: "all", title, fixed: true });
 
-/** "1.5 packs", "-2 litres": the figure with the unit it is counted in. */
-function quantity(amount: unknown, one: unknown, many: unknown): string {
-  const n = Number(amount);
-  const figure = Number.isFinite(n) ? String(Number(n.toFixed(4))) : String(amount ?? "");
-  const unit = Math.abs(n) === 1 ? one : (many ?? one);
-  return unit ? `${figure} ${unit}` : figure;
-}
-/** "3 Nov 14:20", or the date alone when only the day is tracked. */
-function when(value: unknown, dateOnly = false): string {
-  const text = String(value ?? "");
-  if (!text) return "";
-  const time = text.slice(11, 16);
-  return dateOnly || !time || time === "00:00" ? shortDate(text) : `${shortDate(text)} ${time}`;
-}
+/** A journal row's amount with the unit names the row carries. */
+const booked = (r: Row) => quantity(r.amount, { name: r.qu_name, name_plural: r.qu_name_plural });
 function query(parameters: Record<string, string>): string {
   const pairs = Object.entries(parameters).filter(([, v]) => v && v !== "all");
   return pairs.length ? `?${pairs.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&")}` : "";
@@ -95,13 +84,13 @@ function JournalRow(p: {
   figure?: string;
   time: string;
   undone: boolean;
-  undoLabel?: string;
+  undoLabel?: Msg;
   confirming: boolean;
   busy: boolean;
   onUndo?: () => void;
   onKeep: () => void;
   onConfirm: () => void;
-  confirmText: string;
+  confirmText: Msg;
 }) {
   return (
     <View class="border-b border-border">
@@ -141,23 +130,17 @@ function JournalRow(p: {
         ) : null}
       </View>
       {p.confirming ? (
-        <View class="mb-3 rounded-lg bg-danger-soft px-3 py-2.5 gap-2 md:flex-row md:items-center md:justify-between">
-          <View class="flex-row items-center gap-2 flex-1 min-w-0">
-            <Icon name="alert" size={15} tint="destructive" />
-            <Text role="alert" class="text-sm text-foreground flex-1">
-              {p.confirmText}
-            </Text>
-          </View>
-          <View class="flex-row gap-2 justify-end">
-            <Action label="Keep it" quiet onPress={p.onKeep} />
-            <Action
-              label="Confirm undo"
-              danger
-              icon="undo"
-              disabled={p.busy}
-              onPress={p.onConfirm}
-            />
-          </View>
+        <View class="mb-3">
+          <Confirm
+            row
+            text={p.confirmText}
+            keep="Keep it"
+            confirm="Confirm undo"
+            icon="undo"
+            busy={p.busy}
+            onKeep={p.onKeep}
+            onConfirm={p.onConfirm}
+          />
         </View>
       ) : null}
     </View>
@@ -169,7 +152,7 @@ function ShowMore(p: { shown: number; total: number; onPress: () => void }) {
     <View class="flex-row items-center justify-between gap-3 pt-1">
       <Note>{t("Showing %s of %s", p.shown, p.total)}</Note>
       <Action
-        label={t("Show %s more", Math.min(PAGE, p.total - p.shown))}
+        label={["Show %s more", Math.min(PAGE, p.total - p.shown)]}
         quiet
         onPress={p.onPress}
       />
@@ -251,15 +234,15 @@ function StockJournal(p: { api: Api }) {
         </View>
       </View>
       <Feedback error={op.error()} success={op.success()} />
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       {loaded() ? <Subheading title="Stock bookings" detail={String(rows().length)} /> : null}
       {loaded() && !rows().length ? (
         <Empty
-          title={filtered() ? t("No matching bookings") : t("No bookings in this period")}
+          title={filtered() ? "No matching bookings" : "No bookings in this period"}
           detail={
             filtered()
-              ? t("Nothing in this period matches the product and type chosen.")
-              : t("Purchases, use, moves and counts are listed here as they happen.")
+              ? "Nothing in this period matches the product and type chosen."
+              : "Purchases, use, moves and counts are listed here as they happen."
           }
         >
           {filtered() ? (
@@ -290,25 +273,27 @@ function StockJournal(p: { api: Api }) {
               ]
                 .filter(Boolean)
                 .join(" · ")}
-              figure={quantity(r().amount, r().qu_name, r().qu_name_plural)}
+              figure={booked(r())}
               time={when(r().row_created_timestamp)}
               undone={Boolean(Number(r().undone))}
-              undoLabel={t(
-                "Undo %s %s",
-                typeLabel(r().transaction_type).toLowerCase(),
-                r().product_name ?? "",
-              ).trim()}
+              undoLabel={raw(
+                t(
+                  "Undo %s %s",
+                  typeLabel(r().transaction_type).toLowerCase(),
+                  r().product_name ?? "",
+                ).trim(),
+              )}
               onUndo={Number(r().undone) ? undefined : () => confirming.set(Number(r().id))}
               confirming={confirming() === Number(r().id)}
               busy={op.busy()}
               onKeep={() => confirming.set(null)}
-              confirmText={t(
+              confirmText={[
                 "Undo this booking of %s? Stock returns to how it was before it, and bookings made with it (such as both sides of a move) are undone too.",
                 r().product_name ?? t("this product"),
-              )}
+              ]}
               onConfirm={() =>
                 void op.run(async () => {
-                  await p.api.post(`/api/stock/bookings/${r().id}/undo`);
+                  await p.api.request(`/api/stock/bookings/${r().id}/undo`, "POST");
                   confirming.set(null);
                 }, "Booking undone.")
               }
@@ -389,7 +374,7 @@ function Summary(p: { api: Api }) {
           />
         </View>
       </View>
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       {loaded() && !rows().length ? (
         <Empty
           title="Nothing to total yet"
@@ -414,7 +399,7 @@ function Summary(p: { api: Api }) {
                 </Text>
               </View>
               <Text class="text-[15px] md:text-sm font-medium tabular-nums text-foreground">
-                {quantity(r().amount, r().qu_name, r().qu_name_plural)}
+                {booked(r())}
               </Text>
             </View>
           )}
@@ -454,25 +439,15 @@ function Spending(p: { api: Api }) {
         }),
         signal: s,
       }),
-      p.api.request<Row>("/api/system/config", "GET", undefined, s).catch(() => ({}) as Row),
+      // Without the configuration, totals show as plain figures.
+      systemConfig(p.api).catch(() => ({}) as Row),
     ]);
     return { report, currency: String(config.CURRENCY ?? "") };
   });
   const reload = () => {
     if (!invalid()) void state.refresh();
   };
-  const money = (value: number) => {
-    const currency = state.data()?.currency;
-    try {
-      if (currency) return value.toLocaleString(dateLocale(), { style: "currency", currency });
-    } catch {
-      // An unknown currency code falls back to a plain figure.
-    }
-    return value.toLocaleString(dateLocale(), {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    });
-  };
+  const spent = (value: number) => money(value, state.data()?.currency);
   const fallback = () =>
     group() === "store" ? t("No store") : group() === "productgroup" ? t("No group") : t("Product");
   const rows = () =>
@@ -539,16 +514,12 @@ function Spending(p: { api: Api }) {
         ) : null}
       </View>
       {invalid() ? <Note error>{t("Choose a start date on or before the end date.")}</Note> : null}
-      <LoadState
-        loading={state.loading() && !invalid()}
-        error={invalid() ? "" : state.error()}
-        retry={state.refresh}
-      />
+      {invalid() ? null : <LoadState of={state} />}
       {loaded() ? (
         <View class="flex-row items-baseline justify-between gap-3">
           <Subheading title="Total spent" detail={`${shortDate(start())} – ${shortDate(end())}`} />
           <Text class="text-[22px] font-semibold tabular-nums text-foreground">
-            {money(total())}
+            {spent(total())}
           </Text>
         </View>
       ) : null}
@@ -580,7 +551,7 @@ function Spending(p: { api: Api }) {
                   ) : null}
                 </View>
                 <Text class="text-[15px] md:text-sm font-medium tabular-nums text-foreground">
-                  {money(r().total)}
+                  {spent(r().total)}
                 </Text>
                 <Text class="w-12 text-right text-[13px] tabular-nums text-muted-foreground">
                   {total() > 0 ? `${Math.round((r().total / total()) * 100)}%` : ""}
@@ -642,7 +613,7 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
         />
         <View class="md:w-64">
           <Choice
-            label={chore ? t("Chore") : t("Battery")}
+            label={chore ? "Chore" : "Battery"}
             value={record()}
             items={[
               all(chore ? t("All chores") : t("All batteries")),
@@ -659,20 +630,17 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
         </View>
       </View>
       <Feedback error={op.error()} success={op.success()} />
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       {loaded() ? (
-        <Subheading
-          title={chore ? t("Completions") : t("Charges")}
-          detail={String(rows().length)}
-        />
+        <Subheading title={chore ? "Completions" : "Charges"} detail={String(rows().length)} />
       ) : null}
       {loaded() && !rows().length ? (
         <Empty
-          title={chore ? t("No chores done in this period") : t("No charges in this period")}
+          title={chore ? "No chores done in this period" : "No charges in this period"}
           detail={
             chore
-              ? t("Each time a chore is done or skipped, it is listed here.")
-              : t("Each time a battery is charged, it is listed here.")
+              ? "Each time a chore is done or skipped, it is listed here."
+              : "Each time a battery is charged, it is listed here."
           }
         />
       ) : null}
@@ -698,8 +666,8 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
               undone={Boolean(Number(r().undone))}
               undoLabel={
                 chore
-                  ? t("Undo completion of %s", r().record_name ?? noun)
-                  : t("Undo charge of %s", r().record_name ?? noun)
+                  ? ["Undo completion of %s", r().record_name ?? noun]
+                  : ["Undo charge of %s", r().record_name ?? noun]
               }
               onUndo={Number(r().undone) ? undefined : () => confirming.set(Number(r().id))}
               confirming={confirming() === Number(r().id)}
@@ -707,26 +675,22 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
               onKeep={() => confirming.set(null)}
               confirmText={
                 chore
-                  ? t(
+                  ? [
                       "Undo this completion of %s? Its next due date is worked out again.",
                       r().record_name ?? t("this chore"),
-                    )
-                  : t(
+                    ]
+                  : [
                       "Undo this charge of %s? Its next charge date is worked out again.",
                       r().record_name ?? t("this battery"),
-                    )
+                    ]
               }
               onConfirm={() =>
                 void op.run(
                   async () => {
-                    await p.api.post(
-                      chore
-                        ? `/api/chores/executions/${r().id}/undo`
-                        : `/api/batteries/charge-cycles/${r().id}/undo`,
-                    );
+                    await p.api.request(chore ? undoExecution(r().id) : undoCharge(r().id), "POST");
                     confirming.set(null);
                   },
-                  chore ? t("Completion undone.") : t("Charge undone."),
+                  chore ? "Completion undone." : "Charge undone.",
                 )
               }
             />
