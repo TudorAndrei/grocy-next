@@ -481,7 +481,7 @@ function Keys(p: { api: Api }) {
           <View class="gap-4">
             <Note>{t("Copy this key now. It will not be shown again.")}</Note>
             <Surface>
-              <Text accessibilityLabel="New API key" class="text-sm text-foreground font-mono">
+              <Text accessibilityLabel={t("New API key")} class="text-sm text-foreground font-mono">
                 {created()!}
               </Text>
             </Surface>

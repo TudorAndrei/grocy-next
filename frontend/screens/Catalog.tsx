@@ -403,7 +403,7 @@ export function Catalog(p: { api: Api }) {
         /* Phone: one row names the current type and opens the same list. */
         <View class="gap-2">
           <Button
-            accessibilityLabel="Record type"
+            accessibilityLabel={t("Record type")}
             selected={picking()}
             onPress={() => picking.set(!picking())}
             class={`min-h-12 px-3 flex-row items-center gap-3 rounded-lg border border-input bg-card active:bg-accent ${focusRing}`}

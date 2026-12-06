@@ -795,7 +795,6 @@ function FileValue(p: {
     );
   const open = () =>
     op.run(async () => openOutside(await p.api.downloadUrl(path())), "", { write: false });
-  const noun = p.image ? "image" : "file";
   return (
     <View class="gap-2">
       <Text class="text-[13px] font-medium text-muted-foreground">{p.label}</Text>
@@ -806,7 +805,9 @@ function FileValue(p: {
           class="w-full h-40 rounded-xl border border-border bg-secondary"
         />
       ) : null}
-      <Note>{p.value ? fieldFile(p.value).name : t("No %s yet.", noun)}</Note>
+      <Note>
+        {p.value ? fieldFile(p.value).name : p.image ? t("No image yet.") : t("No file yet.")}
+      </Note>
       <View class="flex-row flex-wrap gap-2">
         {p.value && !p.image ? (
           <Action
@@ -817,14 +818,23 @@ function FileValue(p: {
           />
         ) : null}
         <Action
-          label={p.value ? ["Replace %s: %s", noun, p.label] : ["Add %s: %s", noun, p.label]}
+          label={[
+            p.image
+              ? p.value
+                ? "Replace image: %s"
+                : "Add image: %s"
+              : p.value
+                ? "Replace file: %s"
+                : "Add file: %s",
+            p.label,
+          ]}
           icon={p.value ? "pencil" : "plus"}
           disabled={op.busy()}
           onPress={() => void choose()}
         />
         {p.value ? (
           <Action
-            label={["Remove %s: %s", noun, p.label]}
+            label={[p.image ? "Remove image: %s" : "Remove file: %s", p.label]}
             icon="trash"
             quiet
             disabled={op.busy()}

@@ -73,13 +73,14 @@ const statuses: { value: string; title: string; short?: string; test: (r: Row) =
 ];
 /** Statuses that earn a segment while they have products in them. */
 const urgent = ["attention", "overdue", "expired", "due", "low"];
+/** Each sort, and how the line under the filters names it. */
 const sorts = [
-  { value: "urgency", title: "Urgency" },
-  { value: "name", title: "Product name" },
-  { value: "due", title: "Best-before date" },
-  { value: "quantity", title: "Stock quantity" },
+  { value: "urgency", title: "Urgency", by: "by urgency" },
+  { value: "name", title: "Product name", by: "by product name" },
+  { value: "due", title: "Best-before date", by: "by best-before date" },
+  { value: "quantity", title: "Stock quantity", by: "by stock quantity" },
 ];
-const sortTitle = (value: string) => sorts.find((s) => s.value === value)?.title.toLowerCase();
+const sortedBy = (value: string) => t(sorts.find((s) => s.value === value)?.by ?? "");
 
 /** The best-before cell of a product in stock: no date, never due, or a date. */
 const bestBefore = (r: Row): { kind: "none" | "never" | "date"; text: string } | null => {
@@ -516,7 +517,7 @@ export function Stock(p: { api: Api }) {
                 </Text>
               ) : null}
               <Button
-                accessibilityLabel="Filter and sort"
+                accessibilityLabel={t("Filter and sort")}
                 onPress={() => filtering.set(true)}
                 class={`shrink-0 min-h-11 md:min-h-8 px-2.5 flex-row gap-1.5 items-center rounded-lg hover:bg-accent active:bg-accent ${focusRing}`}
               >
@@ -529,12 +530,12 @@ export function Stock(p: { api: Api }) {
             {narrowed() || sort() !== "urgency" ? (
               <View class="flex-row flex-wrap items-center gap-x-2 min-h-8">
                 <Text style={{ numberOfLines: 1 }} class="shrink min-w-0 text-[13px] text-ink-soft">
-                  {[narrowedLabel(), sort() !== "urgency" ? `by ${sortTitle(sort())}` : ""]
+                  {[narrowedLabel(), sort() !== "urgency" ? sortedBy(sort()) : ""]
                     .filter(Boolean)
                     .join(" · ")}
                 </Text>
                 <Button
-                  accessibilityLabel="Clear filters"
+                  accessibilityLabel={t("Clear filters")}
                   onPress={() => {
                     filterLocation.set("");
                     filterGroup.set("");
