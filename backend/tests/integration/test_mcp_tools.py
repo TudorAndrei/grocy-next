@@ -5,6 +5,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+RECIPES, MEALPLAN, STOCK = 9, 23, 7
+
 
 class Tools:
     def __init__(self, client: TestClient, headers: dict[str, str]) -> None:
@@ -234,6 +236,23 @@ def test_new_tools_deny_a_user_without_the_permission(
     response = Tools(client, headers).raw(tool, **DENIED_CALLS[tool])
     assert response.status_code == 403, response.text
     assert response.json()["error_code"] == "forbidden"
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "permission"),
+    [
+        ("recipe_nutrition_totals", {"recipe_id": 1}, RECIPES),
+        ("meal_plan_nutrition_totals", {"start": "2030-01-01", "end": "2030-01-02"}, MEALPLAN),
+    ],
+)
+def test_nutrition_totals_tools_need_stock_like_the_http_routes(
+    client: TestClient, user_headers, tool: str, arguments: dict[str, Any], permission: int
+) -> None:
+    without_stock = Tools(client, user_headers([permission])).raw(tool, **arguments)
+    assert without_stock.status_code == 403, without_stock.text
+    assert (
+        Tools(client, user_headers([permission, STOCK])).raw(tool, **arguments).status_code == 200
+    )
 
 
 def test_new_tools_run_as_the_calling_users_granted_permissions(

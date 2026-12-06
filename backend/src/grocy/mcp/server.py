@@ -35,7 +35,8 @@ async def dispatch(session, actor: Actor, name: str, arguments: dict[str, Any]) 
         raise GrocyError("MCP is disabled", status_code=503)
     if (tool := tools.TOOLS.get(name)) is None:
         raise NotFoundError(f"Unknown MCP tool '{name}'")
-    actor.require(tool.permission)
+    for permission in tool.permissions:
+        actor.require(permission)
     try:
         args = _arguments_model(name).model_validate(arguments).model_dump()
     except ValidationError as exc:

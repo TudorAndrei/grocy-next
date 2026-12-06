@@ -37,7 +37,7 @@ from grocy.domains.stock.undo import undo_booking, undo_transaction
 @dataclass(frozen=True, slots=True)
 class Tool:
     function: Callable[..., Awaitable[Any]]
-    permission: str
+    permissions: tuple[str, ...]
     write: bool
 
 
@@ -45,11 +45,11 @@ class Tool:
 TOOLS: dict[str, Tool] = {}
 
 
-def tool[F: FunctionType](permission: str, *, write: bool = False) -> Callable[[F], F]:
-    """Register an MCP tool with the permission it needs and whether it writes."""
+def tool[F: FunctionType](*permissions: str, write: bool = False) -> Callable[[F], F]:
+    """Register an MCP tool with all permissions it needs (as its v2 route) and if it writes."""
 
     def register(function: F) -> F:
-        TOOLS[function.__name__] = Tool(function, permission, write)
+        TOOLS[function.__name__] = Tool(function, permissions, write)
         return function
 
     return register
@@ -343,7 +343,7 @@ async def meal_plan_add(
     return _meal_entry(entry)
 
 
-@tool("RECIPES_MEALPLAN")
+@tool("STOCK", "RECIPES_MEALPLAN")
 async def meal_plan_nutrition_totals(session: AsyncSession, start: str, end: str) -> dict[str, Any]:
     """Sum nutrition over meal plan entries from start to end (ISO dates, inclusive).
 
@@ -421,7 +421,7 @@ async def recipe_fulfillment(
     )
 
 
-@tool("RECIPES")
+@tool("STOCK", "RECIPES")
 async def recipe_nutrition_totals(
     session: AsyncSession,
     recipe_id: int,

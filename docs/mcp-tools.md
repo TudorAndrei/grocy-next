@@ -22,7 +22,7 @@ The custom bridge stays for simple clients. `GET /api/v2/mcp/tools` lists the to
 
 ## Catalog
 
-Permissions are the Grocy permission names. A user with the `ADMIN` permission can use every tool.
+Permissions are the Grocy permission names. A tool with two permissions needs both, as its v2 route does. A user with the `ADMIN` permission can use every tool.
 
 | Tool | Write? | Permission | Purpose |
 |---|---|---|---|
@@ -46,8 +46,8 @@ Permissions are the Grocy permission names. A user with the `ADMIN` permission c
 | `recipes_search` | No | `RECIPES` | Search recipes by name. |
 | `recipe_fulfillment` | No | `RECIPES` | Report if stock covers a recipe, per ingredient. |
 | `recipe_consume` | Yes | `STOCK_CONSUME` | Consume the stock a recipe needs. |
-| `recipe_nutrition_totals` | No | `RECIPES` | Nutrition totals of a recipe (see below). |
-| `meal_plan_nutrition_totals` | No | `RECIPES_MEALPLAN` | Nutrition totals of a date range (see below). |
+| `recipe_nutrition_totals` | No | `STOCK` and `RECIPES` | Nutrition totals of a recipe (see below). |
+| `meal_plan_nutrition_totals` | No | `STOCK` and `RECIPES_MEALPLAN` | Nutrition totals of a date range (see below). |
 | `shopping_lists_list` | No | `SHOPPINGLIST` | List shopping lists with id, name, and item count. |
 | `shopping_list_get` | No | `SHOPPINGLIST` | Get a list with its items. |
 | `shopping_list_add` | Yes | `SHOPPINGLIST_ITEMS_ADD` | Add a product to a list. |
