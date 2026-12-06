@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from decimal import ROUND_CEILING, Decimal
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select, text
@@ -367,11 +367,6 @@ class RecipesService:
         grouped: dict[int, dict] = {}
         for pos in await ingredients.expanded_positions(self.session, recipe, scale):
             product = await self.products.get(pos["product_id"])
-            rounded = (
-                pos["amount"].to_integral_value(rounding=ROUND_CEILING)
-                if pos["round_up"]
-                else pos["amount"]
-            )
             try:
                 factor = await self.units.convert(
                     Decimal("1"), pos["qu_id"], product.qu_id_stock, product_id=product.id
@@ -382,7 +377,7 @@ class RecipesService:
                 factor = Decimal("1")
             if not pos["only_check_single_unit_in_stock"]:
                 factor = Decimal("1")
-            amount = rounded * factor
+            amount = pos["rounded_amount"] * factor
             check = (
                 Decimal("0")
                 if pos["not_check_stock_fulfillment"]
@@ -436,11 +431,7 @@ class RecipesService:
             if product.id in (excluded_product_ids or []) or pos["not_check_stock_fulfillment"]:
                 continue
             available, _ = await self._available_and_price(product.id)
-            amount = (
-                pos["amount"].to_integral_value(rounding=ROUND_CEILING)
-                if pos["round_up"]
-                else pos["amount"]
-            )
+            amount = pos["rounded_amount"]
             if pos["only_check_single_unit_in_stock"] and available > 0:
                 continue
             missing = max(Decimal("0"), amount - available)

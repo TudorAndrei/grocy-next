@@ -1,6 +1,6 @@
 """Recipe ingredients with nested recipes, scaled to a number of servings."""
 
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,6 +35,8 @@ async def scaled_ingredients(
 
 
 async def expanded_positions(session: AsyncSession, recipe: Recipe, factor: Decimal) -> list[dict]:
+    """Each ingredient scaled by factor. rounded_amount is the amount that stock must
+    hold: rounded up to a whole number for an ingredient marked round_up."""
     positions: list[dict] = []
     await _collect_positions(session, recipe, factor, positions, stack=set())
     return positions
@@ -52,12 +54,15 @@ async def _collect_positions(
         raise GrocyError("recipe nesting cycle detected", code="recipe_cycle")
     stack.add(recipe.id)
     for pos in recipe.positions:
+        amount = Decimal(pos.amount) * factor
         out.append(
             {
                 "product_id": pos.product_id,
-                "amount": Decimal(pos.amount) * factor,
+                "amount": amount,
+                "rounded_amount": (
+                    amount.to_integral_value(rounding=ROUND_CEILING) if pos.round_up else amount
+                ),
                 "qu_id": pos.qu_id,
-                "round_up": bool(pos.round_up),
                 "price_factor": Decimal(pos.price_factor),
                 "only_check_single_unit_in_stock": pos.only_check_single_unit_in_stock,
                 "not_check_stock_fulfillment": bool(
