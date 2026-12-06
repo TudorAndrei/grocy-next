@@ -3,32 +3,19 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.db import rows as db
+from grocy.domains.products import lookups
 from grocy.domains.stock.barcode_lookup import barcode_lookup_plugin_name
 from grocy.domains.units.service import PICKER_COLUMNS, UnitsService
 
 
 async def consume_editor(session: AsyncSession) -> dict:
-
     return {
         "barcode_lookup_plugin_name": await barcode_lookup_plugin_name(),
         # Consume includes no-own-stock parents and uses the native binary name order.
-        "products": await db.rows(
-            session,
-            "SELECT id,name,qu_id_stock,qu_id_purchase FROM products "
-            "WHERE active=1 AND id IN "
-            "(SELECT product_id FROM stock_current WHERE amount_aggregated>0) ORDER BY name",
-        ),
-        "locations": await db.rows(
-            session, "SELECT id,name,is_freezer FROM locations ORDER BY name COLLATE NOCASE"
-        ),
-        "units": await db.rows(
-            session,
-            "SELECT id,name,name_plural,plural_forms FROM quantity_units "
-            "ORDER BY name COLLATE NOCASE",
-        ),
-        "barcodes": await db.rows(
-            session, "SELECT product_id,barcodes FROM product_barcodes_comma_separated"
-        ),
+        "products": await lookups.product_choices(session, in_stock_only=True, binary_order=True),
+        "locations": await lookups.location_choices(session, active_only=False),
+        "units": await lookups.unit_choices(session, active_only=False),
+        "barcodes": await lookups.product_barcodes(session),
         # Keep saved order, factor text, unit names, and disconnected rows intact.
         "conversions": await UnitsService(session).cached_conversions(columns=PICKER_COLUMNS),
         "recipes": await db.rows(

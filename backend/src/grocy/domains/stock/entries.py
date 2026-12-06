@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from grocy.core.errors import NotFoundError
 from grocy.db import rows as db
 from grocy.domains.custom_data import service as custom_data
+from grocy.domains.products import lookups
 from grocy.domains.stock.journal import JournalChoice
 
 
@@ -71,13 +72,8 @@ async def entry_editor(session: AsyncSession, entry_id: int | str) -> dict:
 
     return {
         "entry": dict(entry),
-        "locations": await db.rows(
-            session, "SELECT id,name FROM locations WHERE active=1 ORDER BY name COLLATE NOCASE"
-        ),
-        "stores": await db.rows(
-            session,
-            "SELECT id,name FROM shopping_locations WHERE active=1 ORDER BY name COLLATE NOCASE",
-        ),
+        "locations": await lookups.active_choices(session, "locations"),
+        "stores": await lookups.active_choices(session, "shopping_locations"),
         "fields": await custom_data.fields(session, "stock", columns=custom_data.EDITOR_COLUMNS),
         "values": await custom_data.values(session, "stock", entry["stock_id"]),
     }
@@ -111,11 +107,8 @@ async def entries_view(session: AsyncSession) -> EntriesView:
         row.product_values = product_values.saved(row.product_id)
         row.stock_values = stock_values.saved(row.stock_id)
 
-    async def choices(table: str) -> list[JournalChoice]:
-        result = await session.execute(
-            text(f"SELECT id,name FROM {table} WHERE active=1 ORDER BY name COLLATE NOCASE")
-        )
-        return [JournalChoice(**row) for row in result.mappings()]
+    async def choices(table: lookups.ChoiceTable) -> list[JournalChoice]:
+        return [JournalChoice(**row) for row in await lookups.active_choices(session, table)]
 
     return EntriesView(
         rows=rows,

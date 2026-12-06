@@ -2,34 +2,18 @@
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.db import rows as db
+from grocy.domains.products import lookups
 from grocy.domains.stock.barcode_lookup import barcode_lookup_plugin_name
 from grocy.domains.units.service import PICKER_COLUMNS, UnitsService
 
 
 async def transfer_editor(session: AsyncSession) -> dict:
-
     return {
         "barcode_lookup_plugin_name": await barcode_lookup_plugin_name(),
-        "products": await db.rows(
-            session,
-            "SELECT id,name,qu_id_stock,qu_id_purchase FROM products "
-            "WHERE active=1 AND no_own_stock=0 AND id IN "
-            "(SELECT product_id FROM stock_current WHERE amount_aggregated>0) "
-            "ORDER BY name COLLATE NOCASE",
-        ),
-        "locations": await db.rows(
-            session,
-            "SELECT id,name,is_freezer FROM locations WHERE active=1 ORDER BY name COLLATE NOCASE",
-        ),
-        "units": await db.rows(
-            session,
-            "SELECT id,name,name_plural,plural_forms FROM quantity_units "
-            "WHERE active=1 ORDER BY name COLLATE NOCASE",
-        ),
-        "barcodes": await db.rows(
-            session, "SELECT product_id,barcodes FROM product_barcodes_comma_separated"
-        ),
+        "products": await lookups.product_choices(session, own_stock_only=True, in_stock_only=True),
+        "locations": await lookups.location_choices(session, active_only=True),
+        "units": await lookups.unit_choices(session, active_only=True),
+        "barcodes": await lookups.product_barcodes(session),
         # Do not regenerate, filter, sort, or coerce this saved cache. The native
         # amount picker uses the first matching row and the saved unit names.
         "conversions": await UnitsService(session).cached_conversions(columns=PICKER_COLUMNS),

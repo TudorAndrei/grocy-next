@@ -1,11 +1,16 @@
 """Rows and filter choices from the pinned stock journal view."""
 
+from collections.abc import Awaitable
+from typing import Any
+
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.php import filter_int
+from grocy.db import rows as db
 from grocy.domains.custom_data import service as custom_data
+from grocy.domains.products import lookups
 from grocy.domains.stock.types import TransactionType
 
 TRANSACTION_TYPES = sorted(
@@ -16,6 +21,14 @@ TRANSACTION_TYPES = sorted(
 class JournalChoice(BaseModel):
     id: int
     name: str | None
+
+
+async def _choices(rows: Awaitable[list[dict[str, Any]]]) -> list[JournalChoice]:
+    return [JournalChoice(**row) for row in await rows]
+
+
+async def _users(session: AsyncSession) -> list[dict[str, Any]]:
+    return await db.rows(session, "SELECT id,display_name AS name FROM users_dto")
 
 
 class JournalRow(BaseModel):
@@ -88,14 +101,10 @@ async def journal_summary(
         parameters,
     )
     rows = [JournalSummaryRow(**row) for row in result.mappings()]
-    products = await session.execute(
-        text("SELECT id,name FROM products WHERE active=1 ORDER BY name COLLATE NOCASE")
-    )
-    users = await session.execute(text("SELECT id,display_name AS name FROM users_dto"))
     return JournalSummaryView(
         rows=rows,
-        products=[JournalChoice(**row) for row in products.mappings()],
-        users=[JournalChoice(**row) for row in users.mappings()],
+        products=await _choices(lookups.active_choices(session, "products")),
+        users=await _choices(_users(session)),
         transaction_types=TRANSACTION_TYPES,
     )
 
@@ -124,16 +133,12 @@ async def journal_view(
     for row in rows:
         row.custom_values = values.saved(row.stock_id)
 
-    async def choices(statement: str) -> list[JournalChoice]:
-        result = await session.execute(text(statement))
-        return [JournalChoice(**row) for row in result.mappings()]
-
     return JournalView(
         rows=rows,
-        products=await choices(
-            "SELECT id,name FROM products WHERE active=1 ORDER BY name COLLATE NOCASE"
+        products=await _choices(lookups.active_choices(session, "products")),
+        locations=await _choices(
+            db.rows(session, "SELECT id,name FROM locations ORDER BY name COLLATE NOCASE")
         ),
-        locations=await choices("SELECT id,name FROM locations ORDER BY name COLLATE NOCASE"),
-        users=await choices("SELECT id,display_name AS name FROM users_dto"),
+        users=await _choices(_users(session)),
         transaction_types=TRANSACTION_TYPES,
     )

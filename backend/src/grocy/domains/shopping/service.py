@@ -18,6 +18,7 @@ from grocy.db.models.catalog import Product
 from grocy.db.models.shopping import ShoppingList, ShoppingListItem
 from grocy.domains.content_editor import editor_document
 from grocy.domains.custom_data import service as custom_data
+from grocy.domains.products import lookups
 from grocy.domains.products.service import ProductsService
 from grocy.domains.stock import records
 from grocy.domains.stock.barcode_lookup import barcode_lookup_plugin_name
@@ -113,16 +114,8 @@ class ShoppingService:
             "list": shopping,
             "items": items,
             "lists": lists,
-            "products": await db.rows(
-                self.session,
-                "SELECT id,name,qu_id_stock,qu_id_purchase FROM products "
-                "WHERE active=1 ORDER BY name COLLATE NOCASE",
-            ),
-            "units": await db.rows(
-                self.session,
-                "SELECT id,name,name_plural,plural_forms FROM quantity_units "
-                "ORDER BY name COLLATE NOCASE",
-            ),
+            "products": await lookups.product_choices(self.session),
+            "units": await lookups.unit_choices(self.session, active_only=False),
             "notes_document": await run_in_threadpool(
                 notes_editor, (shopping["description"] or "") if shopping else "", locale
             ),
@@ -164,19 +157,9 @@ class ShoppingService:
             "item": item,
             "barcode_lookup_plugin_name": await barcode_lookup_plugin_name(),
             "lists": await self.lists(),
-            "products": await db.rows(
-                self.session,
-                "SELECT id,name,qu_id_stock,qu_id_purchase FROM products "
-                "WHERE active=1 ORDER BY name COLLATE NOCASE",
-            ),
-            "units": await db.rows(
-                self.session,
-                "SELECT id,name,name_plural,plural_forms FROM quantity_units "
-                "WHERE active=1 ORDER BY name COLLATE NOCASE",
-            ),
-            "barcodes": await db.rows(
-                self.session, "SELECT product_id,barcodes FROM product_barcodes_comma_separated"
-            ),
+            "products": await lookups.product_choices(self.session),
+            "units": await lookups.unit_choices(self.session, active_only=True),
+            "barcodes": await lookups.product_barcodes(self.session),
             "conversions": await UnitsService(self.session).cached_conversions(
                 columns=PICKER_COLUMNS
             ),

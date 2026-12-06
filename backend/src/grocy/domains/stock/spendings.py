@@ -7,6 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.php import is_iso_date
+from grocy.domains.products import lookups
 
 Grouping = Literal["product", "productgroup", "store"]
 
@@ -76,11 +77,9 @@ async def spendings_view(
         ),
         parameters,
     )
-    groups = await session.execute(
-        text("SELECT id,name FROM product_groups WHERE active=1 ORDER BY name COLLATE NOCASE")
-    )
+    groups = await lookups.active_choices(session, "product_groups")
     return SpendingsView(
         group_by=grouping,
         rows=[SpendingRow(**row) for row in result.mappings()],
-        product_groups=[SpendingGroup(**row) for row in groups.mappings()],
+        product_groups=[SpendingGroup(**row) for row in groups],
     )

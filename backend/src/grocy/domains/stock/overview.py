@@ -8,6 +8,7 @@ from grocy.compatibility.php import php_string
 from grocy.compatibility.sanitizer import render_html
 from grocy.core.php_values import truthy
 from grocy.domains.custom_data import service as custom_data
+from grocy.domains.products import lookups
 from grocy.domains.stock.journal import JournalChoice
 from grocy.domains.stock.quantity_label import catalog_quantity_label, quantity_label
 from grocy.domains.system.service import localization
@@ -90,11 +91,8 @@ async def overview_view(session: AsyncSession, user_id: int, locale: str) -> Ove
         row["product_description"] = render_html(row["product_description"] or "")
         row["product_values"] = values.for_fields(row["product_id"], field_names)
 
-    async def choices(table: str) -> list[JournalChoice]:
-        result = await session.execute(
-            text(f"SELECT id,name FROM {table} WHERE active=1 ORDER BY name COLLATE NOCASE")
-        )
-        return [JournalChoice(**row) for row in result.mappings()]
+    async def choices(table: lookups.ChoiceTable) -> list[JournalChoice]:
+        return [JournalChoice(**row) for row in await lookups.active_choices(session, table)]
 
     locations = await choices("locations")
     names = {location.id: location.name for location in locations}

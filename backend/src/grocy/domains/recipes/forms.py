@@ -8,6 +8,7 @@ from grocy.compatibility.sanitizer import render_html
 from grocy.core.errors import NotFoundError
 from grocy.db import rows as db
 from grocy.domains.custom_data import service as custom_data
+from grocy.domains.products import lookups
 from grocy.domains.stock.barcode_lookup import barcode_lookup_plugin_name
 from grocy.domains.units.service import UnitsService
 
@@ -61,7 +62,7 @@ async def recipe_ingredient_context(
         "products": await db.rows(
             session, "SELECT * FROM products" + active + " ORDER BY name COLLATE NOCASE"
         ),
-        "barcodes": await db.rows(session, "SELECT * FROM product_barcodes_comma_separated"),
+        "barcodes": await lookups.product_barcodes(session, columns="*"),
         "units": await db.rows(
             session, "SELECT * FROM quantity_units ORDER BY name COLLATE NOCASE"
         ),
