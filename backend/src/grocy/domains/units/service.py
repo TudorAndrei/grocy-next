@@ -20,8 +20,14 @@ class UnitsService:
 
     The cached_* reads return Grocy's stored resolution
     (cache__quantity_unit_conversions_resolved), which Grocy's pages and printers
-    use. convert() resolves for the v2 API and falls back to the product factor
-    and a search over direct conversions when no resolved row exists.
+    use. convert() serves the v2 API and MCP with this rule, first match wins:
+
+    1. the same unit: no conversion;
+    2. the live resolved factor of the product (quantity_unit_conversions_resolved);
+    3. the product's purchase and stock units without a conversion: factor 1, as
+       Grocy's products_view reads IFNULL(factor, 1.0);
+    4. a search over the direct conversions of the product and the global ones;
+    5. else a missing_conversion error.
     """
 
     def __init__(self, session: AsyncSession) -> None:
@@ -113,15 +119,11 @@ class UnitsService:
             if resolved is not None:
                 return Decimal(str(resolved))
             product = await self.session.get(Product, product_id)
-            if product is not None:
-                if from_qu_id == product.qu_id_purchase and to_qu_id == product.qu_id_stock:
-                    return Decimal(product.qu_factor_purchase_to_stock)
-                if (
-                    from_qu_id == product.qu_id_stock
-                    and to_qu_id == product.qu_id_purchase
-                    and product.qu_factor_purchase_to_stock != 0
-                ):
-                    return Decimal("1") / Decimal(product.qu_factor_purchase_to_stock)
+            if product is not None and {from_qu_id, to_qu_id} == {
+                product.qu_id_purchase,
+                product.qu_id_stock,
+            }:
+                return Decimal("1")
 
         edges = await self._conversion_edges(product_id=product_id)
         visited = {from_qu_id: Decimal("1")}
