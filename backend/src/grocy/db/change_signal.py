@@ -10,9 +10,9 @@ database itself waits for SQLite's own write lock until it times out.
 """
 
 import asyncio
+import fcntl
 import logging
 import os
-import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -22,15 +22,9 @@ from sqlalchemy import event
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import Session, SessionTransaction
 
-try:
-    import fcntl
-except ImportError:  # Windows has no flock; the release Linux runtime does.
-    fcntl = None
-
 _AUTHENTICATION_OPTION = "grocy_authentication_write"
 AUTHENTICATION_WRITE = {_AUTHENTICATION_OPTION: True}
 _STATE = "grocy_change_signal"
-_local_locks: dict[Path, threading.Lock] = {}
 _engines: WeakKeyDictionary[Engine, tuple[Path, float]] = WeakKeyDictionary()
 
 
@@ -64,7 +58,6 @@ class _Changes:
     discarded: int = 0
     savepoints: dict[SessionTransaction, tuple[int, int, int]] = field(default_factory=dict)
     descriptor: int | None = None
-    local_lock: threading.Lock | None = None
     previous: os.stat_result | None = None
     wal: tuple[int, int] | None = None
 
@@ -80,9 +73,6 @@ class _Changes:
         if self.descriptor is not None:
             os.close(self.descriptor)  # Closing also releases flock, including error paths.
             self.descriptor = None
-        if self.local_lock is not None:
-            self.local_lock.release()
-            self.local_lock = None
 
 
 class ChangeTrackedSession(Session):
@@ -92,19 +82,13 @@ class ChangeTrackedSession(Session):
 async def _acquire(changes: _Changes) -> None:
     try:
         async with asyncio.timeout(changes.timeout):
-            if fcntl is not None:
-                changes.descriptor = os.open(lock_path(changes.path), os.O_RDWR | os.O_CREAT, 0o666)
-                while True:
-                    try:
-                        fcntl.flock(changes.descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                        break
-                    except BlockingIOError:
-                        await asyncio.sleep(0.005)
-            else:
-                lock = _local_locks.setdefault(changes.path, threading.Lock())
-                while not lock.acquire(blocking=False):
+            changes.descriptor = os.open(lock_path(changes.path), os.O_RDWR | os.O_CREAT, 0o666)
+            while True:
+                try:
+                    fcntl.flock(changes.descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
                     await asyncio.sleep(0.005)
-                changes.local_lock = lock
         # SQL already owns SQLite's writer lock. A previous writer's publication
         # has now finished, so auth cannot restore an earlier business timestamp.
         changes.previous = changes.path.stat()
@@ -123,10 +107,6 @@ def _prepare(changes: _Changes) -> None:
 
 def install_change_signal(engine: Engine, path: Path, timeout: float) -> None:
     _engines[engine] = path, timeout
-    if fcntl is None:
-        logging.getLogger(__name__).warning(
-            "Cross-process database change locking is unavailable; use one application worker"
-        )
 
     @event.listens_for(engine, "before_cursor_execute")
     def before_statement(connection, _cursor, statement, _parameters, context, _many):
