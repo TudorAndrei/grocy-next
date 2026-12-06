@@ -10,7 +10,6 @@ STOCK, MASTER_DATA_EDIT = 7, 30
 
 @pytest.fixture(autouse=True)
 def _files_root(client: TestClient, configure, tmp_path: Path) -> Path:
-
     root = tmp_path / "files"
     configure(files_root=root)
     return root

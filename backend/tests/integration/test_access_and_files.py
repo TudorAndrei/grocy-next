@@ -6,9 +6,7 @@ from fastapi.testclient import TestClient
 
 @pytest.mark.parametrize("configuration", [{"mode": "dev"}, {"disable_auth": True}])
 def test_configured_authentication_bypass_uses_the_first_user(client, configure, configuration):
-
-    for name, value in configuration.items():
-        configure(**{name: value})
+    configure(**configuration)
     for headers in ({}, {"GROCY-API-KEY": "invalid"}):
         user = client.get("/api/user", headers=headers)
         assert user.status_code == 200, user.text
