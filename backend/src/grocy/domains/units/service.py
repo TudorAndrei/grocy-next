@@ -8,9 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.core.errors import GrocyError
 from grocy.db import rows as db
-from grocy.db.models.catalog import Product, QuantityUnit
+from grocy.db.models.catalog import Product
 from grocy.db.models.units import QuantityUnitConversion
-from grocy.db.types import database_time
 
 PICKER_COLUMNS = "product_id,from_qu_id,to_qu_id,factor,to_qu_name,to_qu_name_plural"
 _ALL_PRODUCTS = object()
@@ -155,14 +154,3 @@ class UnitsService:
                     (row.from_qu_id, Decimal("1") / Decimal(row.factor))
                 )
         return edges
-
-    def serialize_unit(self, unit: QuantityUnit) -> dict:
-        return {
-            "id": unit.id,
-            "name": unit.name,
-            "name_plural": unit.name_plural,
-            "description": unit.description,
-            "active": unit.active,
-            "plural_forms": unit.plural_forms,
-            "row_created_timestamp": database_time(unit.row_created_timestamp),
-        }
