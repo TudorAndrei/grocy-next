@@ -27,7 +27,7 @@ class InputPurifier:
         self,
         executable: str,
         *,
-        user_id: int | None = 1,
+        user_id: int = 1,
         datapath: Path | None = None,
     ) -> None:
         self.executable = executable
@@ -61,7 +61,7 @@ class InputPurifier:
                 f"date.timezone={server_timezone().key}",
                 str(Path(__file__).with_suffix(".php")),
                 self._cache.name,
-                str(self.user_id) if self.user_id is not None else "-",
+                str(self.user_id),
                 str(self.datapath or self._cache.name),
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
@@ -119,12 +119,8 @@ class InputPurifier:
         execute: StatementExecutor,
         arguments: dict[str, str] | None = None,
     ) -> dict[str, Any]:
-        # Grocy's current user is a PHP constant. Each action owns its request context.
-        worker = (
-            self
-            if self.user_id is None
-            else InputPurifier(self.executable, user_id=user_id, datapath=datapath)
-        )
+        # Grocy's current user is a PHP constant, so each action runs in its own worker.
+        worker = InputPurifier(self.executable, user_id=user_id, datapath=datapath)
         try:
             return await worker._request(
                 body,
@@ -144,8 +140,7 @@ class InputPurifier:
                 execute=execute,
             )
         finally:
-            if worker is not self:
-                await worker.close()
+            await worker.close()
 
     async def _request(
         self,
