@@ -8,7 +8,7 @@ from sqlalchemy.orm import selectinload
 
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.db.models.catalog import Product, ProductBarcode
-from grocy.domains.products.barcodes import parse_product_code
+from grocy.domains.codes.grocycode import parse_product_code
 
 
 class ProductsService:

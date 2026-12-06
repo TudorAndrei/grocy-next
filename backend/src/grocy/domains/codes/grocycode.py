@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from grocy.compatibility.php import php_string
+from grocy.core.errors import GrocyError
 
 PREFIX = "grcy"
 PRODUCT = "p"
@@ -30,6 +31,18 @@ def parse(text: str) -> Grocycode | None:
     if len(parts) < 3 or parts[0] != PREFIX:
         return None
     return Grocycode(parts[1], parts[2], tuple(parts[3:]))
+
+
+def parse_product_code(text: str) -> tuple[int, str | None] | None:
+    """The product id and optional stock id of a product Grocycode; None for other text."""
+    code = parse(text)
+    if code is None:
+        return None
+    if code.kind != PRODUCT:
+        raise GrocyError("The Grocycode does not identify a product")
+    if not code.identifier.isascii() or not code.identifier.isdigit() or int(code.identifier) <= 0:
+        return None
+    return int(code.identifier), code.extra[0] if code.extra else None
 
 
 def stock_entry(entry: dict[str, Any] | None) -> str:

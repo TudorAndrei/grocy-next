@@ -24,7 +24,7 @@ from grocy.compatibility.php import (
 from grocy.core.errors import GrocyError
 from grocy.core.php_values import empty, is_numeric, truthy
 from grocy.db.dates import parse_date
-from grocy.domains.products.barcodes import parse_product_code
+from grocy.domains.codes.grocycode import parse_product_code
 from grocy.domains.products.service import ProductsService
 from grocy.domains.shopping.service import DEFAULT_SHOPPING_LIST_ID
 from grocy.domains.stock.types import TransactionType
