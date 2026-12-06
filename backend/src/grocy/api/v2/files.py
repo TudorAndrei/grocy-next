@@ -5,7 +5,6 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from starlette.requests import Request as StarletteRequest
 
 from grocy.api.auth import CurrentActor
 from grocy.api.downloads import is_downloadable
@@ -73,9 +72,7 @@ async def create_download_link(
     """Return a path with a token that works for GET of exactly that path for 60 seconds."""
     if not is_downloadable(request.app, body.path):
         raise GrocyError("This path cannot be downloaded with a link", status_code=400)
-    path = body.path.split("?", 1)[0]
-    target = StarletteRequest({"type": "http", "method": "GET", "path": path, "headers": []})
-    actor.require(request_permission(target, actor.user_id))
+    actor.require(request_permission(body.path.split("?", 1)[0], user_id=actor.user_id))
     token, expires = download_links.issue(actor.user_id, body.path)
     separator = "&" if "?" in body.path else "?"
     return DownloadLink(

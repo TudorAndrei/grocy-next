@@ -2,7 +2,7 @@ from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from grocy.api.legacy_http import application_scope
-from grocy.core.routing import is_next_api
+from grocy.core.routing import API_ROOT, is_next_api
 
 _GROCY_CORS = (
     (b"access-control-allow-origin", b"*"),
@@ -17,7 +17,7 @@ class GrocyCorsHeadersMiddleware:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         path = application_scope(scope).get("path", "")
-        api = path.startswith("/api")
+        api = path.startswith(API_ROOT)
         named_file = path.startswith("/files/")
         native_auth = path in {"/login", "/logout"}
         if scope["type"] != "http" or not (api or named_file or native_auth):

@@ -6,11 +6,14 @@ from dataclasses import dataclass
 from starlette.requests import HTTPConnection
 
 from grocy.compatibility.php import loose_equals, php_error
-from grocy.core.actor import Actor
+from grocy.core.actor import Actor, PermissionDenied
 from grocy.core.errors import GrocyError
 from grocy.core.request_context import api_path
+from grocy.core.routing import API_PREFIX, MCP_PATH, READ_METHODS, V2_PREFIX
 
-_READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+# Rule paths are relative to /api/.
+_V2 = V2_PREFIX.removeprefix(API_PREFIX)
+_MCP = MCP_PATH.removeprefix(API_PREFIX)
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,11 +25,11 @@ class _Target:
 
     @property
     def write(self) -> bool:
-        return self.method not in _READ_METHODS
+        return self.method not in READ_METHODS
 
     @property
     def legacy(self) -> bool:
-        return not self.path.startswith("v2/")
+        return not self.path.startswith(_V2)
 
     @property
     def entity(self) -> str:
@@ -118,7 +121,7 @@ _OBJECT_GROUPS = {
 }
 
 _RULES: tuple[_Rule, ...] = (
-    _rule("", "v2/mcp", "v2/files/", "v2/user/settings", "user/settings", "files/", "system"),
+    _rule("", _MCP, "v2/files/", "v2/user/settings", "user/settings", "files/", "system"),
     _rule("", path="user"),
     _rule("ADMIN", "v2/api-keys"),
     _rule("ADMIN", "users", actions={"permissions"}, denied=_json_403),
@@ -199,28 +202,28 @@ _RULES: tuple[_Rule, ...] = (
 )
 
 
-def _target(request: HTTPConnection, user_id: int | None) -> _Target:
-    path = api_path(request).removeprefix("/api/")
-    return _Target(path, path.rsplit("/", 1)[-1], request.scope["method"], user_id)
+def _target(path: str, method: str, user_id: int | None) -> _Target:
+    path = path.removeprefix(API_PREFIX)
+    return _Target(path, path.rsplit("/", 1)[-1], method, user_id)
 
 
 def _match(target: _Target) -> _Rule:
     return next(rule for rule in _RULES if rule.matches(target))
 
 
-def request_permission(request: HTTPConnection, user_id: int | None = None) -> str:
-    return _match(_target(request, user_id)).permission
+def request_permission(path: str, *, method: str = "GET", user_id: int | None = None) -> str:
+    """The permission that a request to an application path needs."""
+    return _match(_target(path, method, user_id)).permission
 
 
 def require_request_permission(request: HTTPConnection, actor: Actor) -> None:
-    target = _target(request, actor.user_id)
+    target = _target(api_path(request), request.scope["method"], actor.user_id)
     rule = _match(target)
     try:
         actor.require(rule.permission)
-    except GrocyError:
-        message = f"Permission missing: {rule.permission}"
+    except PermissionDenied as denied:
         if rule.denied is not None:
-            raise rule.denied(message) from None
+            raise rule.denied(denied.grocy_message) from None
         if target.legacy:
-            raise php_error(message, status_code=403) from None
+            raise php_error(denied.grocy_message, status_code=403) from None
         raise

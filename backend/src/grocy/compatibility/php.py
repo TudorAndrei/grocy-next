@@ -12,7 +12,7 @@ from typing import Any
 from fastapi import Request, Response
 
 from grocy.compatibility.sanitizer import clean
-from grocy.core.actor import Actor
+from grocy.core.actor import Actor, PermissionDenied
 from grocy.core.errors import GrocyError
 from grocy.core.php_values import NUMBER, WHITESPACE, is_numeric, truthy
 
@@ -301,11 +301,13 @@ def is_iso_datetime(value: Any) -> bool:
 
 
 def require_permission(actor: Actor, permission: str, *, caught: bool = False) -> None:
-    if actor.is_admin or permission in actor.permissions:
-        return
-    if caught:
-        raise GrocyError(f"Permission missing: {permission}", code=None)
-    raise _failure(f"Permission missing: {permission}", 403, sys._getframe(1))
+    """Actor.require with Grocy's answer: 400 when the controller catches it, else 403."""
+    try:
+        actor.require(permission)
+    except PermissionDenied as denied:
+        if caught:
+            raise GrocyError(denied.grocy_message, code=None) from None
+        raise _failure(denied.grocy_message, 403, sys._getframe(1)) from None
 
 
 def _reject_constant(name: str) -> Any:

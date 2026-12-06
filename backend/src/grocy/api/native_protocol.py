@@ -17,7 +17,7 @@ from grocy.compatibility.values import decode_value
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, grocy_error_handler
 from grocy.core.request_context import bind_session, set_api_path
-from grocy.core.routing import is_next_api
+from grocy.core.routing import API_PREFIX, V2_ROOT, is_next_api
 from grocy.db.session import get_session_factory
 from grocy.db.session_info import set_native_user_defaults
 from grocy.domains.nutrition.cleanup import delete_product_nutrition
@@ -30,7 +30,13 @@ class NativeProtocol:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         path = scope.get("path", "")
         # PHP resolves its own base path, so a mounted legacy path is only known to contain /api/.
-        if scope["type"] != "http" or "/api/" not in path or is_next_api(path) or path == "/api/v2":
+        # Grocy has no /api/v2 route, so the v2 root stays with the application.
+        if (
+            scope["type"] != "http"
+            or API_PREFIX not in path
+            or is_next_api(path)
+            or path == V2_ROOT
+        ):
             await self.app(scope, receive, send)
             return
         runtime: NativeHttpRuntime = scope["app"].state.native_http.request(scope, receive, send)

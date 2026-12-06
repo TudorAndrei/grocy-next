@@ -10,10 +10,9 @@ from grocy.api.auth import authenticate_request
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, error_response
 from grocy.core.request_context import set_actor
+from grocy.core.routing import MCP_PATH
 from grocy.db.session import get_session_factory
 from grocy.mcp.server import create_mcp_server
-
-MCP_HTTP_PATH = "/api/v2/mcp"
 
 
 def _bearer_as_key(scope: Scope) -> Scope:
@@ -66,7 +65,7 @@ class _TrailingSlash:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         inner = dict(scope)
-        inner["root_path"] = scope.get("root_path", "") + MCP_HTTP_PATH
+        inner["root_path"] = scope.get("root_path", "") + MCP_PATH
         inner["path"] = scope["path"].rstrip("/") + "/"
         await self.app(inner, receive, send)
 
@@ -83,6 +82,6 @@ def create_mcp_http_app():
 def mcp_http_routes(mcp_app) -> list[Mount | Route]:
     gate = McpAuthGate(mcp_app)
     return [
-        Route(MCP_HTTP_PATH, _TrailingSlash(gate)),
-        Mount(MCP_HTTP_PATH, app=gate),
+        Route(MCP_PATH, _TrailingSlash(gate)),
+        Mount(MCP_PATH, app=gate),
     ]

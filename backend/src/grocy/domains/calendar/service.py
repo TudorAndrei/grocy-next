@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from grocy.compatibility.php import find, loose_equals, numeric_value, php_string
 from grocy.core.config import get_settings
 from grocy.core.php_values import empty, is_numeric
+from grocy.core.routing import CALENDAR_FEED_PATH
 from grocy.core.time import server_timestamp, server_timezone
 from grocy.core.urls import construct_url
 from grocy.db import rows as db
@@ -204,4 +205,4 @@ class CalendarService:
         else:
             _, key = await create_native_key(self.session, user_id, key_type=KeyType.ICAL)
             await self.session.commit()
-        return construct_url(base, "/api/calendar/ical?secret=" + key)
+        return construct_url(base, CALENDAR_FEED_PATH + "?secret=" + key)
