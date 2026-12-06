@@ -5,11 +5,12 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from grocy.api.auth import authenticate_request
 from grocy.compatibility.generic import NativeStatements
-from grocy.compatibility.http_request import NativeHttpRuntime, NativeHttpTerminal
+from grocy.compatibility.http_request import NativeHttpTerminal
 from grocy.compatibility.native_runtime import (
     bind_native_request,
     native_action,
     native_configuration,
+    native_http,
     native_response,
     native_uri,
 )
@@ -39,7 +40,7 @@ class NativeProtocol:
         ):
             await self.app(scope, receive, send)
             return
-        runtime: NativeHttpRuntime = scope["app"].state.native_http.request(scope, receive, send)
+        runtime = native_http(scope["app"]).request(scope, receive, send)
         request = Request(scope, receive)
         settings = get_settings()
         async with get_session_factory()() as session:

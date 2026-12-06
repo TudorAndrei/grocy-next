@@ -28,16 +28,12 @@ def cmd_init(args: argparse.Namespace) -> int:
 
     from sqlalchemy import select
 
-    from grocy.core.config import get_settings
     from grocy.db.models.users import User
-    from grocy.db.session import get_engine, get_session_factory, sqlite_file, upgrade_schema
+    from grocy.db.session import get_session_factory, prepare_database
     from grocy.domains.users.credentials import create_admin, create_api_key
 
     async def initialize():
-        if database := sqlite_file(get_settings().active_database_url()):
-            database.parent.mkdir(parents=True, exist_ok=True)
-        engine = get_engine()
-        await upgrade_schema(engine)
+        engine = await prepare_database(upgrade=True)
         async with get_session_factory()() as session:
             if await session.scalar(select(User.id).limit(1)) is not None:
                 raise ValueError("Database already has users")

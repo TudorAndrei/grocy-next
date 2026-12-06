@@ -6,6 +6,7 @@ from typing import Any, Literal, Self
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 from grocy.core.client_defaults import client_defaults
 from grocy.core.php_values import is_numeric, truthy
@@ -177,6 +178,11 @@ class Settings(BaseSettings):
             path = (self.datapath / f"grocy_{suffix}.db").resolve()
             return "sqlite+aiosqlite:///" + str(path)
         return self.database_url
+
+    def database_file(self) -> Path | None:
+        """The SQLite file of the active database, or None for an in-memory database."""
+        database = make_url(self.active_database_url()).database
+        return Path(database) if database and database != ":memory:" else None
 
     def active_files_root(self) -> Path:
         root = self.files_root

@@ -7,44 +7,29 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from grocy.compatibility.http_request import NativeHttpRequests
+from grocy.compatibility.native_runtime import set_native_workers
 from grocy.compatibility.purifier import InputPurifier
 from grocy.core.config import get_settings, setup_token
-from grocy.db.models.catalog import Location
-from grocy.db.seed import seed_if_empty
-from grocy.db.session import (
-    close_engines,
-    configure_sqlite,
-    get_engine,
-    get_session_factory,
-    sqlite_file,
-    upgrade_schema,
-)
+from grocy.db.session import close_engines, get_session_factory, prepare_database
 from grocy.domains.users.credentials import has_ever_had_users
+from grocy.seed import ensure_default_location, seed_if_empty
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI | None = None) -> AsyncGenerator[None]:
     settings = get_settings()
-    if database := sqlite_file(settings.active_database_url()):
-        database.parent.mkdir(parents=True, exist_ok=True)
-    engine = get_engine(settings)
-    await configure_sqlite(engine, settings)
-    if settings.auto_create_schema:
-        await upgrade_schema(engine)
+    engine = await prepare_database(upgrade=settings.auto_create_schema)
     if settings.seed_demo_data:
-        factory = get_session_factory(settings)
-        async with factory() as session:
+        async with get_session_factory()() as session:
             await seed_if_empty(session, api_key=settings.dev_open_api_key)
-    async with get_session_factory(settings)() as session:
+    async with get_session_factory()() as session:
         if not await has_ever_had_users(session):
             logging.getLogger("grocy.setup").warning(
                 "No users exist. Open the web UI and enter setup token: %s", setup_token()
             )
     if not settings.feature_enabled("STOCK_LOCATION_TRACKING"):
-        async with get_session_factory(settings)() as session:
-            if await session.get(Location, 1) is None:
-                session.add(Location(id=1, name="Default"))
-                await session.commit()
+        async with get_session_factory()() as session:
+            await ensure_default_location(session)
     purifier = None
     http = None
     if settings.use_native_php:
@@ -53,13 +38,14 @@ async def lifespan(_app: FastAPI | None = None) -> AsyncGenerator[None]:
         await purifier.start()
     try:
         if _app is not None:
-            _app.state.input_purifier = purifier
-            _app.state.native_http = http
+            set_native_workers(_app, purifier, http)
         yield
     finally:
         if http is not None:
             await http.close()
         if purifier is not None:
             await purifier.close()
+        # A settings change during the lifespan removes this engine from the registry
+        # that close_engines() disposes, so it is disposed here as well.
         await engine.dispose()
         await close_engines()

@@ -7,7 +7,7 @@ from typing import Any, NamedTuple
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import Engine, event
-from sqlalchemy.engine import URL, Connection, make_url
+from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import (
     AsyncConnection,
     AsyncEngine,
@@ -30,12 +30,6 @@ class _Database(NamedTuple):
 
 
 _databases: dict[str, _Database] = {}
-
-
-def sqlite_file(url: str | URL) -> Path | None:
-    """The database file of a SQLite URL, or None for an in-memory database."""
-    database = make_url(url).database
-    return Path(database) if database and database != ":memory:" else None
 
 
 def reset_engine() -> None:
@@ -77,10 +71,9 @@ def configure_engine(engine: Engine) -> None:
 
 
 def build_engine(settings: Settings, *, poolclass: type[Pool] | None = None) -> AsyncEngine:
-    url = settings.active_database_url()
-    path = sqlite_file(url)
+    path = settings.database_file()
     engine = create_async_engine(
-        url,
+        settings.active_database_url(),
         connect_args={
             "timeout": settings.database_busy_timeout_ms / 1000,
             "check_same_thread": False,
@@ -93,11 +86,11 @@ def build_engine(settings: Settings, *, poolclass: type[Pool] | None = None) -> 
     return engine
 
 
-def _database(settings: Settings | None = None) -> _Database:
-    cfg = settings or get_settings()
-    url = cfg.active_database_url()
+def _database() -> _Database:
+    settings = get_settings()
+    url = settings.active_database_url()
     if url not in _databases:
-        engine = build_engine(cfg)
+        engine = build_engine(settings)
         _databases[url] = _Database(
             engine,
             async_sessionmaker(
@@ -107,18 +100,27 @@ def _database(settings: Settings | None = None) -> _Database:
     return _databases[url]
 
 
-def get_engine(settings: Settings | None = None) -> AsyncEngine:
-    return _database(settings).engine
+def get_engine() -> AsyncEngine:
+    return _database().engine
 
 
-def get_session_factory(settings: Settings | None = None) -> async_sessionmaker[AsyncSession]:
-    return _database(settings).sessions
+def get_session_factory() -> async_sessionmaker[AsyncSession]:
+    return _database().sessions
 
 
-async def configure_sqlite(engine: AsyncEngine, settings: Settings) -> None:
-    if settings.database_wal and sqlite_file(settings.active_database_url()) is not None:
+async def prepare_database(*, upgrade: bool) -> AsyncEngine:
+    """Create the database folder, set the journal mode, and optionally upgrade the schema."""
+    settings = get_settings()
+    database = settings.database_file()
+    if database is not None:
+        database.parent.mkdir(parents=True, exist_ok=True)
+    engine = get_engine()
+    if settings.database_wal and database is not None:
         async with engine.begin() as conn:
             await conn.exec_driver_sql("PRAGMA journal_mode=WAL")
+    if upgrade:
+        await upgrade_schema(engine)
+    return engine
 
 
 @asynccontextmanager

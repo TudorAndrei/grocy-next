@@ -1,3 +1,5 @@
+"""Rows that the application adds at startup: demo data and the default location."""
+
 from datetime import datetime, timedelta
 from decimal import Decimal
 
@@ -147,3 +149,10 @@ async def seed_if_empty(session: AsyncSession, *, api_key: str) -> None:
         ]
     )
     await session.commit()
+
+
+async def ensure_default_location(session: AsyncSession) -> None:
+    """Without location tracking, every product and stock entry uses location 1."""
+    if await session.get(Location, 1) is None:
+        session.add(Location(id=1, name="Default"))
+        await session.commit()

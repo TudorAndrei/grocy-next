@@ -4,30 +4,49 @@ import base64
 from typing import Any
 from urllib.parse import quote_from_bytes
 
-from fastapi import Request, Response
+from fastapi import FastAPI, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.generic import NativeStatements
+from grocy.compatibility.http_request import NativeHttpRequests
 from grocy.compatibility.php_worker import NativeWorker, StatementExecutor
+from grocy.compatibility.purifier import InputPurifier
 from grocy.core.config import get_settings
-from grocy.db.session import sqlite_file
+
+_PURIFIER = "grocy_input_purifier"
+_HTTP = "grocy_native_http"
+_WORKER = "grocy_native_worker"
+_CONTEXT = "grocy_native_context"
+
+
+def set_native_workers(
+    app: FastAPI, purifier: InputPurifier | None, http: NativeHttpRequests | None
+) -> None:
+    """Keep the shared PHP workers of native mode, or None in Python mode."""
+    setattr(app.state, _PURIFIER, purifier)
+    setattr(app.state, _HTTP, http)
+
+
+def native_http(app: FastAPI) -> NativeHttpRequests:
+    http = getattr(app.state, _HTTP, None)
+    if http is None:
+        raise RuntimeError("The native PHP HTTP runtime is not running")
+    return http
 
 
 def bind_native_request(request: Request, worker: NativeWorker, context: dict[str, Any]) -> None:
     """Keep the PHP worker that owns this HTTP request and the context it resolved."""
-    request.state.native_runtime = worker
-    request.state.native_context = context
+    setattr(request.state, _WORKER, worker)
+    setattr(request.state, _CONTEXT, context)
 
 
 def native_worker(request: Request) -> NativeWorker | None:
     """The request's own PHP worker, else the shared input purifier. None in Python mode."""
-    return getattr(request.state, "native_runtime", None) or getattr(
-        request.app.state, "input_purifier", None
-    )
+    return getattr(request.state, _WORKER, None) or getattr(request.app.state, _PURIFIER, None)
 
 
 def native_context(request: Request) -> dict[str, Any]:
-    return getattr(request.state, "native_context", {})
+    return getattr(request.state, _CONTEXT, {})
 
 
 def native_response(result: dict[str, Any]) -> Response:
@@ -76,7 +95,7 @@ def native_configuration(session: AsyncSession) -> dict[str, Any]:
     configuration.update(
         {"GROCY_" + name: value for name, value in settings.thermal_printer_configuration().items()}
     )
-    database = sqlite_file(session.get_bind().engine.url)
+    database = settings.database_file()
     configuration["NATIVE_DATABASE_FILE"] = str(database.resolve()) if database else None
     return configuration
 
