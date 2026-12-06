@@ -12,7 +12,6 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
-from grocy.compatibility.auth import auth_class_name
 from grocy.compatibility.input import database_error
 from grocy.compatibility.lessql import query_parameters
 from grocy.compatibility.php import (
@@ -123,14 +122,14 @@ async def login(session: AsyncSession, parameters: dict[Any, Any] | None) -> Nat
     settings = get_settings()
     if parameters is None:
         raise argument_error(
-            auth_class_name(settings.auth_mode) + "::ProcessLogin", 1, "postParams", "array", None
+            settings.auth_mode.middleware + "::ProcessLogin", 1, "postParams", "array", None
         )
-    if settings.auth_mode not in {"default", "ldap"}:
+    if not settings.auth_mode.has_native_login:
         raise php_error("Not implemented")
     username, password = parameters.get("username"), parameters.get("password")
     user_id = None
     stored = None
-    if settings.auth_mode == "ldap":
+    if settings.auth_mode.uses_directory:
         user = await authenticate_native_user(session, username, password)
         user_id = user.id if user is not None else None
     elif username is not None and password is not None:

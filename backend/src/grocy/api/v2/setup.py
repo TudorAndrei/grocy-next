@@ -47,7 +47,7 @@ class SessionGrant(BaseModel):
 async def _issue_cookie(
     session: DbSession, user_id: int, request: Request, response: Response
 ) -> None:
-    if get_settings().auth_mode not in {"session", "ldap"}:
+    if not get_settings().auth_mode.issues_session_cookie:
         return
     token = await create_session(session, user_id)
     response.set_cookie(
@@ -87,7 +87,7 @@ async def run_setup(
 async def login(
     body: LoginBody, session: DbSession, request: Request, response: Response
 ) -> SessionGrant:
-    if get_settings().auth_mode == "reverse-proxy":
+    if get_settings().auth_mode.reads_proxy_user:
         raise GrocyError(
             "Password login is managed by the configured authentication provider",
             status_code=403,

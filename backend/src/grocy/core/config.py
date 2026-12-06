@@ -1,8 +1,9 @@
 import re
 import secrets
+from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal, Self
+from typing import Any, Self
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -16,6 +17,58 @@ from grocy.vendor import is_locale_folder
 DEMO_MODES = frozenset({"demo", "prerelease"})
 # Modes in which Grocy skips authentication.
 OPEN_MODES = DEMO_MODES | {"dev"}
+
+
+class AuthMode(StrEnum):
+    """GROCY_AUTH_MODE: Grocy's AUTH_CLASS, and what each mode lets a client do."""
+
+    DEFAULT = "default"
+    API_KEY = "api-key"
+    SESSION = "session"
+    LDAP = "ldap"
+    REVERSE_PROXY = "reverse-proxy"
+
+    @property
+    def middleware(self) -> str:
+        """The Grocy middleware class of this mode."""
+        names = {
+            AuthMode.DEFAULT: "Default",
+            AuthMode.API_KEY: "ApiKey",
+            AuthMode.SESSION: "Session",
+            AuthMode.LDAP: "Ldap",
+            AuthMode.REVERSE_PROXY: "ReverseProxy",
+        }
+        return "Grocy\\Middleware\\" + names[self] + "AuthMiddleware"
+
+    @property
+    def accepts_api_key(self) -> bool:
+        return self is not AuthMode.SESSION
+
+    @property
+    def needs_api_key(self) -> bool:
+        """Only a key signs in; a failed key is not followed by another credential."""
+        return self is AuthMode.API_KEY
+
+    @property
+    def reads_proxy_user(self) -> bool:
+        return self is AuthMode.REVERSE_PROXY
+
+    @property
+    def uses_directory(self) -> bool:
+        return self is AuthMode.LDAP
+
+    @property
+    def issues_session_cookie(self) -> bool:
+        return self in {AuthMode.SESSION, AuthMode.LDAP}
+
+    @property
+    def has_native_login(self) -> bool:
+        """Grocy's login form implements ProcessLogin for these middlewares only."""
+        return self in {AuthMode.DEFAULT, AuthMode.LDAP}
+
+    @property
+    def manages_users_externally(self) -> bool:
+        return self in {AuthMode.LDAP, AuthMode.REVERSE_PROXY}
 
 
 def _valid_weekday(value: Any, minimum: int) -> bool:
@@ -45,7 +98,7 @@ class Settings(BaseSettings):
     disable_url_rewriting: bool | str = False
     default_permissions: list[str] = ["ADMIN"]
     default_user_settings: dict[str, Any] = {}
-    auth_mode: Literal["default", "api-key", "session", "ldap", "reverse-proxy"] = "default"
+    auth_mode: AuthMode = AuthMode.DEFAULT
     disable_auth: bool | str = False
     reverse_proxy_auth_header: str = "Remote-User"
     reverse_proxy_auth_use_env: bool = False

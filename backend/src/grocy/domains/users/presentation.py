@@ -30,7 +30,7 @@ class UsersPresentation:
         # The application has no embedded-install mode. DISABLE_AUTH retains its PHP truthiness.
         hidden = truthy(settings.disable_auth)
         external = (
-            settings.auth_mode in {"ldap", "reverse-proxy"}
+            settings.auth_mode.manages_users_externally
             and settings.mode not in OPEN_MODES
             and not hidden
         )

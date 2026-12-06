@@ -100,13 +100,13 @@ async def _release_request_actor(request: Request, session: AsyncSession) -> Act
         if user_id is None:
             raise UnauthorizedError("No default user exists")
         return await actor_for_user(session, user_id)
-    if settings.auth_mode != "session":
+    if settings.auth_mode.accepts_api_key:
         try:
             return await _release_key_actor(request, session)
         except UnauthorizedError:
-            if settings.auth_mode == "api-key":
+            if settings.auth_mode.needs_api_key:
                 raise
-    if settings.auth_mode == "reverse-proxy":
+    if settings.auth_mode.reads_proxy_user:
         return await _proxy_user_actor(request, session)
     selected, user_id = await select_session(
         session, cookie_parameters(cookie_header(request)).get(SESSION_COOKIE)

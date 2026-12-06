@@ -219,7 +219,7 @@ async def password_login(
     session: AsyncSession, username: str, password: str
 ) -> User | DirectoryUser | None:
     """The user of a valid username and password, from the directory in LDAP mode."""
-    if get_settings().auth_mode == "ldap":
+    if get_settings().auth_mode.uses_directory:
         return await authenticate_directory_user(session, username, password)
     user = await session.scalar(select(User).where(User.username == username.strip()))
     stored = user.password if user is not None else None

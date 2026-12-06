@@ -15,18 +15,6 @@ from grocy.core.time import server_timestamp
 from grocy.db.change_signal import AUTHENTICATION_WRITE
 
 
-def auth_class_name(auth_mode: str) -> str:
-    """The Grocy middleware class for an authentication mode."""
-    names = {
-        "default": "Default",
-        "api-key": "ApiKey",
-        "session": "Session",
-        "ldap": "Ldap",
-        "reverse-proxy": "ReverseProxy",
-    }
-    return "Grocy\\Middleware\\" + names[auth_mode] + "AuthMiddleware"
-
-
 def _parameter(value: Any) -> bytes | None:
     if isinstance(value, bytes):
         return value
