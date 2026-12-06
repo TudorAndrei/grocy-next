@@ -257,11 +257,12 @@ def find(rows: list[dict[str, Any]], key: str, value: Any) -> dict[str, Any] | N
     return next((row for row in rows if loose_equals(row.get(key), value)), None)
 
 
-def php_round(value: Any) -> float:
+def php_round(value: Any, precision: int = 0) -> float:
     number = float(numeric_value(value))
     if not math.isfinite(number):
         return number
-    rounded = float(Decimal(repr(number)).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+    step = Decimal(1).scaleb(-precision)
+    rounded = float(Decimal(repr(number)).quantize(step, rounding=ROUND_HALF_UP))
     return math.copysign(rounded, number) if rounded == 0 else rounded
 
 

@@ -48,6 +48,20 @@ class UnitsService:
             (product_id, from_qu_id, to_qu_id),
         )
 
+    async def cached_factor_table(self) -> dict[tuple[Any, Any, Any], Any]:
+        """Every resolved factor by (product_id, from_qu_id, to_qu_id), the first row winning."""
+        table: dict[tuple[Any, Any, Any], Any] = {}
+        for row in await self.cached_conversions(columns="product_id,from_qu_id,to_qu_id,factor"):
+            table.setdefault((row["product_id"], row["from_qu_id"], row["to_qu_id"]), row["factor"])
+        return table
+
+    async def cached_factor_or_one(
+        self, product_id: Any, from_qu_id: Any, to_qu_id: Any
+    ) -> Decimal:
+        """Grocy's factor for stock bookings and merges: the cached one, else no conversion."""
+        factor = await self.cached_factor(product_id, from_qu_id, to_qu_id)
+        return Decimal("1") if factor is None else Decimal(str(factor))
+
     async def list_conversions(
         self,
         *,
