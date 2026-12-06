@@ -20,7 +20,13 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.input import database_error
-from grocy.compatibility.php import argument_error, loose_equals, pdo_parameter, php_round
+from grocy.compatibility.php import (
+    argument_error,
+    loose_equals,
+    pdo_bound,
+    pdo_parameter,
+    php_round,
+)
 from grocy.core.actor import Actor
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.core.php_values import truthy
@@ -344,11 +350,7 @@ class StockBookings:
         return transaction_id
 
     async def _write(self, statement: str, parameters: dict[str, Any]) -> None:
-        """Bind values as PDO does: PHP strings, cut at the first NUL byte."""
-        values = {}
-        for key, value in parameters.items():
-            parameter = pdo_parameter(int(value) if isinstance(value, bool) else value)
-            values[key] = parameter.split("\x00", 1)[0] if parameter is not None else None
+        values = {key: pdo_bound(value) for key, value in parameters.items()}
         try:
             await self.session.execute(text(statement), values)
         except DBAPIError as error:

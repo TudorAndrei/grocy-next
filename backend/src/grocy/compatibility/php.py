@@ -147,6 +147,13 @@ def pdo_text(parameter: str | bytes | None) -> Any:
     return parameter.split("\0", 1)[0] if parameter is not None else None
 
 
+def pdo_bound(value: Any) -> str | None:
+    """A value as LessQL binds it: a bool as 0 or 1, else a PHP string cut at the first NUL."""
+    if isinstance(value, bool):
+        value = int(value)
+    return pdo_text(pdo_parameter(value))
+
+
 def quote_identifier(name: str) -> str:
     """LessQL's Database::quoteIdentifier for SQLite."""
     return ".".join("`" + part.replace("`", "``") + "`" for part in name.split("."))

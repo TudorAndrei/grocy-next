@@ -7,15 +7,9 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.compatibility.php import pdo_parameter, pdo_text, quote_identifier
+from grocy.compatibility.php import pdo_bound, quote_identifier
 from grocy.core.errors import GrocyError
 from grocy.db.pinned_schema import SCHEMA
-
-
-def _parameter(value: Any) -> str | None:
-    if isinstance(value, bool):
-        value = int(value)
-    return pdo_text(pdo_parameter(value))
 
 
 @dataclass
@@ -92,7 +86,7 @@ async def save_rows(
                     table = quote_identifier(row.table)
                     result = await connection.exec_driver_sql(
                         f"INSERT INTO {table} ({names}) VALUES ({placeholders})",
-                        tuple(_parameter(value) for value in row.data.values()),
+                        tuple(pdo_bound(value) for value in row.data.values()),
                     )
                     last_insert_id = str(result.lastrowid)
                     row.data.setdefault("id", result.lastrowid)
@@ -100,7 +94,7 @@ async def save_rows(
                     assignments = ",".join(f"{quote_identifier(name)}=?" for name in row.data)
                     await connection.exec_driver_sql(
                         f"UPDATE {quote_identifier(row.table)} SET {assignments} WHERE id=?",
-                        (*[_parameter(value) for value in row.data.values()], str(row.original_id)),
+                        (*[pdo_bound(value) for value in row.data.values()], str(row.original_id)),
                     )
                 await session.commit()
                 session.expire_all()

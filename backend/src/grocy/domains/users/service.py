@@ -11,6 +11,7 @@ from grocy.compatibility.lessql import query_parameters, query_rows
 from grocy.compatibility.php import (
     argument_error,
     int_argument,
+    pdo_bound,
     php_error,
     php_string,
     reject_quoted_array,
@@ -24,9 +25,7 @@ from grocy.domains.users.passwords import hash_password
 
 def _permission(value: Any) -> Any:
     reject_quoted_array(value)
-    if value is None:
-        return None
-    return php_string(int(value) if isinstance(value, bool) else value).split("\x00", 1)[0]
+    return pdo_bound(value)
 
 
 class UsersService:

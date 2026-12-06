@@ -18,6 +18,7 @@ from grocy.compatibility.lessql import query_parameters
 from grocy.compatibility.php import (
     argument_error,
     loose_equals,
+    pdo_bound,
     php_error,
     php_string,
     reject_quoted_array,
@@ -101,7 +102,7 @@ def _condition(column: str, value: Any) -> tuple[str, dict[str, Any]]:
         else:
             reject_quoted_array(item)
             name = "value" + str(index)
-            bindings[name] = php_string(item).split("\x00", 1)[0].encode("utf-8", "surrogateescape")
+            bindings[name] = php_string(pdo_bound(item)).encode("utf-8", "surrogateescape")
             clauses.append(column + "=CAST(:" + name + " AS TEXT)")
     return " OR ".join(clauses) if clauses else "0=1", bindings
 
