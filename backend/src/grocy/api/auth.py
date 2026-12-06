@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.exc import NoResultFound
 
+from grocy.api.downloads import is_downloadable
 from grocy.api.permissions import require_request_permission
 from grocy.api.session import get_db_session
 from grocy.compatibility.auth import select_key, select_session
@@ -77,7 +78,10 @@ async def _download_token_actor(request: Request, session: AsyncSession) -> Acto
     if token is None:
         return None
     path = api_path(request)
-    user_id = download_links.verify(token, f"{path}?{rest}" if rest else path)
+    path_and_query = f"{path}?{rest}" if rest else path
+    if not is_downloadable(request.app, path_and_query):
+        return None
+    user_id = download_links.verify(token, path_and_query)
     if user_id is None:
         return None
     try:

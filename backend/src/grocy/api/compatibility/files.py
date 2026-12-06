@@ -6,6 +6,7 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
 from grocy.api.auth import AuthenticatedActor, CurrentActor
+from grocy.api.downloads import downloadable
 from grocy.api.locale import request_locale
 from grocy.api.session import DbSession
 from grocy.compatibility.lessql import query_parameters
@@ -67,7 +68,7 @@ async def _grocy_file(request: Request, group: str, file_name: str, *, named: bo
     return response
 
 
-@router.get("/api/files/{group}/{file_name}")
+@router.get("/api/files/{group}/{file_name}", dependencies=[downloadable()])
 @router.head("/api/files/{group}/{file_name}", include_in_schema=False)
 @router.put("/api/files/{group}/{file_name}")
 @router.delete("/api/files/{group}/{file_name}")

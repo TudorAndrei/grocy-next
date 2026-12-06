@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Request, Response
 
 from grocy.api.auth import AuthenticatedActor
+from grocy.api.downloads import downloadable
 from grocy.api.locale import request_locale
 from grocy.api.session import DbSession
 from grocy.compatibility.input import database_errors
@@ -11,7 +12,7 @@ from grocy.domains.calendar.service import CalendarService
 router = APIRouter(tags=["calendar"])
 
 
-@router.get("/api/calendar/ical")
+@router.get("/api/calendar/ical", dependencies=[downloadable()])
 async def calendar_ical(
     request: Request, actor: AuthenticatedActor, session: DbSession
 ) -> Response:

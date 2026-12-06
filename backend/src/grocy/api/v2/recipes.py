@@ -1,15 +1,13 @@
 from decimal import Decimal
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
 
 from grocy.api.auth import AuthenticatedActor, CurrentActor
 from grocy.api.filtered_body import FilteredBody, FilteredBodyRoute
 from grocy.api.legacy_http import decode_route_arguments
-from grocy.api.printing import code_response
 from grocy.api.session import DbSession
-from grocy.domains.codes import grocycode
 from grocy.domains.recipes.presentation import (
     RecipeListItem,
     RecipeView,
@@ -32,11 +30,6 @@ class RecipeCreateBody(BaseModel):
     description: str | None = None
     base_servings: Decimal = Field(default=Decimal("1"), gt=0)
     positions: list[dict[str, Any]] = Field(default_factory=list)
-
-
-@router.get("/recipes/{recipe_id}/grocycode")
-async def get_recipe_code(recipe_id: str, request: Request, _actor: AuthenticatedActor) -> Response:
-    return await code_response(request, grocycode.encode(grocycode.RECIPE, recipe_id))
 
 
 @router.get("/recipes/overview")

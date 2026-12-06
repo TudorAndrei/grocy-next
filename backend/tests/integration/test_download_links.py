@@ -102,7 +102,7 @@ def test_user_without_permission_cannot_get_a_link(client, user_headers, monkeyp
     def deny(request, user_id=None):
         return "STOCK"
 
-    monkeypatch.setattr("grocy.api.v2.download_links.request_permission", deny)
+    monkeypatch.setattr("grocy.api.v2.files.request_permission", deny)
     assert issue(client, headers).status_code in {401, 403}
 
 
