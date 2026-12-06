@@ -34,7 +34,8 @@ const openAccess = (stubs: Stubs) =>
 test("add a user, edit them without changing the password, then cancel deletion", async () => {
   let users: Record<string, unknown>[] = [admin];
   let created: Record<string, unknown> = {},
-    edited: Record<string, unknown> = {};
+    edited: Record<string, unknown> = {},
+    deleted = 0;
   const app = await openAccess({
     [`GET ${server}/api/users`]: () => ({ body: users }),
     [`POST ${server}/api/users`]: (req) => {
@@ -45,6 +46,10 @@ test("add a user, edit them without changing the password, then cancel deletion"
     [`PUT ${server}/api/users/2`]: (req) => {
       edited = JSON.parse(req.body ?? "{}");
       users = [admin, { ...sam, ...edited, display_name: "Samuel Lee" }];
+      return { status: 204 };
+    },
+    [`DELETE ${server}/api/users/2`]: () => {
+      deleted++;
       return { status: 204 };
     },
   });
@@ -82,6 +87,8 @@ test("add a user, edit them without changing the password, then cancel deletion"
   await app.waitFor("Delete Samuel Lee? Their API keys stop working. This cannot be undone.");
   await app.press("Keep user");
   expect(app.texts()).not.toContain("Confirm delete");
+  expect(app.texts()).toContain("Samuel Lee");
+  expect(deleted).toBe(0);
 });
 
 test("permissions save only the chosen grants, not the ones they include", async () => {

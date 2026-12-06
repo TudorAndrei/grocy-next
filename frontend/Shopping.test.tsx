@@ -54,7 +54,8 @@ test("in-store checks recover from a failed sync and item edits survive a reject
 });
 
 test("create and rename a shopping list, then cancel its deletion", async () => {
-  let lists = [{ id: 1, name: "Weekly" }];
+  let lists = [{ id: 1, name: "Weekly" }],
+    deleted = 0;
   const app = await openSignedIn({
     network: {
       ...network,
@@ -66,6 +67,10 @@ test("create and rename a shopping list, then cancel its deletion", async () => 
       },
       [`PUT ${server}/api/objects/shopping_lists/2`]: (req) => {
         lists[1] = { id: 2, name: JSON.parse(req.body ?? "{}").name };
+        return { status: 204 };
+      },
+      [`DELETE ${server}/api/objects/shopping_lists/2`]: () => {
+        deleted++;
         return { status: 204 };
       },
     },
@@ -88,4 +93,6 @@ test("create and rename a shopping list, then cancel its deletion", async () => 
   await app.waitFor("Delete Party? This cannot be undone.");
   await app.press("Keep list");
   expect(app.texts()).not.toContain("Confirm delete list");
+  expect(app.texts()).toContain("Party");
+  expect(deleted).toBe(0);
 });
