@@ -104,7 +104,8 @@ export async function stockVolatile(api: Api, signal?: AbortSignal): Promise<Vol
     missing: ids("missing_products", "id"),
   };
 }
-const inStock = (r: Row) => Number(r.amount) > 0;
+/** A stock row with a positive amount. */
+export const inStock = (r: Row) => Number(r.amount) > 0;
 /** In stock and past its best-before date, judged by the date alone. */
 export const overdueByDate = (r: Row) => inStock(r) && dueIn(r.best_before_date) < 0;
 /** In stock and due within the due-soon days, judged by the date alone. */

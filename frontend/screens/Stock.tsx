@@ -51,10 +51,10 @@ import {
   productByBarcode,
   routes,
   getRows,
+  inStock,
   stockVolatile,
 } from "../queries";
 
-const inStock = (r: Row) => Number(r.amount) > 0;
 const belowMin = (r: Row) =>
   Number(r.min_stock_amount) > 0 && Number(r.amount) < Number(r.min_stock_amount);
 /** Days to best before for products in stock; null when undated or never due. */
@@ -526,6 +526,7 @@ export function Stock(p: { api: Api }) {
     unit(selected()?.qu_id_stock) ? ["Quantity (%s)", unit(selected()?.qu_id_stock)] : "Quantity";
   /** The open product's stock, whatever the list is filtered to. */
   const current = () => allRows().find((r) => String(r.product_id) === product());
+  const currentInStock = () => Boolean(current() && inStock(current()!));
 
   const row = (r: Row) => {
     const d = daysLeft(r);
@@ -1133,7 +1134,7 @@ export function Stock(p: { api: Api }) {
               </View>
             </View>
             <View class="flex-row flex-wrap gap-2">
-              {Number(current()?.amount) > 0 ? (
+              {currentInStock() ? (
                 <Action
                   label="Use amount"
                   onPress={() => {
@@ -1142,7 +1143,7 @@ export function Stock(p: { api: Api }) {
                   }}
                 />
               ) : null}
-              {Number(current()?.amount) > 0 && !Number(selected()?.disable_open) ? (
+              {currentInStock() && !Number(selected()?.disable_open) ? (
                 <Action
                   label="Open"
                   onPress={() => {
@@ -1158,7 +1159,7 @@ export function Stock(p: { api: Api }) {
                   mode.set("inventory");
                 }}
               />
-              {Number(current()?.amount) > 0 && (state.data()?.locations.length ?? 0) > 1 ? (
+              {currentInStock() && (state.data()?.locations.length ?? 0) > 1 ? (
                 <Action
                   label="Move"
                   onPress={() => {
