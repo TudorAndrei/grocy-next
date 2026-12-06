@@ -1,6 +1,10 @@
-"""The permission that each legacy /api request needs, as one ordered rule table.
+"""The permission of each legacy /api route with LegacyActor, as one ordered rule table.
 
-v2 routes state their own permission with api.auth.allowed().
+Legacy routes with AuthenticatedActor (stock bookings, chores, tasks, batteries, calendar,
+label printing) check their permission in the handler with php.require_permission, at
+the point where Grocy checks it, so they have no rule here. v2 routes state their own
+permission with api.auth.allowed(). tests/integration/test_legacy_route_permissions.py
+lists the result for every legacy route.
 """
 
 from collections.abc import Callable, Iterable
@@ -105,10 +109,8 @@ _OBJECT_GROUPS = {
     "RECIPES_MEALPLAN": ("meal_plan", "meal_plan_sections"),
     "RECIPES": ("recipes", "recipes_pos", "recipes_nestings"),
     "CHORES": ("chores", "chores_log"),
-    "TASKS": ("tasks", "task_categories"),
     "BATTERIES": ("batteries", "battery_charge_cycles"),
     "EQUIPMENT": ("equipment",),
-    "SHOPPINGLIST": _SHOPPING_LISTS,
 }
 
 _RULES: tuple[_Rule, ...] = (
@@ -128,20 +130,6 @@ _RULES: tuple[_Rule, ...] = (
     _rule("MASTER_DATA_EDIT", contains="/external-lookup/"),
     _rule("", write=False),
     _rule("", "recipes/", actions={"copy"}),
-    _rule("", "chores/", actions={"calculate-next-assignments"}),
-    _rule("MASTER_DATA_EDIT", "chores/", contains="/merge/"),
-    _rule(
-        "CHORE_TRACK_EXECUTION",
-        "chores/",
-        actions={"execute"},
-        write=True,
-        denied=_json_400,
-    ),
-    _rule("CHORE_UNDO_EXECUTION", "chores/", actions={"undo"}, write=True, denied=_json_400),
-    _rule("BATTERIES_TRACK_CHARGE_CYCLE", "batteries/", actions={"charge"}, write=True),
-    _rule("BATTERIES_UNDO_CHARGE_CYCLE", "batteries/", actions={"undo"}, write=True),
-    _rule("TASKS_MARK_COMPLETED", "tasks/", actions={"complete"}, write=True),
-    _rule("TASKS_UNDO_EXECUTION", "tasks/", actions={"undo"}, write=True),
     _rule("STOCK_CONSUME", "recipes/", actions={"consume"}, write=True),
     _rule(
         "SHOPPINGLIST_ITEMS_ADD",
@@ -152,15 +140,7 @@ _RULES: tuple[_Rule, ...] = (
     _rule("SHOPPINGLIST_ITEMS_DELETE", "stock/shoppinglist", actions={"clear", "remove-product"}),
     _rule("SHOPPINGLIST_ITEMS_ADD", "stock/shoppinglist"),
     _rule("STOCK_EDIT", "stock", actions={"undo"}, write=True),
-    _rule("STOCK_EDIT", "stock/entry/", write=True),
     _rule("STOCK_EDIT", "stock", contains="/merge/", write=True),
-    _rule("STOCK_PURCHASE", "stock", actions={"add"}, write=True),
-    _rule("STOCK_CONSUME", "stock", actions={"consume"}, write=True),
-    _rule("STOCK_OPEN", "stock", actions={"open"}, write=True),
-    _rule("STOCK_INVENTORY", "stock", actions={"inventory"}, write=True),
-    _rule("STOCK_TRANSFER", "stock", actions={"transfer"}, write=True),
-    _rule("STOCK", "stock"),
-    _rule("MASTER_DATA_EDIT", "chores/", actions={"reschedule"}),
     # Native DeleteObject allows API-key deletion. Add and Edit check master-data access
     # before they reject this NoEdit entity.
     _rule("", entities={"api_keys"}, methods={"DELETE"}),
@@ -174,15 +154,8 @@ _RULES: tuple[_Rule, ...] = (
         write=True,
     ),
     *(_rule(permission, entities=entities) for permission, entities in _OBJECT_GROUPS.items()),
-    _rule("MASTER_DATA_EDIT", "objects/", write=True),
-    _rule("STOCK", "objects/"),
-    _rule("RECIPES", "recipes"),
-    _rule("CHORES", "chores"),
-    _rule("TASKS", "tasks"),
-    _rule("BATTERIES", "batteries"),
-    _rule("CALENDAR", "calendar"),
+    # Reads stopped at the rule without a permission above.
     _rule("MASTER_DATA_EDIT", write=True),
-    _rule("STOCK"),
 )
 
 
