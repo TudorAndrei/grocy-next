@@ -8,6 +8,7 @@ from sqlalchemy.exc import DBAPIError
 
 from grocy.api.auth import AuthenticatedActor
 from grocy.api.session import DbSession
+from grocy.compatibility.form import post_parameters
 from grocy.compatibility.input import database_error
 from grocy.compatibility.lessql import cookie_parameters
 from grocy.compatibility.php import php_error
@@ -23,7 +24,7 @@ router = APIRouter(tags=["authentication"], dependencies=[Depends(legacy_page)])
 @router.post("/login", include_in_schema=False)
 async def process_login(request: Request, session: DbSession) -> Response:
     try:
-        result = await native_login.login(session, await native_login.native_form(request))
+        result = await native_login.login(session, await post_parameters(request))
     except GrocyError as error:
         return await grocy_error_handler(
             request, error if error.details is not None else php_error(error.message)
