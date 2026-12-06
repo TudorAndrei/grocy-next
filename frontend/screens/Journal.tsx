@@ -4,10 +4,10 @@ import { remote, operations, LoadState } from "../data";
 import {
   Action,
   Choice,
-  Confirm,
   DateField,
   Empty,
   Heading,
+  ItemRow,
   Note,
   Segments,
   Subheading,
@@ -15,7 +15,7 @@ import {
   Feedback,
 } from "../ui";
 import { dateISO, money, quantity, shortDate, when, plain } from "../format";
-import { t, raw, type Msg } from "../i18n";
+import { t, raw } from "../i18n";
 import { currency, undoCharge, undoExecution } from "../queries";
 
 /** How many journal rows appear before "Show more". */
@@ -77,76 +77,6 @@ export function Journal(p: { api: Api }) {
   );
 }
 
-/** One hairline row: what, its details, then the figure and when it happened. */
-function JournalRow(p: {
-  title: string;
-  meta: string;
-  figure?: string;
-  time: string;
-  undone: boolean;
-  undoLabel?: Msg;
-  confirming: boolean;
-  busy: boolean;
-  onUndo?: () => void;
-  onKeep: () => void;
-  onConfirm: () => void;
-  confirmText: Msg;
-}) {
-  return (
-    <View class="border-b border-border">
-      <View class="flex-row items-center gap-3 min-h-[60px] md:min-h-[52px] py-2">
-        <View class="flex-1 min-w-0 gap-0.5">
-          <Text
-            style={{ numberOfLines: 1 }}
-            class={`text-[15px] md:text-sm font-medium ${p.undone ? "text-muted-foreground" : "text-foreground"}`}
-          >
-            {p.title}
-          </Text>
-          {p.meta ? (
-            <Text style={{ numberOfLines: 2 }} class="text-[13px] text-muted-foreground">
-              {p.meta}
-            </Text>
-          ) : null}
-        </View>
-        <View class="items-end gap-0.5 shrink-0">
-          {p.figure ? (
-            <Text
-              class={`text-[15px] md:text-sm tabular-nums ${p.undone ? "text-muted-foreground" : "font-medium text-foreground"}`}
-            >
-              {p.figure}
-            </Text>
-          ) : null}
-          <Text class="text-[13px] tabular-nums text-muted-foreground">{p.time}</Text>
-        </View>
-        {p.onUndo ? (
-          <Action
-            label="Undo"
-            icon="undo"
-            compact
-            accessibilityLabel={p.undoLabel}
-            disabled={p.busy}
-            onPress={p.onUndo}
-          />
-        ) : null}
-      </View>
-      {p.confirming ? (
-        <View class="mb-3">
-          <Confirm
-            row
-            text={p.confirmText}
-            keep="Keep it"
-            confirm="Confirm undo"
-            icon="undo"
-            busy={p.busy}
-            onKeep={p.onKeep}
-            onConfirm={p.onConfirm}
-          />
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
 function ShowMore(p: { shown: number; total: number; onPress: () => void }) {
   return p.total > p.shown ? (
     <View class="flex-row items-center justify-between gap-3 pt-1">
@@ -164,8 +94,7 @@ function StockJournal(p: { api: Api }) {
   const months = signal("6"),
     product = signal("all"),
     type = signal("all"),
-    shown = signal(PAGE),
-    confirming = signal<number | null>(null);
+    shown = signal(PAGE);
   const state = remote((s) =>
     p.api.v2("/api/v2/stock/journal", {
       search: query({ months: months(), product: product() }),
@@ -175,7 +104,6 @@ function StockJournal(p: { api: Api }) {
   const op = operations(state.refresh);
   const reload = () => {
     shown.set(PAGE);
-    confirming.set(null);
     void state.refresh();
   };
   const rows = () =>
@@ -260,7 +188,7 @@ function StockJournal(p: { api: Api }) {
       <View class="border-t border-border" style={{ display: rows().length ? "flex" : "none" }}>
         <Each of={state.loaded() ? rows().slice(0, shown()) : []}>
           {(r) => (
-            <JournalRow
+            <ItemRow
               title={r().product_name ?? t("Product %s", r().product_id)}
               meta={[
                 typeLabel(r().transaction_type),
@@ -274,27 +202,30 @@ function StockJournal(p: { api: Api }) {
                 .join(" · ")}
               figure={booked(r())}
               time={when(r().row_created_timestamp)}
-              undone={Boolean(Number(r().undone))}
-              undoLabel={raw(
-                t(
-                  "Undo %s %s",
-                  typeLabel(r().transaction_type).toLowerCase(),
-                  r().product_name ?? "",
-                ).trim(),
-              )}
-              onUndo={Number(r().undone) ? undefined : () => confirming.set(Number(r().id))}
-              confirming={confirming() === Number(r().id)}
+              muted={Boolean(Number(r().undone))}
               busy={op.busy()}
-              onKeep={() => confirming.set(null)}
-              confirmText={[
-                "Undo this booking of %s? Stock returns to how it was before it, and bookings made with it (such as both sides of a move) are undone too.",
-                r().product_name ?? t("this product"),
-              ]}
-              onConfirm={() =>
-                void op.run(async () => {
-                  await p.api.request(`/api/stock/bookings/${r().id}/undo`, "POST");
-                  confirming.set(null);
-                }, "Booking undone.")
+              undo={
+                Number(r().undone)
+                  ? undefined
+                  : {
+                      label: raw(
+                        t(
+                          "Undo %s %s",
+                          typeLabel(r().transaction_type).toLowerCase(),
+                          r().product_name ?? "",
+                        ).trim(),
+                      ),
+                      text: [
+                        "Undo this booking of %s? Stock returns to how it was before it, and bookings made with it (such as both sides of a move) are undone too.",
+                        r().product_name ?? t("this product"),
+                      ],
+                      keep: "Keep it",
+                      run: () =>
+                        op.run(
+                          () => p.api.request(`/api/stock/bookings/${r().id}/undo`, "POST"),
+                          "Booking undone.",
+                        ),
+                    }
               }
             />
           )}
@@ -574,8 +505,7 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
   const chore = p.kind === "chore";
   const months = signal(chore ? "12" : "24"),
     record = signal("all"),
-    shown = signal(PAGE),
-    confirming = signal<number | null>(null);
+    shown = signal(PAGE);
   const state = remote((s) =>
     p.api.v2(chore ? "/api/v2/chores/journal" : "/api/v2/batteries/journal", {
       search: query({ months: months(), [p.kind]: record() }),
@@ -585,7 +515,6 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
   const op = operations(state.refresh);
   const reload = () => {
     shown.set(PAGE);
-    confirming.set(null);
     void state.refresh();
   };
   const rows = () => (state.data()?.rows ?? []) as Row[];
@@ -643,7 +572,7 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
       <View class="border-t border-border" style={{ display: rows().length ? "flex" : "none" }}>
         <Each of={state.loaded() ? rows().slice(0, shown()) : []}>
           {(r) => (
-            <JournalRow
+            <ItemRow
               title={r().record_name ?? `${chore ? t("Chore") : t("Battery")} ${r().record_id}`}
               meta={[
                 chore ? (Number(r().skipped) ? t("Skipped") : t("Done")) : t("Charged"),
@@ -659,35 +588,35 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
                 .filter(Boolean)
                 .join(" · ")}
               time={when(r().tracked_time, Boolean(Number(r().track_date_only)))}
-              undone={Boolean(Number(r().undone))}
-              undoLabel={
-                chore
-                  ? ["Undo completion of %s", r().record_name ?? noun]
-                  : ["Undo charge of %s", r().record_name ?? noun]
-              }
-              onUndo={Number(r().undone) ? undefined : () => confirming.set(Number(r().id))}
-              confirming={confirming() === Number(r().id)}
+              muted={Boolean(Number(r().undone))}
               busy={op.busy()}
-              onKeep={() => confirming.set(null)}
-              confirmText={
-                chore
-                  ? [
-                      "Undo this completion of %s? Its next due date is worked out again.",
-                      r().record_name ?? t("this chore"),
-                    ]
-                  : [
-                      "Undo this charge of %s? Its next charge date is worked out again.",
-                      r().record_name ?? t("this battery"),
-                    ]
-              }
-              onConfirm={() =>
-                void op.run(
-                  async () => {
-                    await p.api.request(chore ? undoExecution(r().id) : undoCharge(r().id), "POST");
-                    confirming.set(null);
-                  },
-                  chore ? "Completion undone." : "Charge undone.",
-                )
+              undo={
+                Number(r().undone)
+                  ? undefined
+                  : {
+                      label: chore
+                        ? ["Undo completion of %s", r().record_name ?? noun]
+                        : ["Undo charge of %s", r().record_name ?? noun],
+                      text: chore
+                        ? [
+                            "Undo this completion of %s? Its next due date is worked out again.",
+                            r().record_name ?? t("this chore"),
+                          ]
+                        : [
+                            "Undo this charge of %s? Its next charge date is worked out again.",
+                            r().record_name ?? t("this battery"),
+                          ],
+                      keep: "Keep it",
+                      run: () =>
+                        op.run(
+                          () =>
+                            p.api.request(
+                              chore ? undoExecution(r().id) : undoCharge(r().id),
+                              "POST",
+                            ),
+                          chore ? "Completion undone." : "Charge undone.",
+                        ),
+                    }
               }
             />
           )}

@@ -1,4 +1,4 @@
-import { Image, Scroll, Text, View, token, windowSize, type JSX } from "nsh";
+import { Image, Scroll, Text, View, signal, token, windowSize, type JSX } from "nsh";
 import { dueSoon, type DueKind } from "./settings";
 import { dateLocale, formatDate, t, tr, type Msg } from "./i18n";
 import { dueDays, dueLabel, isNever, shortDate } from "./format";
@@ -206,42 +206,69 @@ export function Confirm(p: {
   );
 }
 
+/** A row step that asks first: its question, the way back, and the step itself (true when it worked). */
+export type RowStep = { text: Msg; keep: Msg; run: () => Promise<boolean> };
+
 /**
- * One hairline list row: a title, a muted line of detail, its actions (any `actions`,
- * then edit and delete when given) and, while `confirming`, the delete confirmation.
+ * One hairline list row: a title, a muted line of detail, an optional figure and time,
+ * then its actions (any `actions`, edit, undo and delete when given). Undo and delete
+ * ask in the row first; the question closes when the step works.
  */
 export function ItemRow(p: {
   title: string;
   meta: string;
   busy: boolean;
+  /** Dims the row, for something already undone. */
+  muted?: boolean;
+  figure?: string;
+  time?: string;
   actions?: JSX.Element;
   onEdit?: () => void;
-  onDelete?: () => void;
-  confirming: boolean;
-  confirmText: Msg;
-  keepLabel: Msg;
-  onKeep: () => void;
-  onConfirm: () => void;
+  undo?: RowStep & { label: Msg };
+  remove?: RowStep;
 }) {
+  const asking = signal<"undo" | "remove" | null>(null);
+  const step = () => (asking() === "undo" ? p.undo : asking() === "remove" ? p.remove : undefined);
+  const confirm = () => {
+    void step()
+      ?.run()
+      .then((ok) => {
+        if (ok) asking.set(null);
+      });
+  };
   return (
     <View class="border-b border-border">
       <View class="flex-row items-center gap-3 min-h-[60px] md:min-h-[52px] py-2 md:pl-3">
         <View class="flex-1 min-w-0 gap-0.5 md:flex-row md:items-center md:gap-6">
           <Text
             style={{ numberOfLines: 1 }}
-            class="text-[15px] md:text-sm font-medium text-foreground md:w-2/5 md:shrink-0"
+            class={`text-[15px] md:text-sm font-medium ${p.muted ? "text-muted-foreground" : "text-foreground"} md:w-2/5 md:shrink-0`}
           >
             {p.title}
           </Text>
           {p.meta ? (
             <Text
-              style={{ numberOfLines: 1 }}
+              style={{ numberOfLines: 2 }}
               class="text-[13px] text-muted-foreground tabular-nums md:flex-1 min-w-0"
             >
               {p.meta}
             </Text>
           ) : null}
         </View>
+        {p.figure || p.time ? (
+          <View class="items-end gap-0.5 shrink-0">
+            {p.figure ? (
+              <Text
+                class={`text-[15px] md:text-sm tabular-nums ${p.muted ? "text-muted-foreground" : "font-medium text-foreground"}`}
+              >
+                {p.figure}
+              </Text>
+            ) : null}
+            {p.time ? (
+              <Text class="text-[13px] tabular-nums text-muted-foreground">{p.time}</Text>
+            ) : null}
+          </View>
+        ) : null}
         <View class="flex-row items-center md:gap-0.5">
           {p.actions}
           {p.onEdit ? (
@@ -253,26 +280,38 @@ export function ItemRow(p: {
               onPress={p.onEdit}
             />
           ) : null}
-          {p.onDelete ? (
+          {p.undo ? (
+            <Action
+              label="Undo"
+              icon="undo"
+              compact
+              accessibilityLabel={p.undo.label}
+              disabled={p.busy}
+              onPress={() => asking.set("undo")}
+            />
+          ) : null}
+          {p.remove ? (
             <IconButton
               small
               icon="trash"
               label={["Delete %s", p.title]}
               disabled={p.busy}
-              onPress={p.onDelete}
+              onPress={() => asking.set("remove")}
             />
           ) : null}
         </View>
       </View>
-      {p.confirming ? (
+      {step() ? (
         <View class="mb-3 md:mx-3">
           <Confirm
             row
-            text={p.confirmText}
-            keep={p.keepLabel}
+            text={step()!.text}
+            keep={step()!.keep}
+            confirm={asking() === "undo" ? "Confirm undo" : undefined}
+            icon={asking() === "undo" ? "undo" : undefined}
             busy={p.busy}
-            onKeep={p.onKeep}
-            onConfirm={p.onConfirm}
+            onKeep={() => asking.set(null)}
+            onConfirm={confirm}
           />
         </View>
       ) : null}

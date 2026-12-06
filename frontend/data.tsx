@@ -54,7 +54,7 @@ export function remote<T>(load: (signal: AbortSignal) => Promise<T>) {
   const loaded = () => !loading() && !error();
   return { data, error, loading, loaded, refresh };
 }
-type Resource = {
+export type Resource = {
   data(): unknown;
   loading(): boolean;
   error(): string;
