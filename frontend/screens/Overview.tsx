@@ -4,7 +4,7 @@ import { remote, LoadState } from "../data";
 import { dueSoon } from "../settings";
 import { Action, Heading, Note, Subheading } from "../ui";
 import { t, raw, tn, tr, type Msg } from "../i18n";
-import { dueSoonByDate, overdueByDate, routes, getRows, stockVolatile } from "../queries";
+import { dueSoonByDate, inStock, overdueByDate, routes, getRows, stockVolatile } from "../queries";
 import { type BatchMode, type Page } from "../navigation";
 
 /** A large tabular figure over a short muted label; tone only when the figure means trouble. */
@@ -46,18 +46,18 @@ export function Overview(p: {
 }) {
   const state = remote(async (s) => {
     const [stock, lists, recipes, volatile] = await Promise.all([
-      p.api.v2("/api/v2/stock/overview", { signal: s }),
-      p.api.v2("/api/v2/shopping-lists", { signal: s }),
+      p.api.v2(routes.stockOverview, { signal: s }),
+      p.api.v2(routes.shoppingLists, { signal: s }),
       getRows(p.api, routes.recipes, s),
       stockVolatile(p.api, s),
     ]);
     return { rows: stock.rows as Row[], lists, recipes, volatile };
   });
-  const inStock = () => (state.data()?.rows ?? []).filter((r) => Number(r.amount) > 0);
+  const stocked = () => (state.data()?.rows ?? []).filter(inStock);
   // The server's lists decide the counts; without them the dates on screen do.
   const volatile = () => state.data()?.volatile ?? null;
-  const overdue = () => volatile()?.overdue.size ?? inStock().filter(overdueByDate).length;
-  const due = () => volatile()?.due.size ?? inStock().filter(dueSoonByDate).length;
+  const overdue = () => volatile()?.overdue.size ?? stocked().filter(overdueByDate).length;
+  const due = () => volatile()?.due.size ?? stocked().filter(dueSoonByDate).length;
   return (
     <View class="gap-5">
       <View class="gap-1">
@@ -69,8 +69,8 @@ export function Overview(p: {
                 ? tn(
                     "%s product in stock",
                     "%s products in stock",
-                    inStock().length,
-                    inStock().length,
+                    stocked().length,
+                    stocked().length,
                   )
                 : undefined
             }

@@ -45,33 +45,24 @@ export const shoppingCache: CachePolicy = {
 };
 
 /**
- * Changes a check, an amount or a note of an item. With no connection, or while the
- * item's own create still waits, the change is queued and null returns.
+ * Sends a change to one item. With no connection, or while the item's own create
+ * still waits, the change is queued and null returns.
  */
-export async function saveItem(api: Api, id: number, body: Row) {
+async function send(api: Api, method: "PUT" | "DELETE", id: number, body?: Row) {
   const path = api.offline.resolvePath(itemPath(id));
   if (!api.offline.waitsForCreate(path))
     try {
-      return await api.request(path, "PUT", body);
+      return await api.request(path, method, body);
     } catch (e) {
       if (!(e instanceof Unreachable)) throw e;
     }
-  await api.offline.enqueue({ method: "PUT", path, body });
+  await api.offline.enqueue({ method, path, body });
   return null;
 }
-
-/** Deletes an item; with no connection the delete is queued and null returns. */
-export async function removeItem(api: Api, id: number) {
-  const path = api.offline.resolvePath(itemPath(id));
-  if (!api.offline.waitsForCreate(path))
-    try {
-      return await api.request(path, "DELETE");
-    } catch (e) {
-      if (!(e instanceof Unreachable)) throw e;
-    }
-  await api.offline.enqueue({ method: "DELETE", path });
-  return null;
-}
+/** Changes a check, an amount or a note of an item; queued when offline. */
+export const saveItem = (api: Api, id: number, body: Row) => send(api, "PUT", id, body);
+/** Deletes an item; queued when offline. */
+export const removeItem = (api: Api, id: number) => send(api, "DELETE", id);
 
 /** Adds an item; with no connection it is queued under a temporary id and null returns. */
 export async function addItem(api: Api, body: Row) {

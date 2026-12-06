@@ -38,6 +38,9 @@ async function json(response: Response): Promise<{ text: string; data: any }> {
   }
 }
 
+const objectPath = (entity: string, id?: unknown) =>
+  `/api/objects/${entity}${id == null ? "" : `/${id}`}`;
+
 export class Api {
   readonly base: string;
   /** This connection's offline queue and cache; call `offline.restore()` before the first request. */
@@ -181,11 +184,11 @@ export class Api {
   }
   /** Creates a record (no id) or changes the given fields of one in Grocy's object store. */
   save(entity: string, body: Row, id?: number) {
-    return this.request(
-      `/api/objects/${entity}${id == null ? "" : `/${id}`}`,
-      id == null ? "POST" : "PUT",
-      body,
-    );
+    return this.request(objectPath(entity, id), id == null ? "POST" : "PUT", body);
+  }
+  /** Deletes one record from Grocy's object store. */
+  remove(entity: string, id: unknown) {
+    return this.request(objectPath(entity, id), "DELETE");
   }
   /**
    * A typed request to an extension route: `route` is the OpenAPI path template, `params`
@@ -212,20 +215,4 @@ export class Api {
       options.signal,
     );
   }
-}
-export function positive(value: string, allowZero = false): number {
-  const amount = Number(value);
-  if (!value.trim() || !Number.isFinite(amount) || (allowZero ? amount < 0 : amount <= 0))
-    throw new Error(
-      allowZero ? t("Enter a quantity of zero or more.") : t("Enter a quantity greater than zero."),
-    );
-  return amount;
-}
-export function plain(value: unknown): string {
-  return String(value ?? "")
-    .replace(/<[^>]*>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/\s+/g, " ")
-    .trim();
 }

@@ -1,11 +1,21 @@
-import { cleanup, computed, effect, Image, signal, Text, View } from "nsh";
-import { Api, plain, type Row } from "../api";
+import { computed, Image, signal, Text, View } from "nsh";
+import { Api, type Row } from "../api";
 import { remote, operations, LoadState } from "../data";
-import { deleteUnused, fileKey, openOutside, pickOne, storedName, upload } from "../files";
+import {
+  deleteUnused,
+  fieldFile,
+  fieldFileValue,
+  filePath,
+  keyPath,
+  openOutside,
+  pickOne,
+  preview,
+  storedName,
+  upload,
+} from "../files";
 import {
   Action,
   Choice,
-  Confirm,
   DateField,
   Empty,
   Field,
@@ -15,12 +25,11 @@ import {
   Subheading,
   Tabs,
   Toggle,
-  IconButton,
+  ItemRow,
   Feedback,
 } from "../ui";
-import { t, tn, raw, type Msg } from "../i18n";
-import { truthy } from "../format";
-import { message } from "../errors";
+import { t, tn, raw } from "../i18n";
+import { truthy, plain } from "../format";
 import { getRows } from "../queries";
 
 /*
@@ -114,71 +123,6 @@ export function CustomData(p: { api: Api }) {
       ) : null}
       {ready() && tab() === "Entities" ? (
         <EntitiesTab api={p.api} catalog={catalog} refresh={state.refresh} />
-      ) : null}
-    </View>
-  );
-}
-
-/** One hairline row: a title, a muted line of detail, edit and delete. */
-function ItemRow(p: {
-  title: string;
-  meta: string;
-  busy: boolean;
-  onEdit: () => void;
-  onDelete: () => void;
-  confirming: boolean;
-  confirmText: Msg;
-  keepLabel: string;
-  onKeep: () => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <View class="border-b border-border">
-      <View class="flex-row items-center gap-3 min-h-[60px] md:min-h-[52px] py-2 md:pl-3">
-        <View class="flex-1 min-w-0 gap-0.5 md:flex-row md:items-center md:gap-6">
-          <Text
-            style={{ numberOfLines: 1 }}
-            class="text-[15px] md:text-sm font-medium text-foreground md:w-2/5 md:shrink-0"
-          >
-            {p.title}
-          </Text>
-          {p.meta ? (
-            <Text
-              style={{ numberOfLines: 1 }}
-              class="text-[13px] text-muted-foreground tabular-nums md:flex-1 min-w-0"
-            >
-              {p.meta}
-            </Text>
-          ) : null}
-        </View>
-        <View class="flex-row items-center md:gap-0.5">
-          <IconButton
-            small
-            icon="pencil"
-            label={["Edit %s", p.title]}
-            disabled={p.busy}
-            onPress={p.onEdit}
-          />
-          <IconButton
-            small
-            icon="trash"
-            label={["Delete %s", p.title]}
-            disabled={p.busy}
-            onPress={p.onDelete}
-          />
-        </View>
-      </View>
-      {p.confirming ? (
-        <View class="mb-3 md:mx-3">
-          <Confirm
-            row
-            text={p.confirmText}
-            keep={p.keepLabel}
-            busy={p.busy}
-            onKeep={p.onKeep}
-            onConfirm={p.onConfirm}
-          />
-        </View>
       ) : null}
     </View>
   );
@@ -298,7 +242,7 @@ function EntitiesTab(p: { api: Api; catalog: () => Catalog; refresh: () => Promi
               onKeep={() => deleting.set(null)}
               onConfirm={() =>
                 void op.run(async () => {
-                  await p.api.request(`/api/objects/userentities/${e().id}`, "DELETE");
+                  await p.api.remove("userentities", e().id);
                   deleting.set(null);
                 }, "Entity deleted.")
               }
@@ -532,7 +476,7 @@ function FieldsTab(p: {
                     onKeep={() => deleting.set(null)}
                     onConfirm={() =>
                       void op.run(async () => {
-                        await p.api.request(`/api/objects/userfields/${f().id}`, "DELETE");
+                        await p.api.remove("userfields", f().id);
                         deleting.set(null);
                       }, "Field deleted.")
                     }
@@ -589,15 +533,15 @@ function Records(p: { api: Api; name: string }) {
     deleting = signal<number | null>(null),
     query = signal("");
   const op = operations(state.refresh);
-  const discard = (group: string, stored: string) => {
-    unused.push({ group, stored });
+  const discard = (path: string) => {
+    unused.push(path);
   };
   const fields = () => (state.data()?.fields ?? []) as Row[];
   const rows = () => (state.data()?.rows ?? []) as Row[];
   const caption = () => String(state.data()?.userentity?.caption || p.name);
   const editable = () => fields();
   /** Files a saved record no longer uses; they are deleted once the save succeeds. */
-  let unused: { group: string; stored: string }[] = [];
+  let unused: string[] = [];
   function edit(row?: Row) {
     deleting.set(null);
     unused = [];
@@ -643,7 +587,7 @@ function Records(p: { api: Api; name: string }) {
       // The record no longer points at replaced or removed files.
       const old = unused;
       unused = [];
-      for (const u of old) await deleteUnused(p.api, `/api/files/${u.group}/${u.stored}`);
+      for (const path of old) await deleteUnused(p.api, path);
     }, "Record saved.");
     if (ok) editing.set(false);
   }
@@ -664,18 +608,20 @@ function Records(p: { api: Api; name: string }) {
     rows().filter((r) =>
       [title(r), meta(r)].join(" ").toLowerCase().includes(query().trim().toLowerCase()),
     );
-  const loaded = () => !state.loading() && !state.error();
   return (
     <View class="gap-4">
       <View class="gap-3 md:flex-row md:items-center md:justify-between">
-        <Subheading title={raw(caption())} detail={loaded() ? String(rows().length) : undefined} />
+        <Subheading
+          title={raw(caption())}
+          detail={state.loaded() ? String(rows().length) : undefined}
+        />
         <View class="flex-row items-center gap-2">
           <Search label="Search records" value={query()} onChange={(v) => query.set(v)} />
           <Action
             label="Add record"
             icon="plus"
             primary
-            disabled={!loaded()}
+            disabled={!state.loaded()}
             onPress={() => edit()}
           />
         </View>
@@ -711,18 +657,18 @@ function Records(p: { api: Api; name: string }) {
         </Each>
       </Panel>
       <LoadState of={state} />
-      {loaded() && !rows().length ? (
+      {state.loaded() && !rows().length ? (
         <Empty
           title={["No %s records yet", caption()]}
           detail="Add the first record and it will be listed here."
         />
-      ) : loaded() && !visible().length ? (
+      ) : state.loaded() && !visible().length ? (
         <Empty title="No matches" detail={["No record matches “%s”.", query().trim()]}>
           <Action label="Clear search" quiet onPress={() => query.set("")} />
         </Empty>
       ) : null}
       <View class="border-t border-border">
-        <Each of={loaded() ? visible() : []}>
+        <Each of={state.loaded() ? visible() : []}>
           {(r) => (
             <ItemRow
               title={title(r())}
@@ -736,7 +682,7 @@ function Records(p: { api: Api; name: string }) {
               onKeep={() => deleting.set(null)}
               onConfirm={() =>
                 void op.run(async () => {
-                  await p.api.request(`/api/objects/userobjects/${r().id}`, "DELETE");
+                  await p.api.remove("userobjects", r().id);
                   deleting.set(null);
                 }, "Record deleted.")
               }
@@ -761,7 +707,7 @@ function shown(f: Row, value: unknown): string {
     }
   }
   if (f.type === "preset-checklist") return String(value).split(",").join(", ");
-  if (f.type === "file" || f.type === "image") return fileTitle(String(value));
+  if (f.type === "file" || f.type === "image") return fieldFile(String(value)).name;
   return plain(value);
 }
 
@@ -771,7 +717,7 @@ function ValueField(p: {
   field: Row;
   value: string;
   onChange: (v: string) => void;
-  discard: (group: string, stored: string) => void;
+  discard: (path: string) => void;
 }) {
   const caption = String(p.field.caption || p.field.name);
   const label = truthy(p.field.input_required) ? caption : t("%s (optional)", caption);
@@ -872,66 +818,19 @@ function ValueField(p: {
   );
 }
 
-/*
- * File and image values. Grocy stores `base64(stored name)_base64(shown name)`:
- * the file lives in `userfiles` (files) or `userpictures` (images) under the
- * stored name, and the second part is the name people see.
- */
-const unb64 = (text: string): string => {
-  try {
-    return new TextDecoder().decode(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)));
-  } catch {
-    return text;
-  }
-};
-const fileParts = (value: string) => {
-  const [stored = "", shownName = ""] = value.split("_");
-  return { stored, name: shownName ? unb64(shownName) : unb64(stored) };
-};
-const fileTitle = (value: string) => fileParts(value).name;
-
 function FileValue(p: {
   api: Api;
   label: string;
   image: boolean;
   value: string;
   onChange: (v: string) => void;
-  discard: (group: string, stored: string) => void;
+  discard: (path: string) => void;
 }) {
-  let active = true;
-  let shownUrl = "";
   const group = p.image ? "userpictures" : "userfiles";
+  const path = () => keyPath(group, fieldFile(p.value).key);
   // Uploading only stores the file; the record changes when it is saved.
-  const op = operations(),
-    loadError = signal(""),
-    url = signal("");
-  const show = (value: string) => {
-    if (shownUrl) URL.revokeObjectURL(shownUrl);
-    shownUrl = value;
-    url.set(value);
-  };
-  cleanup(() => {
-    active = false;
-    if (shownUrl) URL.revokeObjectURL(shownUrl);
-  });
-  let loaded = "";
-  effect(() => {
-    const value = p.value;
-    if (!p.image || value === loaded) return;
-    loaded = value;
-    if (!value) return show("");
-    void (async () => {
-      try {
-        const response = await p.api.raw(
-          `/api/files/${group}/${fileParts(value).stored}?force_serve_as=picture&best_fit_width=320&best_fit_height=320`,
-        );
-        const blob = await response.blob();
-        if (active && loaded === value) show(URL.createObjectURL(blob));
-      } catch (e) {
-        if (active) loadError.set(t("The image could not be loaded. %s", message(e)));
-      }
-    })();
-  });
+  const op = operations();
+  const picture = preview(p.api, () => (p.image && p.value ? path() : ""), 320);
   const choose = () =>
     op.run(
       async () => {
@@ -939,33 +838,27 @@ function FileValue(p: {
         if (!picked) return;
         const fallback = p.image ? "picture" : "file";
         const stored = storedName(picked.name || fallback, picked.type, fallback);
-        await upload(p.api, `/api/files/${group}/${fileKey(stored)}`, picked.body);
-        const previous = p.value;
-        if (previous) p.discard(group, fileParts(previous).stored);
-        p.onChange(`${fileKey(stored)}_${fileKey(picked.name || stored)}`);
+        await upload(p.api, filePath(group, stored), picked.body);
+        if (p.value) p.discard(path());
+        p.onChange(fieldFileValue(stored, picked.name || stored));
       },
       "",
       { write: false },
     );
   const open = () =>
-    op.run(
-      async () =>
-        openOutside(await p.api.downloadUrl(`/api/files/${group}/${fileParts(p.value).stored}`)),
-      "",
-      { write: false },
-    );
+    op.run(async () => openOutside(await p.api.downloadUrl(path())), "", { write: false });
   const noun = p.image ? "image" : "file";
   return (
     <View class="gap-2">
       <Text class="text-[13px] font-medium text-muted-foreground">{p.label}</Text>
-      {p.image && url() ? (
+      {p.image && picture.url() ? (
         <Image
-          src={url()}
+          src={picture.url()}
           accessibilityLabel={t("%s image", p.label)}
           class="w-full h-40 rounded-xl border border-border bg-secondary"
         />
       ) : null}
-      <Note>{p.value ? fileTitle(p.value) : t("No %s yet.", noun)}</Note>
+      <Note>{p.value ? fieldFile(p.value).name : t("No %s yet.", noun)}</Note>
       <View class="flex-row flex-wrap gap-2">
         {p.value && !p.image ? (
           <Action
@@ -988,13 +881,15 @@ function FileValue(p: {
             quiet
             disabled={op.busy()}
             onPress={() => {
-              p.discard(group, fileParts(p.value).stored);
+              p.discard(path());
               p.onChange("");
             }}
           />
         ) : null}
       </View>
-      {loadError() ? <Note error>{loadError()}</Note> : null}
+      {picture.error() ? (
+        <Note error>{t("The image could not be loaded. %s", picture.error())}</Note>
+      ) : null}
       <Feedback error={op.error()} success="" />
     </View>
   );

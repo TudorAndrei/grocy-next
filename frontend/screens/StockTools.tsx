@@ -2,15 +2,16 @@ import { signal, Text, View } from "nsh";
 import { Api, type Row } from "../api";
 import { remote, operations, LoadState } from "../data";
 import { Action, Choice, Note, Panel, Subheading, Feedback } from "../ui";
-import { figure, findUnit, fullDate, isNever, money, shortDate, unitName } from "../format";
+import { findUnit, fullDate, isNever, money, quantity, shortDate } from "../format";
 import { t } from "../i18n";
-import { getRows } from "../queries";
+import { currency, getRows } from "../queries";
 
 /** What a product paid in the past: date, price per stock unit and the store. */
 export function PriceHistory(p: { api: Api; productId: number; unit: string }) {
   const history = remote((s) =>
     getRows(p.api, `/api/stock/products/${p.productId}/price-history`, s),
   );
+  const code = remote(() => currency(p.api));
   return (
     <View class="gap-1">
       <Subheading
@@ -18,7 +19,7 @@ export function PriceHistory(p: { api: Api; productId: number; unit: string }) {
         detail={history.data()?.length ? String(history.data()!.length) : undefined}
       />
       <LoadState of={history} />
-      {!history.loading() && !history.error() && !history.data()?.length ? (
+      {history.loaded() && !history.data()?.length ? (
         <View class="py-3 border-b border-border">
           <Note>{t("No prices recorded yet.")}</Note>
         </View>
@@ -37,7 +38,7 @@ export function PriceHistory(p: { api: Api; productId: number; unit: string }) {
                 {entry().shopping_location?.name ?? ""}
               </Text>
               <Text class="text-sm font-medium text-foreground tabular-nums">
-                {`${money(entry().price)}${p.unit ? t(" per %s", p.unit) : ""}`}
+                {`${money(entry().price, code.data() ?? "")}${p.unit ? t(" per %s", p.unit) : ""}`}
               </Text>
             </View>
           )}
@@ -144,7 +145,7 @@ export function MergeProduct(p: {
 }
 
 /** One product's total in a location. */
-type Content = { id: number; name: string; amount: number; unit: string; due: string };
+type Content = { id: number; name: string; amount: number; unit?: Row; due: string };
 
 function Contents(p: { api: Api; locationId: string; products: Row[]; units: Row[] }) {
   const state = remote((s) => getRows(p.api, `/api/stock/locations/${p.locationId}/entries`, s));
@@ -164,7 +165,7 @@ function Contents(p: { api: Api; locationId: string; products: Row[]; units: Row
           id,
           name: String(product?.name ?? t("Unknown product")),
           amount: Number(entry.amount),
-          unit: unitName(findUnit(p.units, product?.qu_id_stock)),
+          unit: findUnit(p.units, product?.qu_id_stock),
           due: date,
         });
     }
@@ -173,9 +174,7 @@ function Contents(p: { api: Api; locationId: string; products: Row[]; units: Row
   return (
     <View class="gap-1">
       <LoadState of={state} />
-      {!state.loading() && !state.error() && !state.data()?.length ? (
-        <Note>{t("Nothing is stored here.")}</Note>
-      ) : null}
+      {state.loaded() && !state.data()?.length ? <Note>{t("Nothing is stored here.")}</Note> : null}
       <Each of={contents()}>
         {(item) => (
           <View class="flex-row items-baseline justify-between gap-3 min-h-11 py-2 border-b border-border">
@@ -183,7 +182,7 @@ function Contents(p: { api: Api; locationId: string; products: Row[]; units: Row
               {item().name}
             </Text>
             <Text class="text-sm text-foreground tabular-nums">
-              {`${figure(item().amount)} ${item().unit}`.trim()}
+              {quantity(item().amount, item().unit)}
             </Text>
             <Text class="w-20 text-right text-[13px] text-muted-foreground tabular-nums">
               {isNever(item().due) ? t("Never") : item().due ? shortDate(item().due) : ""}

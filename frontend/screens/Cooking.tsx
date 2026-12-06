@@ -1,6 +1,6 @@
 import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { Api, plain, positive, type Row } from "../api";
+import { Api, type Row } from "../api";
 import { remote, operations, LoadState } from "../data";
 import { RichText } from "../rich";
 import { Grocycode, Picture } from "../files";
@@ -22,7 +22,18 @@ import {
   focusRing,
   Feedback,
 } from "../ui";
-import { addDays, dateISO, figure, findUnit, noon, quantity, shortDate, weekday } from "../format";
+import {
+  addDays,
+  dateISO,
+  figure,
+  findUnit,
+  noon,
+  quantity,
+  shortDate,
+  weekday,
+  plain,
+  positive,
+} from "../format";
 import { t, tn, raw } from "../i18n";
 import { getRows } from "../queries";
 
@@ -195,12 +206,7 @@ export function Meals(p: { api: Api }) {
           icon="trash"
           label={["Remove %s", title(e.entry)]}
           disabled={op.busy()}
-          onPress={() =>
-            void op.run(
-              () => p.api.request(`/api/objects/meal_plan/${e.entry.id}`, "DELETE"),
-              "Meal removed.",
-            )
-          }
+          onPress={() => void op.run(() => p.api.remove("meal_plan", e.entry.id), "Meal removed.")}
         />
       </View>
     );
@@ -559,8 +565,8 @@ export function Meals(p: { api: Api }) {
                 file={detail()?.cards?.[0]?.picture_file_name}
                 onChange={() => void state.refresh()}
               />
-              <PrintLabel api={p.api} path={`/api/recipes/${id()}/printlabel`} quiet />
-              <Grocycode api={p.api} path={`/api/v2/recipes/${id()}/grocycode`} />
+              <PrintLabel api={p.api} kind="recipes" id={id()} quiet />
+              <Grocycode api={p.api} kind="recipes" id={id()} />
               <Action
                 label="Copy recipe"
                 icon="plus"

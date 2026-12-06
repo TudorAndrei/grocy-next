@@ -1,5 +1,5 @@
 import { signal, Text, View } from "nsh";
-import { Api, plain, type Row } from "../api";
+import { Api, type Row } from "../api";
 import { remote, operations, LoadState } from "../data";
 import {
   Action,
@@ -14,9 +14,9 @@ import {
   Tabs,
   Feedback,
 } from "../ui";
-import { dateISO, money, quantity, shortDate, when } from "../format";
+import { dateISO, money, quantity, shortDate, when, plain } from "../format";
 import { t, raw, type Msg } from "../i18n";
-import { systemConfig, undoCharge, undoExecution } from "../queries";
+import { currency, undoCharge, undoExecution } from "../queries";
 
 /** How many journal rows appear before "Show more". */
 const PAGE = 50;
@@ -182,7 +182,6 @@ function StockJournal(p: { api: Api }) {
     ((state.data()?.rows ?? []) as Row[]).filter(
       (r) => type() === "all" || r.transaction_type === type(),
     );
-  const loaded = () => !state.loading() && !state.error();
   const filtered = () => product() !== "all" || type() !== "all";
   return (
     <View class="gap-4">
@@ -235,8 +234,8 @@ function StockJournal(p: { api: Api }) {
       </View>
       <Feedback error={op.error()} success={op.success()} />
       <LoadState of={state} />
-      {loaded() ? <Subheading title="Stock bookings" detail={String(rows().length)} /> : null}
-      {loaded() && !rows().length ? (
+      {state.loaded() ? <Subheading title="Stock bookings" detail={String(rows().length)} /> : null}
+      {state.loaded() && !rows().length ? (
         <Empty
           title={filtered() ? "No matching bookings" : "No bookings in this period"}
           detail={
@@ -259,7 +258,7 @@ function StockJournal(p: { api: Api }) {
         </Empty>
       ) : null}
       <View class="border-t border-border" style={{ display: rows().length ? "flex" : "none" }}>
-        <Each of={loaded() ? rows().slice(0, shown()) : []}>
+        <Each of={state.loaded() ? rows().slice(0, shown()) : []}>
           {(r) => (
             <JournalRow
               title={r().product_name ?? t("Product %s", r().product_id)}
@@ -301,7 +300,7 @@ function StockJournal(p: { api: Api }) {
           )}
         </Each>
       </View>
-      {loaded() ? (
+      {state.loaded() ? (
         <ShowMore
           shown={Math.min(shown(), rows().length)}
           total={rows().length}
@@ -332,7 +331,6 @@ function Summary(p: { api: Api }) {
         String(a.product_name ?? "").localeCompare(String(b.product_name ?? "")) ||
         typeLabel(a.transaction_type).localeCompare(typeLabel(b.transaction_type)),
     );
-  const loaded = () => !state.loading() && !state.error();
   return (
     <View class="gap-4">
       <Note>{t("Total quantity booked for each product, by booking type and person.")}</Note>
@@ -375,14 +373,14 @@ function Summary(p: { api: Api }) {
         </View>
       </View>
       <LoadState of={state} />
-      {loaded() && !rows().length ? (
+      {state.loaded() && !rows().length ? (
         <Empty
           title="Nothing to total yet"
           detail="Totals appear once products have been booked in or out of stock."
         />
       ) : null}
       <View class="border-t border-border" style={{ display: rows().length ? "flex" : "none" }}>
-        <Each of={loaded() ? rows().slice(0, shown()) : []}>
+        <Each of={state.loaded() ? rows().slice(0, shown()) : []}>
           {(r) => (
             <View class="flex-row items-center gap-3 min-h-[60px] md:min-h-[52px] py-2 border-b border-border">
               <View class="flex-1 min-w-0 gap-0.5">
@@ -405,7 +403,7 @@ function Summary(p: { api: Api }) {
           )}
         </Each>
       </View>
-      {loaded() ? (
+      {state.loaded() ? (
         <ShowMore
           shown={Math.min(shown(), rows().length)}
           total={rows().length}
@@ -429,7 +427,7 @@ function Spending(p: { api: Api }) {
     productGroup = signal("all");
   const invalid = () => Boolean(start() && end() && start() > end());
   const state = remote(async (s) => {
-    const [report, config] = await Promise.all([
+    const [report, code] = await Promise.all([
       p.api.v2("/api/v2/stock/reports/spendings", {
         search: query({
           start_date: start(),
@@ -439,10 +437,9 @@ function Spending(p: { api: Api }) {
         }),
         signal: s,
       }),
-      // Without the configuration, totals show as plain figures.
-      systemConfig(p.api).catch(() => ({}) as Row),
+      currency(p.api),
     ]);
-    return { report, currency: String(config.CURRENCY ?? "") };
+    return { report, currency: code };
   });
   const reload = () => {
     if (!invalid()) void state.refresh();
@@ -456,7 +453,7 @@ function Spending(p: { api: Api }) {
       .toSorted((a, b) => b.total - a.total);
   const total = () => rows().reduce((sum, r) => sum + r.total, 0);
   const largest = () => Math.max(0, ...rows().map((r) => r.total));
-  const loaded = () => !state.loading() && !state.error() && !invalid();
+  const loaded = () => state.loaded() && !invalid();
   return (
     <View class="gap-4">
       <View class="gap-3">
@@ -596,7 +593,6 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
     const user = ((state.data()?.users ?? []) as Row[]).find((u) => String(u.id) === String(id));
     return user ? String(user.display_name || user.username || "") : "";
   };
-  const loaded = () => !state.loading() && !state.error();
   const noun = chore ? "chore" : "battery";
   return (
     <View class="gap-4">
@@ -631,10 +627,10 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
       </View>
       <Feedback error={op.error()} success={op.success()} />
       <LoadState of={state} />
-      {loaded() ? (
+      {state.loaded() ? (
         <Subheading title={chore ? "Completions" : "Charges"} detail={String(rows().length)} />
       ) : null}
-      {loaded() && !rows().length ? (
+      {state.loaded() && !rows().length ? (
         <Empty
           title={chore ? "No chores done in this period" : "No charges in this period"}
           detail={
@@ -645,7 +641,7 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
         />
       ) : null}
       <View class="border-t border-border" style={{ display: rows().length ? "flex" : "none" }}>
-        <Each of={loaded() ? rows().slice(0, shown()) : []}>
+        <Each of={state.loaded() ? rows().slice(0, shown()) : []}>
           {(r) => (
             <JournalRow
               title={r().record_name ?? `${chore ? t("Chore") : t("Battery")} ${r().record_id}`}
@@ -697,7 +693,7 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
           )}
         </Each>
       </View>
-      {loaded() ? (
+      {state.loaded() ? (
         <ShowMore
           shown={Math.min(shown(), rows().length)}
           total={rows().length}

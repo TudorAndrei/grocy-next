@@ -68,8 +68,7 @@ const page = `<!doctype html><meta name="viewport" content="width=device-width,i
 
 /**
  * A "Scan" button for a barcode field. `onScan` receives the decoded text. When the
- * camera cannot be used the user sees why and keeps the manual route. Export for
- * Stock and Shopping: `<ScanButton onScan={(code) => barcode.set(code)} />`.
+ * camera cannot be used the user sees why and keeps the manual route.
  */
 export function ScanButton(p: {
   onScan: (code: string) => void;

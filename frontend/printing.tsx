@@ -9,6 +9,16 @@ import { systemConfig } from "./queries";
 
 /* Labels go to the server's label printer webhook, shopping lists to its thermal printer. */
 
+/** The records that have a label, with the route that prints one. */
+const labelRoutes = {
+  products: (id: unknown) => `/api/stock/products/${id}/printlabel`,
+  entries: (id: unknown) => `/api/stock/entry/${id}/printlabel`,
+  recipes: (id: unknown) => `/api/recipes/${id}/printlabel`,
+  chores: (id: unknown) => `/api/chores/${id}/printlabel`,
+  batteries: (id: unknown) => `/api/batteries/${id}/printlabel`,
+};
+export type LabelKind = keyof typeof labelRoutes;
+
 /** Which printers the server has: hidden until the configuration says so. */
 export function printers(api: Api) {
   const state = remote(() => systemConfig(api));
@@ -63,7 +73,7 @@ export function printing(api: Api) {
     busy: job.busy,
     error: job.error,
     success: job.success,
-    printLabel: (path: string) => send(path, "label"),
+    printLabel: (kind: LabelKind, id: unknown) => send(labelRoutes[kind](id), "label"),
     printList: (listId: string) =>
       send(
         `/api/print/shoppinglist/thermal?list=${encodeURIComponent(listId)}&printHeader=true`,
@@ -72,8 +82,14 @@ export function printing(api: Api) {
   };
 }
 
-/** "Print label" for a product, stock entry, recipe, chore or battery (its `printlabel` route). */
-export function PrintLabel(p: { api: Api; path: string; label?: Msg; quiet?: boolean }) {
+/** "Print label" for a product, stock entry, recipe, chore or battery. */
+export function PrintLabel(p: {
+  api: Api;
+  kind: LabelKind;
+  id: unknown;
+  label?: Msg;
+  quiet?: boolean;
+}) {
   const job = printing(p.api);
   return (
     <View class="gap-2" style={{ display: job.label() ? "flex" : "none" }}>
@@ -81,7 +97,7 @@ export function PrintLabel(p: { api: Api; path: string; label?: Msg; quiet?: boo
         label={p.label ?? "Print label"}
         quiet={p.quiet}
         disabled={job.busy()}
-        onPress={() => void job.printLabel(p.path)}
+        onPress={() => void job.printLabel(p.kind, p.id)}
       />
       <Feedback error={job.error()} success={job.success()} />
     </View>

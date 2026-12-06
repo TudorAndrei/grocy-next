@@ -1,5 +1,5 @@
 import { signal, Text, View } from "nsh";
-import { Api, positive, type Row } from "../api";
+import { Api, type Row } from "../api";
 import { remote, operations, LoadState } from "../data";
 import { ScanButton } from "../scanner";
 import {
@@ -16,8 +16,8 @@ import {
   Feedback,
 } from "../ui";
 import { t } from "../i18n";
-import { findUnit, unitName } from "../format";
-import { productByBarcode, routes, getRows } from "../queries";
+import { findUnit, unitName, positive } from "../format";
+import { bookStock, productByBarcode, routes, getRows, undoTransaction } from "../queries";
 import { batchModes, type BatchMode } from "../navigation";
 
 type Booking = {
@@ -83,13 +83,13 @@ export function Batch(p: { api: Api; initialMode?: BatchMode }) {
       const quantity = positive(amount(), mode() === "Inventory");
       const operation = mode();
       const action = batchModes[operation];
-      const body: Row = action === "inventory" ? { new_amount: quantity } : { amount: quantity };
+      const body: Row = {};
       if (action === "add") {
         if (date()) body.best_before_date = date();
         if (location()) body.location_id = Number(location());
       }
       if (action === "consume") body.spoiled = spoiled();
-      const result = await p.api.request(`/api/stock/products/${item.id}/${action}`, "POST", body);
+      const transaction = await bookStock(p.api, item.id, action, quantity, body);
       if (!op.alive()) return;
       history.set([
         {
@@ -98,7 +98,7 @@ export function Batch(p: { api: Api; initialMode?: BatchMode }) {
           amount: quantity,
           unit: unit(item),
           operation,
-          transaction: result?.[0]?.transaction_id ?? "",
+          transaction,
         },
         ...history(),
       ]);
@@ -280,10 +280,7 @@ export function Batch(p: { api: Api; initialMode?: BatchMode }) {
                       disabled={op.busy()}
                       onPress={() =>
                         void op.run(async () => {
-                          await p.api.request(
-                            `/api/stock/transactions/${entry().transaction}/undo`,
-                            "POST",
-                          );
+                          await p.api.request(undoTransaction(entry().transaction), "POST");
                           if (op.alive()) history.set(history().filter((r) => r.id !== entry().id));
                         }, "Booking undone.")
                       }

@@ -1,7 +1,7 @@
 import { Image, Scroll, Text, View, token, windowSize, type JSX } from "nsh";
 import { dueSoon, type DueKind } from "./settings";
 import { dateLocale, formatDate, t, tr, type Msg } from "./i18n";
-import { dueIn, dueLabel, isNever, shortDate } from "./format";
+import { dueDays, dueLabel, isNever, shortDate } from "./format";
 import { Button, Input, Select, Sheet, DatePicker, Checkbox } from "nsh/base";
 import "./assets/fonts/Geist-400.woff2";
 import "./assets/fonts/Geist-500.woff2";
@@ -102,7 +102,6 @@ export function Action(p: {
   danger?: boolean;
   quiet?: boolean;
   icon?: IconName;
-  shortcut?: string;
   compact?: boolean;
   accessibilityLabel?: Msg;
 }) {
@@ -131,17 +130,6 @@ export function Action(p: {
         />
       ) : null}
       <Text class={`text-sm font-medium ${text}`}>{tr(p.label)}</Text>
-      {p.shortcut ? (
-        <View
-          class={`hidden md:flex ml-1 px-1.5 rounded border ${p.primary ? "border-primary-foreground/20" : "border-border"}`}
-        >
-          <Text
-            class={`text-[11px] ${p.primary ? "text-primary-foreground" : "text-muted-foreground"}`}
-          >
-            {p.shortcut}
-          </Text>
-        </View>
-      ) : null}
     </Button>
   );
 }
@@ -214,6 +202,80 @@ export function Confirm(p: {
           onPress={p.onConfirm}
         />
       </View>
+    </View>
+  );
+}
+
+/**
+ * One hairline list row: a title, a muted line of detail, its actions (any `actions`,
+ * then edit and delete when given) and, while `confirming`, the delete confirmation.
+ */
+export function ItemRow(p: {
+  title: string;
+  meta: string;
+  busy: boolean;
+  actions?: JSX.Element;
+  onEdit?: () => void;
+  onDelete?: () => void;
+  confirming: boolean;
+  confirmText: Msg;
+  keepLabel: Msg;
+  onKeep: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <View class="border-b border-border">
+      <View class="flex-row items-center gap-3 min-h-[60px] md:min-h-[52px] py-2 md:pl-3">
+        <View class="flex-1 min-w-0 gap-0.5 md:flex-row md:items-center md:gap-6">
+          <Text
+            style={{ numberOfLines: 1 }}
+            class="text-[15px] md:text-sm font-medium text-foreground md:w-2/5 md:shrink-0"
+          >
+            {p.title}
+          </Text>
+          {p.meta ? (
+            <Text
+              style={{ numberOfLines: 1 }}
+              class="text-[13px] text-muted-foreground tabular-nums md:flex-1 min-w-0"
+            >
+              {p.meta}
+            </Text>
+          ) : null}
+        </View>
+        <View class="flex-row items-center md:gap-0.5">
+          {p.actions}
+          {p.onEdit ? (
+            <IconButton
+              small
+              icon="pencil"
+              label={["Edit %s", p.title]}
+              disabled={p.busy}
+              onPress={p.onEdit}
+            />
+          ) : null}
+          {p.onDelete ? (
+            <IconButton
+              small
+              icon="trash"
+              label={["Delete %s", p.title]}
+              disabled={p.busy}
+              onPress={p.onDelete}
+            />
+          ) : null}
+        </View>
+      </View>
+      {p.confirming ? (
+        <View class="mb-3 md:mx-3">
+          <Confirm
+            row
+            text={p.confirmText}
+            keep={p.keepLabel}
+            busy={p.busy}
+            onKeep={p.onKeep}
+            onConfirm={p.onConfirm}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -600,14 +662,16 @@ export function DateField(p: {
     </View>
   );
 }
-/** Due text: destructive when overdue, amber within the due-soon days, muted after. */
+/** The colour of a due date `days` away: destructive when overdue, amber within `soon` days, muted after or with no date. */
+export function dueTone(days: number | null, soon: number): string {
+  if (days == null) return "text-muted-foreground";
+  return days < 0 ? "text-destructive" : days <= soon ? "text-due" : "text-muted-foreground";
+}
+/** Due text, coloured by `dueTone`. */
 export function Due(p: { value?: string | null; soon?: DueKind }) {
-  const days = () => dueIn(p.value);
   const soon = () => dueSoon(p.soon ?? "stock");
   return (
-    <Text
-      class={`text-[13px] tabular-nums ${days() < 0 ? "text-destructive" : days() <= soon() ? "text-due" : "text-muted-foreground"}`}
-    >
+    <Text class={`text-[13px] tabular-nums ${dueTone(dueDays(p.value), soon())}`}>
       {dueLabel(p.value, soon())}
     </Text>
   );

@@ -1,13 +1,13 @@
 import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { Api, plain, type Row } from "../api";
+import { Api, type Row } from "../api";
+import { plain } from "../format";
 import { remote, operations, LoadState } from "../data";
 import { Manual } from "../files";
 import { RichText, hasMarkup } from "../rich";
 import {
   Action,
   Choice,
-  Confirm,
   DateField,
   Empty,
   Field,
@@ -17,7 +17,7 @@ import {
   Search,
   Subheading,
   Toggle,
-  IconButton,
+  ItemRow,
   focusRing,
   wide,
   Feedback,
@@ -686,13 +686,12 @@ function Records(p: { api: Api; entity: string }) {
     (state.data() ?? []).filter((r) =>
       [title(r), meta(r)].join(" ").toLowerCase().includes(query().trim().toLowerCase()),
     );
-  const loaded = () => !state.loading() && !state.error();
   return (
     <View class="gap-4">
       <View class="gap-3 md:flex-row md:items-center md:justify-between">
         <Subheading
           title={definition.title}
-          detail={loaded() ? String(state.data()?.length ?? 0) : undefined}
+          detail={state.loaded() ? String(state.data()?.length ?? 0) : undefined}
         />
         <View class="flex-row items-center gap-2">
           <Search
@@ -758,12 +757,12 @@ function Records(p: { api: Api; entity: string }) {
         ) : null}
       </Panel>
       <LoadState of={state} />
-      {loaded() && !state.data()?.length ? (
+      {state.loaded() && !state.data()?.length ? (
         <Empty
           title={["No %s yet", definition.title.toLowerCase()]}
           detail={["Add the first %s and it will be listed here.", definition.one]}
         />
-      ) : loaded() && !visible().length ? (
+      ) : state.loaded() && !visible().length ? (
         <Empty
           title="No matches"
           detail={["Nothing in %s matches “%s”.", definition.title.toLowerCase(), query().trim()]}
@@ -772,61 +771,25 @@ function Records(p: { api: Api; entity: string }) {
         </Empty>
       ) : null}
       <View class="border-t border-border">
-        <Each of={loaded() ? visible() : []}>
+        <Each of={state.loaded() ? visible() : []}>
           {(r) => (
-            <View class="border-b border-border">
-              <View class="flex-row items-center gap-3 min-h-[60px] md:min-h-[52px] py-2 md:pl-3">
-                <View class="flex-1 min-w-0 gap-0.5 md:flex-row md:items-center md:gap-6">
-                  <Text
-                    style={{ numberOfLines: 1 }}
-                    class="text-[15px] md:text-sm font-medium text-foreground md:w-2/5 md:shrink-0"
-                  >
-                    {title(r())}
-                  </Text>
-                  {meta(r()) ? (
-                    <Text
-                      style={{ numberOfLines: 1 }}
-                      class="text-[13px] text-muted-foreground tabular-nums min-w-0 md:flex-1"
-                    >
-                      {meta(r())}
-                    </Text>
-                  ) : null}
-                </View>
-                <View class="flex-row items-center md:gap-0.5">
-                  <IconButton
-                    small
-                    icon="pencil"
-                    label={["Edit %s", title(r())]}
-                    disabled={op.busy()}
-                    onPress={() => edit(r())}
-                  />
-                  <IconButton
-                    small
-                    icon="trash"
-                    label={["Delete %s", title(r())]}
-                    disabled={op.busy()}
-                    onPress={() => deleting.set(Number(r().id))}
-                  />
-                </View>
-              </View>
-              {deleting() === Number(r().id) ? (
-                <View class="mb-3 md:mx-3">
-                  <Confirm
-                    row
-                    text={["Delete %s? This cannot be undone.", title(r())]}
-                    keep="Keep record"
-                    busy={op.busy()}
-                    onKeep={() => deleting.set(null)}
-                    onConfirm={() =>
-                      void op.run(async () => {
-                        await p.api.request(`/api/objects/${p.entity}/${r().id}`, "DELETE");
-                        deleting.set(null);
-                      }, "Record deleted.")
-                    }
-                  />
-                </View>
-              ) : null}
-            </View>
+            <ItemRow
+              title={title(r())}
+              meta={meta(r())}
+              busy={op.busy()}
+              onEdit={() => edit(r())}
+              onDelete={() => deleting.set(Number(r().id))}
+              confirming={deleting() === Number(r().id)}
+              confirmText={["Delete %s? This cannot be undone.", title(r())]}
+              keepLabel="Keep record"
+              onKeep={() => deleting.set(null)}
+              onConfirm={() =>
+                void op.run(async () => {
+                  await p.api.remove(p.entity, r().id);
+                  deleting.set(null);
+                }, "Record deleted.")
+              }
+            />
           )}
         </Each>
       </View>

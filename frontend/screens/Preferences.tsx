@@ -1,5 +1,6 @@
 import { Clipboard, signal, Text, View } from "nsh";
-import { Api, positive, type Row } from "../api";
+import { Api, type Row } from "../api";
+import { positive } from "../format";
 import { remote, operations, LoadState } from "../data";
 import { languageName, languages, loadLocalization, locale, t } from "../i18n";
 import {

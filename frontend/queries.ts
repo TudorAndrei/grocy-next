@@ -13,6 +13,7 @@ export const routes = {
   productGroups: "/api/objects/product_groups",
   recipes: "/api/objects/recipes",
   users: "/api/users",
+  stockOverview: "/api/v2/stock/overview",
   shoppingLists: "/api/v2/shopping-lists",
   shoppingList: "/api/v2/shopping-lists/{shopping_list_id}",
   shoppingItems: "/api/v2/shopping-lists/items",
@@ -41,6 +42,13 @@ export function systemConfig(api: Api): Promise<Row> {
   return found;
 }
 
+/** The server's currency code; "" when it has none or the configuration cannot be read, so prices show as plain figures. */
+export const currency = (api: Api) =>
+  systemConfig(api).then(
+    (config) => String(config.CURRENCY ?? ""),
+    () => "",
+  );
+
 /** The shopping lists, and the items of one: `wanted` when it exists, else the first list. */
 export async function shoppingList(api: Api, wanted: string, signal?: AbortSignal) {
   const lists = await api.v2(routes.shoppingLists, { signal });
@@ -51,24 +59,72 @@ export async function shoppingList(api: Api, wanted: string, signal?: AbortSigna
     : [];
   return { lists, id, items };
 }
-/** A checked shopping item. */
 export const isDone = (r: Row) => Number(r.done) === 1;
 
-/** Tasks, chores and batteries as their overview routes give them. */
-export async function household(api: Api, signal?: AbortSignal, includeDoneTasks = false) {
+/**
+ * Tasks, chores and batteries as one list: each row keeps its overview fields and adds
+ * `kind`, the `date` it is due and the `place` shown beside it (assignee or device).
+ */
+export async function householdItems(
+  api: Api,
+  signal?: AbortSignal,
+  includeDoneTasks = false,
+): Promise<Row[]> {
   const [tasks, chores, batteries] = await Promise.all([
     api.v2("/api/v2/tasks/overview", { search: includeDoneTasks ? "?include_done=1" : "", signal }),
     api.v2("/api/v2/chores/overview", { signal }),
     api.v2("/api/v2/batteries/overview", { signal }),
   ]);
-  return { tasks, chores, batteries };
+  const users: Row[] = chores.users ?? [];
+  return [
+    ...tasks.rows.map((r: Row) => ({
+      ...r,
+      kind: "tasks",
+      date: r.due_date,
+      place: r.assigned_name ?? "",
+    })),
+    ...chores.rows.map((r: Row) => ({
+      ...r,
+      id: r.chore_id,
+      kind: "chores",
+      date: r.next_estimated_execution_time,
+      place: users.find((u) => u.id === r.next_execution_assigned_to_user_id)?.display_name ?? "",
+    })),
+    ...batteries.rows.map((r: Row) => ({
+      ...r,
+      kind: "batteries",
+      // A battery has a charge date only when it has a charge interval.
+      date: Number(r.charge_interval_days) > 0 ? r.next_estimated_charge_time : null,
+      place: r.used_in ?? "",
+    })),
+  ];
 }
-/** Undoes one chore execution or battery charge cycle by its id. */
+/** Household work still open and due today or earlier. */
+export const isDueToday = (r: Row) => !Number(r.done) && dueIn(r.date) <= 0;
+/**
+ * Books a stock action (`add`, `consume`, `open`, `inventory`, `transfer`) for a product.
+ * Inventory sends the counted amount as `new_amount`. Returns the transaction id to
+ * undo it with, or "" when the server gives none.
+ */
+export async function bookStock(
+  api: Api,
+  productId: unknown,
+  action: string,
+  amount: number,
+  extra: Row = {},
+): Promise<string> {
+  const body = { [action === "inventory" ? "new_amount" : "amount"]: amount, ...extra };
+  const result = await api.request<Row[] | null>(
+    `/api/stock/products/${productId}/${action}`,
+    "POST",
+    body,
+  );
+  return String(result?.[0]?.transaction_id ?? "");
+}
+/** The routes that undo one stock transaction, chore execution or battery charge cycle by its id. */
+export const undoTransaction = (id: unknown) => `/api/stock/transactions/${id}/undo`;
 export const undoExecution = (id: unknown) => `/api/chores/executions/${id}/undo`;
 export const undoCharge = (id: unknown) => `/api/batteries/charge-cycles/${id}/undo`;
-/** A battery has a charge date only when it has a charge interval. */
-export const chargeDate = (r: Row) =>
-  Number(r.charge_interval_days) > 0 ? r.next_estimated_charge_time : null;
 
 /** Product ids on the server's due-soon, overdue, expired and below-minimum lists. */
 type Volatile = {
@@ -104,7 +160,10 @@ export async function stockVolatile(api: Api, signal?: AbortSignal): Promise<Vol
     missing: ids("missing_products", "id"),
   };
 }
-const inStock = (r: Row) => Number(r.amount) > 0;
+export const inStock = (r: Row) => Number(r.amount) > 0;
+/** Below its minimum stock amount (a product with a minimum of zero never is). */
+export const belowMin = (r: Row) =>
+  Number(r.min_stock_amount) > 0 && Number(r.amount) < Number(r.min_stock_amount);
 /** In stock and past its best-before date, judged by the date alone. */
 export const overdueByDate = (r: Row) => inStock(r) && dueIn(r.best_before_date) < 0;
 /** In stock and due within the due-soon days, judged by the date alone. */

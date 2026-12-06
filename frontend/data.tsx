@@ -50,7 +50,9 @@ export function remote<T>(load: (signal: AbortSignal) => Promise<T>) {
     controller?.abort();
   });
   void refresh();
-  return { data, error, loading, refresh };
+  /** The last load finished without an error. */
+  const loaded = () => !loading() && !error();
+  return { data, error, loading, loaded, refresh };
 }
 type Resource = {
   data(): unknown;
@@ -112,10 +114,7 @@ export function operations(refresh?: () => Promise<unknown>) {
       if (!active) return false;
       if (options.write !== false) {
         await refresh?.();
-        // Listeners run after the caller has acted on the result (closed its sheet).
-        setTimeout(() => {
-          for (const listener of writes) listener();
-        }, 0);
+        for (const listener of writes) listener();
       }
       if (!active) return false;
       const shown = typeof text === "function" ? text(result) : text;

@@ -1,5 +1,5 @@
 import { network, signal, Text, View } from "nsh";
-import { Api, positive, type Row } from "../api";
+import { Api, type Row } from "../api";
 import { remote, operations, LoadState } from "../data";
 import {
   Action,
@@ -18,9 +18,9 @@ import {
 import { Item, Progress } from "./ShoppingItem";
 import { PrintList } from "../printing";
 import { t, tn, raw } from "../i18n";
-import { findUnit, quantity, unitName } from "../format";
+import { findUnit, quantity, unitName, positive } from "../format";
 import { message } from "../errors";
-import { isDone, routes, getRows, shoppingList } from "../queries";
+import { isDone, routes, getRows, shoppingList, undoTransaction } from "../queries";
 import { addItem, removeItem, saveItem } from "../shopping";
 
 /** A product item's note; a free-text item already shows its note as the title. */
@@ -295,7 +295,7 @@ export function Shopping(p: { api: Api }) {
                 void op.run(async () => {
                   const pending = transactions().slice();
                   while (pending.length) {
-                    await p.api.request(`/api/stock/transactions/${pending[0]}/undo`, "POST");
+                    await p.api.request(undoTransaction(pending[0]), "POST");
                     pending.shift();
                     if (op.alive()) transactions.set(pending.slice());
                   }
@@ -758,7 +758,7 @@ export function Shopping(p: { api: Api }) {
                     onPress={() =>
                       void op
                         .run(async () => {
-                          await p.api.request(`/api/objects/shopping_lists/${list()}`, "DELETE");
+                          await p.api.remove("shopping_lists", list());
                           if (op.alive()) list.set("");
                         }, "List deleted.")
                         .then((ok) => {
