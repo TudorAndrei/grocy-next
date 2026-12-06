@@ -5,13 +5,10 @@ import {
   deleteUnused,
   fieldFile,
   fieldFileValue,
-  filePath,
   keyPath,
   openOutside,
-  pickOne,
   preview,
-  storedName,
-  upload,
+  uploadPicked,
 } from "../files";
 import {
   Action,
@@ -789,13 +786,10 @@ function FileValue(p: {
   const choose = () =>
     op.run(
       async () => {
-        const picked = await pickOne(p.image);
-        if (!picked) return;
-        const fallback = p.image ? "picture" : "file";
-        const stored = storedName(picked.name || fallback, picked.type, fallback);
-        await upload(p.api, filePath(group, stored), picked.body);
+        const uploaded = await uploadPicked(p.api, group, p.image);
+        if (!uploaded) return;
         if (p.value) p.discard(path());
-        p.onChange(fieldFileValue(stored, picked.name || stored));
+        p.onChange(fieldFileValue(uploaded.stored, uploaded.name));
       },
       "",
       { write: false },

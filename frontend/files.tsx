@@ -84,7 +84,7 @@ export function preview(api: Api, path: () => string, size: number) {
 }
 
 /** A stored name the server accepts, unique, whose encoded form has no path separator. */
-export function storedName(original: string, type: string, fallback: string): string {
+function storedName(original: string, type: string, fallback: string): string {
   const base =
     original
       .replace(/\.[^.]*$/, "")
@@ -107,7 +107,7 @@ const photoLimits = { maxDimension: 1600, quality: 0.85 };
 const fileLimit = 50 * 1024 * 1024;
 type Picked = { name: string; type: string; body: Blob };
 /** One photo or file from the device; null when the person cancels. */
-export async function pickOne(photo: boolean): Promise<Picked | null> {
+async function pickOne(photo: boolean): Promise<Picked | null> {
   if (photo) {
     const image = (await Picker.pickImages(photoLimits))[0]?.file;
     return image ? { name: image.name, type: image.type, body: image } : null;
@@ -117,12 +117,25 @@ export async function pickOne(photo: boolean): Promise<Picked | null> {
   if (!chosen.file) throw new Error(t("%s is too large to upload.", chosen.name));
   return { name: chosen.name, type: chosen.type, body: chosen.file };
 }
-export function upload(api: Api, path: string, body: Blob) {
-  return api.raw(path, {
+/**
+ * Picks a photo or file from the device and stores it in `group`. Gives the `stored`
+ * name and the `name` the person knows it by; null when the person cancels.
+ */
+export async function uploadPicked(
+  api: Api,
+  group: string,
+  photo: boolean,
+): Promise<{ stored: string; name: string } | null> {
+  const picked = await pickOne(photo);
+  if (!picked) return null;
+  const fallback = photo ? "picture" : "file";
+  const stored = storedName(picked.name || fallback, picked.type, fallback);
+  await api.raw(filePath(group, stored), {
     method: "PUT",
     headers: { "Content-Type": "application/octet-stream" },
-    body,
+    body: picked.body,
   });
+  return { stored, name: picked.name || stored };
 }
 /** Deletes a file no record names any more. A leftover file is harmless, so a failure is ignored. */
 export async function deleteUnused(api: Api, path: string) {
@@ -154,7 +167,6 @@ function fileSlot(p: {
   const op = operations(),
     file = signal(p.file ? String(p.file) : ""),
     removing = signal(false);
-  const fallback = p.photo ? "picture" : "file";
   const set = (name: string) => {
     file.set(name);
     removing.set(false);
@@ -164,13 +176,11 @@ function fileSlot(p: {
   const replace = () =>
     op.run(
       async () => {
-        const picked = await pickOne(p.photo);
-        if (!picked) return "";
-        const name = storedName(picked.name || fallback, picked.type, fallback);
-        await upload(p.api, filePath(p.group, name), picked.body);
-        await p.link(name);
+        const uploaded = await uploadPicked(p.api, p.group, p.photo);
+        if (!uploaded) return "";
+        await p.link(uploaded.stored);
         const previous = file();
-        set(name);
+        set(uploaded.stored);
         if (previous) await deleteUnused(p.api, filePath(p.group, previous));
         return p.saved;
       },
