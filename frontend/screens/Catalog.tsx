@@ -385,9 +385,9 @@ const groups: { title: string; entities: string[] }[] = [
   },
 ];
 const weekdayNames = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
-/** Related tables that Grocy lists from their own route instead of the object store. */
-const ownRoutes: Record<string, string> = { users: routes.users };
-const optionsPath = (table: string) => ownRoutes[table] ?? `/api/objects/${table}`;
+/** A related table's rows; Grocy lists users from their own route instead of the object store. */
+const relatedRows = (api: Api, table: string, abort: AbortSignal) =>
+  table === "users" ? getRows(api, routes.users, abort) : api.list(table, abort);
 
 export function Catalog(p: { api: Api }) {
   const entity = signal("products"),
@@ -586,13 +586,13 @@ function FieldControl(p: {
 
 function Records(p: { api: Api; entity: string }) {
   const definition = definitions[p.entity];
-  const state = remote((s) => getRows(p.api, `/api/objects/${p.entity}`, s));
+  const state = remote((s) => p.api.list(p.entity, s));
   const options = remote(async (s) => {
     const tables = [
       ...new Set(definition.fields.map((f) => f.relation).filter((v): v is string => Boolean(v))),
     ];
     const entries = await Promise.all(
-      tables.map(async (name) => [name, await getRows(p.api, optionsPath(name), s)] as const),
+      tables.map(async (name) => [name, await relatedRows(p.api, name, s)] as const),
     );
     return Object.fromEntries(entries);
   });

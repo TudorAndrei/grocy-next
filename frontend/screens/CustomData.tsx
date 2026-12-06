@@ -27,7 +27,6 @@ import {
 } from "../ui";
 import { t, tn, raw } from "../i18n";
 import { truthy, plain } from "../format";
-import { getRows } from "../queries";
 import { RecordList } from "../records";
 
 /*
@@ -79,7 +78,7 @@ export function CustomData(p: { api: Api }) {
   const state = remote(async (s): Promise<Catalog> => {
     const [catalog, userentities, fields] = await Promise.all([
       p.api.v2("/api/v2/custom-data/catalog", { signal: s }),
-      getRows(p.api, "/api/objects/userentities", s),
+      p.api.list("userentities", s),
       p.api.v2("/api/v2/custom-data/fields", { signal: s }),
     ]);
     return {
@@ -555,7 +554,7 @@ function Records(p: { api: Api; name: string }) {
         body[f.name] = value;
       }
       if (id() == null) {
-        const created = await p.api.request<Row>("/api/objects/userobjects", "POST", {
+        const created = await p.api.save("userobjects", {
           userentity_id: Number(state.data()?.userentity?.id),
         });
         // Keep the new record's id so a failed value save retries on the same record.

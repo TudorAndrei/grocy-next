@@ -182,6 +182,10 @@ export class Api {
     if (typeof link?.url !== "string") throw new Error(t("The server returned no download link."));
     return `${this.base}${link.url}`;
   }
+  /** Every record of one entity in Grocy's object store. */
+  list(entity: string, signal?: AbortSignal) {
+    return this.request<Row[]>(objectPath(entity), "GET", undefined, signal);
+  }
   /** Creates a record (no id) or changes the given fields of one in Grocy's object store. */
   save(entity: string, body: Row, id?: number) {
     return this.request(objectPath(entity, id), id == null ? "POST" : "PUT", body);
