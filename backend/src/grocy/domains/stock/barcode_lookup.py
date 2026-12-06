@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import inspect
+import logging
 import re
 import secrets
 import string
@@ -38,6 +39,8 @@ _REQUIRED = (
     "__barcode",
 )
 _OPEN_FOOD_FACTS = "OpenFoodFactsBarcodeLookupPlugin"
+
+logger = logging.getLogger(__name__)
 
 
 def _preset_id(value: Any) -> int | None:
@@ -227,7 +230,18 @@ async def create_product_from_lookup(
     return result
 
 
+_loaded: dict[tuple[Path, int], type[BaseBarcodeLookupPlugin]] = {}
+
+
 def _load_plugin(path: Path, name: str) -> type[BaseBarcodeLookupPlugin]:
+    """The plugin class, executed again only when its file changes."""
+    key = (path, path.stat().st_mtime_ns)
+    if (plugin := _loaded.get(key)) is None:
+        plugin = _loaded[key] = _execute_plugin(path, name)
+    return plugin
+
+
+def _execute_plugin(path: Path, name: str) -> type[BaseBarcodeLookupPlugin]:
     specification = importlib.util.spec_from_file_location("grocy_user_plugin_" + name, path)
     if specification is None or specification.loader is None:
         raise GrocyError(f"Plugin {name} was not found", code=None)
@@ -274,6 +288,7 @@ async def _plugin_output(
     if name == _OPEN_FOOD_FACTS:
         return await lookup_open_food_facts(session, actor, barcode)
     if name == "DemoBarcodeLookupPlugin":
+        # Grocy's demo plugin answers these two barcodes with no result and an error.
         if barcode == "nothing":
             return None
         if barcode == "error":
@@ -306,6 +321,8 @@ async def barcode_lookup_plugin_name() -> str:
             plugin = await run_in_threadpool(_load_plugin, path, name)
             return php_string(plugin.plugin_name)
         except Exception:
+            # The pages still render; the lookup itself reports the error.
+            logger.exception("Barcode lookup plugin %s cannot be loaded", name)
             return ""
     return {
         _OPEN_FOOD_FACTS: "Open Food Facts",
