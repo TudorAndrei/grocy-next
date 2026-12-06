@@ -1,7 +1,7 @@
 import { Image, Scroll, Text, View, signal, token, windowSize, type JSX } from "nsh";
 import { dueSoon, type DueKind } from "./settings";
 import { dateLocale, formatDate, t, tr, type Msg } from "./i18n";
-import { dueDays, dueLabel, isNever, shortDate } from "./format";
+import { dueDays, dueLabel, dueLevel, isNever, shortDate } from "./format";
 import { Button, Input, Select, Sheet, DatePicker, Checkbox } from "nsh/base";
 import "./assets/fonts/Geist-400.woff2";
 import "./assets/fonts/Geist-500.woff2";
@@ -743,8 +743,12 @@ export function DateField(p: {
 }
 /** The colour of a due date `days` away: destructive when overdue, amber within `soon` days, muted after or with no date. */
 export function dueTone(days: number | null, soon: number): string {
-  if (days == null) return "text-muted-foreground";
-  return days < 0 ? "text-destructive" : days <= soon ? "text-due" : "text-muted-foreground";
+  const level = dueLevel(days, soon);
+  return level === "overdue"
+    ? "text-destructive"
+    : level === "soon"
+      ? "text-due"
+      : "text-muted-foreground";
 }
 /** Due text, coloured by `dueTone`. */
 export function Due(p: { value?: string | null; soon?: DueKind }) {

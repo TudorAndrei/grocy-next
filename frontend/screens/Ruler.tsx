@@ -3,7 +3,7 @@ import { Button } from "nsh/base";
 import { type Row } from "../api";
 import { focusInset } from "../ui";
 import { dueSoon } from "../settings";
-import { addDays, dateISO, relativeDays, shortDate } from "../format";
+import { addDays, dateISO, dueLevel, relativeDays, shortDate } from "../format";
 import { t, tr, type Msg } from "../i18n";
 
 /** A dated, in-stock product placed on the freshness ruler. */
@@ -56,8 +56,10 @@ function place(items: RulerItem[], span: number, width: number): Placed[] {
  * product hangs from its best-before day; overdue ones sit in a pale red zone
  * left of today, later ones collapse into a dashed zone at the right edge.
  */
-const tone = (days: number) =>
-  days < 0 ? "destructive" : days <= dueSoon("stock") ? "due" : "foreground";
+const tones = { overdue: "destructive", soon: "due", later: "foreground" } as const;
+const tone = (days: number) => tones[dueLevel(days, dueSoon("stock")) ?? "later"];
+/** Overdue or due soon: the marks drawn in the due colour. */
+const near = (days: number) => dueLevel(days, dueSoon("stock")) !== "later";
 export function Ruler(p: {
   items: RulerItem[];
   span: number;
@@ -203,7 +205,7 @@ export function Ruler(p: {
           <Each of={markers()} key={(m: Placed) => m.id}>
             {(m) => (
               <View
-                class={`absolute w-px ${m().days <= dueSoon("stock") ? "bg-due-mark/50" : "bg-input"}`}
+                class={`absolute w-px ${near(m().days) ? "bg-due-mark/50" : "bg-input"}`}
                 style={{
                   left: `${m().pct}%`,
                   top: m().lane * LANE + 18,
@@ -215,7 +217,7 @@ export function Ruler(p: {
           <Each of={markers()} key={(m: Placed) => m.id}>
             {(m) => (
               <View
-                class={`absolute w-[7px] h-[7px] -translate-x-1/2 rounded-full ring-2 ring-card ${m().days <= dueSoon("stock") ? "bg-due-mark" : "bg-foreground"}`}
+                class={`absolute w-[7px] h-[7px] -translate-x-1/2 rounded-full ring-2 ring-card ${near(m().days) ? "bg-due-mark" : "bg-foreground"}`}
                 style={{ left: `${m().pct}%`, bottom: AXIS - 3 }}
               />
             )}

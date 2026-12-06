@@ -24,6 +24,7 @@ import {
   calendarDate,
   dueDays,
   dueIn,
+  dueLevel,
   figure,
   findUnit,
   isNever,
@@ -91,15 +92,19 @@ const bestBefore = (r: Row): { kind: "none" | "never" | "date"; text: string } |
 };
 
 /** Urgent dates (overdue or due soon) are drawn heavier in the desktop column. */
-const urgentDate = (d: number | null) => d != null && d <= dueSoon("stock");
+const urgentDate = (d: number | null) => {
+  const level = dueLevel(d, dueSoon("stock"));
+  return level === "overdue" || level === "soon";
+};
 
 /** Phone meta: urgent dates as relative words, others as the date. */
 const phoneDue = (r: Row) => {
   const d = daysLeft(r);
   if (!inStock(r)) return "";
   if (d == null) return bestBefore(r)?.kind === "never" ? "" : t("no date");
-  if (d < 0) return t("expired %s", relativeDays(d));
-  if (d <= dueSoon("stock")) return relativeDays(d);
+  const level = dueLevel(d, dueSoon("stock"));
+  if (level === "overdue") return t("expired %s", relativeDays(d));
+  if (level === "soon") return relativeDays(d);
   return calendarDate(r.best_before_date);
 };
 
@@ -355,7 +360,7 @@ export function Stock(p: { api: Api }) {
           </View>
           <View class="hidden md:flex w-[112px]">
             <Text
-              class={`text-sm tabular-nums ${d != null && d < 0 ? "text-destructive" : bestBefore(r)?.kind === "date" ? "text-ink-soft" : "text-muted-foreground"}`}
+              class={`text-sm tabular-nums ${dueLevel(d, dueSoon("stock")) === "overdue" ? "text-destructive" : bestBefore(r)?.kind === "date" ? "text-ink-soft" : "text-muted-foreground"}`}
             >
               {bestBefore(r)?.text ?? ""}
             </Text>

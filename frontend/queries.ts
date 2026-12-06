@@ -1,5 +1,5 @@
 import type { Api, Row } from "./api";
-import { dueIn } from "./format";
+import { dueDays, dueIn, dueLevel } from "./format";
 import { t } from "./i18n";
 import { dueSoon } from "./settings";
 
@@ -159,11 +159,9 @@ export const inStock = (r: Row) => Number(r.amount) > 0;
 /** Below its minimum stock amount (a product with a minimum of zero never is). */
 export const belowMin = (r: Row) =>
   Number(r.min_stock_amount) > 0 && Number(r.amount) < Number(r.min_stock_amount);
-/** In stock and due within the due-soon days, judged by the date alone. */
-function dueSoonByDate(r: Row) {
-  const days = dueIn(r.best_before_date);
-  return inStock(r) && days >= 0 && days <= dueSoon("stock");
-}
+/** The due level of a product in stock, judged by its best-before date alone. */
+const levelByDate = (r: Row) =>
+  inStock(r) ? dueLevel(dueDays(r.best_before_date), dueSoon("stock")) : null;
 type Flag = keyof Volatile;
 /**
  * Whether a product (a row with `product_id`) is due soon, overdue, expired or below
@@ -181,8 +179,8 @@ export function stockFlags(r: Row, list: Volatile | null): Record<Flag, boolean>
     };
   }
   return {
-    due: dueSoonByDate(r),
-    overdue: inStock(r) && dueIn(r.best_before_date) < 0,
+    due: levelByDate(r) === "soon",
+    overdue: levelByDate(r) === "overdue",
     expired: false,
     missing: belowMin(r),
   };
