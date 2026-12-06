@@ -24,6 +24,7 @@ from grocy.domains.stock import records
 from grocy.domains.stock.barcode_lookup import barcode_lookup_plugin_name
 from grocy.domains.stock.bookings import StockBookings
 from grocy.domains.stock.reads import StockReads
+from grocy.domains.stock.types import require_positive
 from grocy.domains.units.service import PICKER_COLUMNS, UnitsService
 from grocy.domains.users.service import UsersService
 
@@ -281,8 +282,7 @@ class ShoppingService:
         qu_id: int | None = None,
     ) -> dict:
         """Add a new item; `amount` is in `qu_id`, the default being the purchase unit."""
-        if not amount.is_finite() or amount <= 0:
-            raise GrocyError("Amount must be positive", code="invalid_amount")
+        require_positive(amount, "Amount")
         product = await self.products.get(product_id)
         unit_id = qu_id or product.qu_id_purchase
         stock_amount = await UnitsService(self.session).convert(

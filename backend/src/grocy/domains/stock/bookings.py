@@ -39,6 +39,8 @@ from grocy.domains.stock.types import (
     TransactionType,
     due_date_after,
     freezing_enabled,
+    require_positive,
+    selected_entries,
     specific_entry,
 )
 from grocy.domains.system.service import SystemService
@@ -101,8 +103,7 @@ class StockBookings:
         exact_amount: bool = False,
         stock_label_type: Any = 0,
     ) -> str:
-        if not amount.is_finite() or amount <= 0:
-            raise GrocyError("amount must be positive", code="invalid_amount")
+        require_positive(amount)
         product = await self.products.get_active(product_id)
         if transaction_type not in ORIGIN_TYPES:
             raise GrocyError("Invalid purchase transaction type")
@@ -360,8 +361,7 @@ class StockBookings:
         stock_entry_id: str | None = None,
         allow_subproduct_substitution: bool = False,
     ) -> str:
-        if not amount.is_finite() or amount <= 0:
-            raise GrocyError("amount must be positive", code="invalid_amount")
+        require_positive(amount)
         product = await self.products.get_active(product_id)
         if product.disable_open:
             raise GrocyError("Product cannot be opened")
@@ -380,8 +380,7 @@ class StockBookings:
         entries = await ordered_entries(
             self.session, product_id, include_sub_products=allow_subproduct_substitution
         )
-        if specific := specific_entry(stock_entry_id):
-            entries = [entry for entry in entries if entry.stock_id == specific]
+        entries = selected_entries(entries, stock_entry_id)
         closed = [e for e in entries if not e.open]
         units = UnitsService(self.session)
         factors = {}
@@ -492,16 +491,14 @@ class StockBookings:
             raise GrocyError(
                 "source and destination locations must differ", code="invalid_transfer"
             )
-        if not amount.is_finite() or amount <= 0:
-            raise GrocyError("amount must be positive", code="invalid_amount")
+        require_positive(amount)
         product = await self.products.get_active(product_id)
         if product.enable_tare_weight_handling:
             raise GrocyError("Cannot transfer a tare weight product")
         source = await self._active_location(location_id_from, "Source location does not exist")
         target = await self._active_location(location_id_to, "Destination location does not exist")
         entries = await ordered_entries(self.session, product_id, location_id=location_id_from)
-        if specific := specific_entry(stock_entry_id):
-            entries = [entry for entry in entries if entry.stock_id == specific]
+        entries = selected_entries(entries, stock_entry_id)
         if sum((entry.amount for entry in entries), Decimal("0")) < amount:
             raise GrocyError("insufficient stock at source", code="insufficient_stock")
         label_details = (

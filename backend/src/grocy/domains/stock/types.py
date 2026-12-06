@@ -6,6 +6,8 @@ from enum import StrEnum
 from typing import Any
 
 from grocy.core.config import get_settings
+from grocy.core.errors import GrocyError
+from grocy.db.models.stock import StockEntry
 
 
 class TransactionType(StrEnum):
@@ -58,3 +60,15 @@ def freezing_enabled() -> bool:
 def specific_entry(stock_entry_id: str | None) -> str | None:
     """The requested stock ID, or None for the default consume order."""
     return None if not stock_entry_id or stock_entry_id == DEFAULT_STOCK_ENTRY else stock_entry_id
+
+
+def selected_entries(entries: list[StockEntry], stock_entry_id: str | None) -> list[StockEntry]:
+    """The entries with the requested stock ID, or all of them for the default order."""
+    if (specific := specific_entry(stock_entry_id)) is None:
+        return entries
+    return [entry for entry in entries if entry.stock_id == specific]
+
+
+def require_positive(amount: Decimal, label: str = "amount") -> None:
+    if not amount.is_finite() or amount <= 0:
+        raise GrocyError(f"{label} must be positive", code="invalid_amount")
