@@ -30,6 +30,7 @@ from grocy.domains.shopping.service import (
 )
 from grocy.domains.stock import records
 from grocy.domains.stock.bookings import StockBookings
+from grocy.domains.stock.reads import StockReads
 from grocy.domains.stock.records import ordered_entries
 from grocy.domains.stock.types import TransactionType
 from grocy.domains.units.service import UnitsService
@@ -345,7 +346,7 @@ class RecipesService:
                 entry.amount, child.qu_id_stock, product.qu_id_stock, product_id=child.id
             )
         effective = product_id
-        if not await self.products.stock_amount(product_id) and entries:
+        if not await StockReads(self.session).stock_amount(product_id) and entries:
             effective = entries[0].product_id
         price = await self.session.scalar(
             text("SELECT price FROM products_current_price WHERE product_id = :id"),

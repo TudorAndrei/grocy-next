@@ -112,7 +112,7 @@ class StockBookings:
         if transaction_type not in ORIGIN_TYPES:
             raise GrocyError("Invalid purchase transaction type")
         if product.enable_tare_weight_handling and not exact_amount:
-            amount -= await self.products.stock_amount(product_id) + product.tare_weight
+            amount -= await self.reads.stock_amount(product_id) + product.tare_weight
             if amount <= 0:
                 raise GrocyError("Gross amount must exceed stock plus tare weight")
         if best_before_date is None:
@@ -601,7 +601,7 @@ class StockBookings:
         product = await self.products.get_active(product_id)
         tare = product.enable_tare_weight_handling == 1
         container = product.tare_weight if tare else Decimal("0")
-        current = await self.products.stock_amount(product_id)
+        current = await self.reads.stock_amount(product_id)
         if new_amount < current + container:
             return await self.consume(
                 actor,

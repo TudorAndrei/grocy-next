@@ -8,7 +8,6 @@ from sqlalchemy.orm import selectinload
 
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.db.models.catalog import Product, ProductBarcode
-from grocy.db.models.stock import StockEntry
 from grocy.domains.products.barcodes import parse_product_code
 
 
@@ -82,11 +81,6 @@ class ProductsService:
                 seen.add(row.id)
                 ordered.append(row)
         return ordered[:limit]
-
-    async def stock_amount(self, product_id: int) -> Decimal:
-        stmt = select(StockEntry.amount).where(StockEntry.product_id == product_id)
-        amounts = (await self.session.execute(stmt)).scalars().all()
-        return sum((amount for amount in amounts), Decimal("0"))
 
     def serialize(self, product: Product, *, stock_amount: Decimal | None = None) -> dict:
         barcodes = [b.barcode for b in product.barcodes]

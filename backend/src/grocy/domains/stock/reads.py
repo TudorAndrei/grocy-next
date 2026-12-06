@@ -24,6 +24,16 @@ class StockReads:
         self.session = session
         self.products = ProductsService(session)
 
+    async def stock_amount(self, product_id: int) -> Decimal:
+        """The product's own stock as an exact sum of its entries.
+
+        Purchase and inventory compute in Decimal. The consume engine reads the
+        stock_current view instead, because Grocy's ConsumeProduct compares floats.
+        """
+        stmt = select(StockEntry.amount).where(StockEntry.product_id == product_id)
+        amounts = (await self.session.execute(stmt)).scalars().all()
+        return sum((amount for amount in amounts), Decimal("0"))
+
     async def product_stock_rows(
         self, product_id: int, raw_query: bytes, *, next_use: bool
     ) -> list[dict[str, Any]]:

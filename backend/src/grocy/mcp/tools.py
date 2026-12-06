@@ -62,10 +62,11 @@ async def products_search(
     limit: int = 25,
 ) -> list[dict[str, Any]]:
     service = ProductsService(session)
+    reads = StockReads(session)
     rows = await service.search(query, limit=limit)
     result: list[dict[str, Any]] = []
     for row in rows:
-        amount = await service.stock_amount(row.id)
+        amount = await reads.stock_amount(row.id)
         result.append(service.serialize(row, stock_amount=amount))
     return result
 
@@ -74,7 +75,7 @@ async def products_search(
 async def products_get(session: AsyncSession, product_id: int) -> dict[str, Any]:
     service = ProductsService(session)
     product = await service.get(product_id)
-    amount = await service.stock_amount(product_id)
+    amount = await StockReads(session).stock_amount(product_id)
     return service.serialize(product, stock_amount=amount)
 
 
