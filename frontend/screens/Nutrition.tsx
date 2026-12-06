@@ -3,7 +3,7 @@ import { Api, type Row } from "../api";
 import type { components } from "../generated/server";
 import { remote, operations, LoadState } from "../data";
 import { Action, Empty, Icon, Note, Subheading, Surface, Feedback } from "../ui";
-import { t } from "../i18n";
+import { t, tn } from "../i18n";
 import { nutritionProposals, routes, getRows } from "../queries";
 type Proposal = components["schemas"]["NutritionProposalView"];
 type NutritionRecord = components["schemas"]["NutritionRecord"];
@@ -115,7 +115,7 @@ const amount = (value: unknown, unit: string) =>
   value == null || value === "" ? "—" : `${value} ${unit}`;
 const basis = (quantity: string | number, unit: string) =>
   unit === "serving"
-    ? t("per %s %s", quantity, Number(quantity) === 1 ? "serving" : "servings")
+    ? t("per %s %s", quantity, tn("serving", "servings", Number(quantity)))
     : t("per %s %s", quantity, unit);
 const same = (a: unknown, b: unknown) =>
   a == null || b == null || a === "" || b === ""

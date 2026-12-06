@@ -772,9 +772,11 @@ export function Stock(p: { api: Api }) {
           <Icon name="inbox" size={15} />
           <Count value={proposals.data()!.length} />
           <Text style={{ numberOfLines: 1 }} class="flex-1 min-w-0 text-sm text-ink-soft">
-            {proposals.data()!.length === 1
-              ? t("Nutrition change to review")
-              : t("Nutrition changes to review")}
+            {tn(
+              "Nutrition change to review",
+              "Nutrition changes to review",
+              proposals.data()!.length,
+            )}
           </Text>
           <Button
             accessibilityLabel={t("Review %s nutrition changes", proposals.data()!.length)}
