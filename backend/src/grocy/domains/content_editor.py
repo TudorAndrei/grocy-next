@@ -11,13 +11,12 @@ from pathlib import Path
 from grocy.core.config import get_settings
 from grocy.domains.print_assets import print_font_styles
 from grocy.domains.system.service import localization
-
-_ASSETS = Path(__file__).parents[1] / "_vendor"
+from grocy.vendor import vendor_path
 
 
 @lru_cache
 def _assets(editor_locale: str) -> tuple[str, str]:
-    folder = _ASSETS / "summernote"
+    folder = vendor_path("summernote")
     font = base64.b64encode((folder / "summernote.woff2").read_bytes()).decode()
     css = re.sub(
         r"src: url\([^;]+;",
@@ -25,7 +24,7 @@ def _assets(editor_locale: str) -> tuple[str, str]:
         (folder / "summernote.css").read_text(),
         count=1,
     )
-    styles = (_ASSETS / "shopping-print/bootstrap.css").read_text(encoding="utf-8-sig")
+    styles = vendor_path("shopping-print", "bootstrap.css").read_text(encoding="utf-8-sig")
     styles += print_font_styles((400, 500, 700)) + css + (folder / "night.css").read_text()
     scripts = ""
     for name in ("jquery.min.js", "bootstrap.bundle.min.js", "summernote.min.js"):

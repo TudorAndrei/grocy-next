@@ -2,7 +2,6 @@
 
 import json
 from functools import lru_cache
-from pathlib import Path
 from typing import Any
 
 import nh3
@@ -16,9 +15,10 @@ from grocy.core.auth import DbSession
 from grocy.core.request_context import cookie_header
 from grocy.core.urls import construct_url, request_base
 from grocy.domains.system.service import SystemService
+from grocy.vendor import vendor_path
 
 router = APIRouter(tags=["system"])
-_RESOURCES = Path(__file__).parents[2] / "_vendor" / "grocy-system"
+_RESOURCES = vendor_path("grocy-system")
 
 
 @lru_cache

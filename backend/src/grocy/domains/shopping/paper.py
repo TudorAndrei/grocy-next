@@ -7,7 +7,6 @@ import re
 from functools import lru_cache
 from html import escape
 from math import ceil
-from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
@@ -26,8 +25,9 @@ from grocy.domains.files.service import FilesService
 from grocy.domains.print_assets import print_font_styles
 from grocy.domains.shopping.service import ShoppingService, native_list_selection
 from grocy.domains.system.service import localization
+from grocy.vendor import vendor_path
 
-_ASSETS = Path(__file__).parents[2] / "_vendor" / "shopping-print"
+_ASSETS = vendor_path("shopping-print")
 
 
 @lru_cache

@@ -23,13 +23,12 @@ from grocy.core.errors import GrocyError
 from grocy.core.php_values import empty
 from grocy.core.time import server_timezone
 from grocy.core.urls import construct_url
-
-_CORE = Path(__file__).parents[2] / "_vendor" / "grocy-core"
+from grocy.vendor import GROCY_CORE, LOCALIZATION
 
 
 @lru_cache
 def openapi_specification() -> dict[str, Any]:
-    return json.loads((_CORE / "grocy.openapi.json").read_text())
+    return json.loads((GROCY_CORE / "grocy.openapi.json").read_text())
 
 
 def _po_messages(path: Path) -> tuple[dict[str, dict[str, list[str]]], str | None]:
@@ -76,7 +75,7 @@ def available_locales() -> tuple[str, ...]:
     return tuple(
         sorted(
             folder.name
-            for folder in (_CORE / "localization").iterdir()
+            for folder in (LOCALIZATION).iterdir()
             if folder.is_dir() and re.fullmatch(r"[A-Za-z0-9_@-]+", folder.name)
         )
     )
@@ -85,7 +84,7 @@ def available_locales() -> tuple[str, ...]:
 @lru_cache
 def localization(locale: str, mode: str) -> dict[str, Any]:
     defaults = client_defaults()["localization"]
-    folder = _CORE / "localization" / locale
+    folder = LOCALIZATION / locale
     if re.fullmatch(r"[A-Za-z0-9_@-]+", locale) is None or not folder.is_dir():
         return defaults
     messages: dict[str, dict[str, list[str]]] = {}
@@ -124,7 +123,7 @@ class SystemService:
         self.session = session
 
     async def locale(self, user_id: int | None, accept_language: str) -> str:
-        available = {".", "..", *os.listdir(_CORE / "localization")}
+        available = {".", "..", *os.listdir(LOCALIZATION)}
         setting = None
         if user_id is not None:
             setting = await self.session.scalar(

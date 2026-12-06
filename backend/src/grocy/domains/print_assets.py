@@ -3,9 +3,10 @@
 import base64
 import re
 from functools import lru_cache
-from pathlib import Path
 
-_FONTS = Path(__file__).parents[1] / "_vendor" / "roboto"
+from grocy.vendor import vendor_path
+
+_FONTS = vendor_path("roboto")
 
 
 @lru_cache

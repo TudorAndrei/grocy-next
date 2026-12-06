@@ -27,17 +27,16 @@ from grocy.core.errors import GrocyError
 from grocy.core.php_values import truthy
 from grocy.core.time import server_timezone
 from grocy.db.native_schema import SCHEMA
+from grocy.vendor import vendor_path
 
-_ESCPOS_CHARACTERS = (
-    Path(__file__).parents[1]
-    / "_vendor"
-    / "mike42-escpos-php"
-    / "src"
-    / "Mike42"
-    / "Escpos"
-    / "PrintBuffers"
-    / "cache"
-    / "Characters-default.ser.z"
+_ESCPOS_CHARACTERS = vendor_path(
+    "mike42-escpos-php",
+    "src",
+    "Mike42",
+    "Escpos",
+    "PrintBuffers",
+    "cache",
+    "Characters-default.ser.z",
 )
 _ESC = b"\x1b"
 _GS = b"\x1d"
