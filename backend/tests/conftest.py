@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 from collections.abc import AsyncIterator, Callable, Iterator
+from datetime import datetime, tzinfo
 from typing import Any
 
 import pytest
@@ -57,6 +58,24 @@ def configure(monkeypatch) -> Callable[..., None]:
         clear_settings_cache()
 
     return apply
+
+
+@pytest.fixture
+def server_clock(monkeypatch) -> Callable[[datetime], None]:
+    """Stop the server clock at a server-local time without a zone."""
+    from grocy.core import time
+
+    def freeze(moment: datetime) -> None:
+        current = moment.replace(tzinfo=time.server_timezone())
+
+        class FrozenDatetime(datetime):
+            @classmethod
+            def now(cls, tz: tzinfo | None = None) -> datetime:  # ty: ignore[invalid-method-override]
+                return current.astimezone(tz) if tz is not None else moment
+
+        monkeypatch.setattr(time, "datetime", FrozenDatetime)
+
+    return freeze
 
 
 @pytest.fixture

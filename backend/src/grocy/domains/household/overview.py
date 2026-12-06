@@ -1,6 +1,5 @@
 """Presentation context of the pinned chores overview, separate from native writes."""
 
-from datetime import datetime
 from typing import Any
 
 from sqlalchemy import text
@@ -10,7 +9,7 @@ from grocy.compatibility.php import coerced_int, php_string
 from grocy.compatibility.sanitizer import render_html
 from grocy.core.actor import Actor
 from grocy.core.php_values import empty
-from grocy.core.time import server_timezone
+from grocy.core.time import server_now
 from grocy.domains.custom_data import service as custom_data
 from grocy.domains.household.due import due_type
 from grocy.domains.household.service import HouseholdService
@@ -26,7 +25,7 @@ async def chores_overview(session: AsyncSession, actor: Actor) -> dict[str, Any]
         )
         or 0
     )
-    now = datetime.now(server_timezone())
+    now = server_now()
     masters = (
         (
             await session.execute(
@@ -66,7 +65,7 @@ async def batteries_overview(session: AsyncSession, user_id: int) -> dict[str, A
     current = await HouseholdService(session).current_batteries({})
     raw_days = await user_settings.setting(session, user_id, "batteries_due_soon_days")
     days = coerced_int(php_string(raw_days)) or 0
-    now = datetime.now(server_timezone())
+    now = server_now()
     values = await custom_data.values_by_object(session, "batteries")
     rows = []
     for entry in current:

@@ -1,6 +1,5 @@
 """Presentation data selected by the pinned TasksController::Overview page."""
 
-from datetime import datetime
 from typing import Any
 
 from sqlalchemy import text
@@ -8,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.php import loose_equals, numeric_value, php_string
 from grocy.core.php_values import empty
-from grocy.core.time import server_timestamp
+from grocy.core.time import server_now
 from grocy.domains.custom_data import service as custom_data
 from grocy.domains.household.due import due_type
 from grocy.domains.household.service import HouseholdService
@@ -40,7 +39,7 @@ async def task_overview(
     values = await custom_data.values_by_object(session, "tasks")
     settings = await user_settings.all_settings(session, user_id)
     days = settings["tasks_due_soon_days"]
-    now = datetime.fromisoformat(server_timestamp())
+    now = server_now()
     rows = []
     for record in records:
         category_id = record["category_id"]

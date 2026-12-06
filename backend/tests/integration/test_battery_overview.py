@@ -1,20 +1,12 @@
 from datetime import datetime
-from types import SimpleNamespace
 
 import pytest
 
-from grocy.core.config import get_settings
-from grocy.domains.household import overview as household_overview
-
 
 @pytest.fixture
-def batteries(client, api_headers, monkeypatch):
+def batteries(client, api_headers, server_clock):
     client.headers.update(api_headers)
-    monkeypatch.setattr(
-        household_overview,
-        "datetime",
-        SimpleNamespace(now=lambda tz: datetime(2026, 11, 6, 12, tzinfo=tz)),
-    )
+    server_clock(datetime(2026, 11, 6, 12))
     client.put("/api/objects/batteries/1", json={"active": 0}).raise_for_status()
     ids = {}
     for name, interval, tracked, active in [
@@ -113,11 +105,11 @@ def test_battery_overview_reflects_existing_native_charge_and_undo_storage(clien
 
 
 def test_battery_overview_matches_native_authenticated_read_without_write_permission(
-    client, api_headers, monkeypatch
+    client, api_headers, configure
 ):
     path = "/api/v2/batteries/overview"
     assert client.get(path).status_code == 401
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     client.post(
         "/api/users", headers=api_headers, json={"username": "Overview reader", "password": ""}
     ).raise_for_status()

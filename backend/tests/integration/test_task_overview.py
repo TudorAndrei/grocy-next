@@ -1,15 +1,15 @@
+from datetime import datetime
+
 import pytest
 from sqlalchemy import text
 
-from grocy.core.config import get_settings
 from grocy.db.session import get_session_factory
-from grocy.domains.household import task_overview as overview_module
 
 
 @pytest.fixture
-def tasks_page(client, api_headers, monkeypatch):
+def tasks_page(client, api_headers, server_clock):
     client.headers.update(api_headers)
-    monkeypatch.setattr(overview_module, "server_timestamp", lambda: "2028-03-11 12:00:00")
+    server_clock(datetime(2028, 3, 11, 12))
     client.post(
         "/api/objects/userfields",
         json={"entity": "tasks", "name": "notes", "caption": "Task notes", "type": "text"},
@@ -143,9 +143,9 @@ def test_task_overview_reads_canonical_due_setting_and_reflects_native_writes(ta
     }
 
 
-def test_task_overview_matches_authenticated_native_read_boundary(client, api_headers, monkeypatch):
+def test_task_overview_matches_authenticated_native_read_boundary(client, api_headers, configure):
     assert client.get("/api/v2/tasks/overview").status_code == 401
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     client.post(
         "/api/users", headers=api_headers, json={"username": "Task reader", "password": ""}
     ).raise_for_status()
