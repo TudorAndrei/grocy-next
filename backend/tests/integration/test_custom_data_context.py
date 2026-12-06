@@ -1,10 +1,6 @@
-import json
-from pathlib import Path
-
 import pytest
 from sqlalchemy import text
 
-from grocy.core.config import get_settings
 from grocy.db.session import get_session_factory
 
 
@@ -25,12 +21,20 @@ def test_custom_data_catalog_matches_native_entities_and_type_declaration_order(
     response = client.get("/api/v2/custom-data/catalog")
     response.raise_for_status()
     catalog = response.json()
-    specification = json.loads(
-        (Path(__file__).parents[2] / "src/grocy/_vendor/grocy-core/grocy.openapi.json").read_text()
-    )
+    # Grocy 4.5 ExposedEntity values, followed by users and the custom entities.
+    native = [
+        "products", "chores", "product_barcodes", "batteries", "locations", "quantity_units",
+        "quantity_unit_conversions", "shopping_list", "shopping_lists", "shopping_locations",
+        "recipes", "recipes_pos", "recipes_nestings", "tasks", "task_categories",
+        "product_groups", "equipment", "api_keys", "userfields", "userentities", "userobjects",
+        "meal_plan", "stock_log", "stock", "stock_current_locations", "chores_log",
+        "meal_plan_sections", "products_last_purchased", "products_average_price",
+        "quantity_unit_conversions_resolved", "recipes_pos_resolved", "battery_charge_cycles",
+        "product_barcodes_view", "permission_hierarchy",
+    ]  # fmt: skip
     assert catalog["entities"] == sorted(
-        specification["components"]["schemas"]["ExposedEntity"]["enum"]
-        + [
+        [
+            *native,
             "users",
             "userentity-zebra",
             "userentity-Alpha",
@@ -229,10 +233,10 @@ def test_userobjects_projection_reflects_value_changes_and_native_deletions(cust
 
 
 def test_custom_data_context_is_authenticated_read_without_master_data_permission(
-    client, api_headers, monkeypatch
+    client, api_headers, configure
 ):
     assert client.get("/api/v2/custom-data/userobjects/missing").status_code == 401
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     client.post(
         "/api/users", headers=api_headers, json={"username": "Custom reader", "password": ""}
     ).raise_for_status()
