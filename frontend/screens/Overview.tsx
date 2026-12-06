@@ -46,8 +46,8 @@ export function Overview(p: {
 }) {
   const state = remote(async (s) => {
     const [stock, lists, recipes, volatile] = await Promise.all([
-      p.api.v2("/api/v2/stock/overview", { signal: s }),
-      p.api.v2("/api/v2/shopping-lists", { signal: s }),
+      p.api.v2(routes.stockOverview, { signal: s }),
+      p.api.v2(routes.shoppingLists, { signal: s }),
       getRows(p.api, routes.recipes, s),
       stockVolatile(p.api, s),
     ]);

@@ -13,6 +13,7 @@ export const routes = {
   productGroups: "/api/objects/product_groups",
   recipes: "/api/objects/recipes",
   users: "/api/users",
+  stockOverview: "/api/v2/stock/overview",
   shoppingLists: "/api/v2/shopping-lists",
   shoppingList: "/api/v2/shopping-lists/{shopping_list_id}",
   shoppingItems: "/api/v2/shopping-lists/items",
