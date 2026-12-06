@@ -35,6 +35,7 @@ from grocy.db.models.units import QuantityUnitConversion
 from grocy.db.models.users import ApiKey
 from grocy.db.native_schema import SCHEMA
 from grocy.domains.custom_data import service as custom_data
+from grocy.domains.nutrition.cleanup import delete_product_nutrition
 from grocy.domains.recipes.service import RecipesService
 
 # Calculated entities exposed by the Grocy 4.5.0 object API.
@@ -177,20 +178,7 @@ class GenericObjectsService:
         if row is None:
             raise GrocyError("Object not found", code=None)
         if entity == "products":
-            for table in ("nutrition_proposals", "nutrition_revisions"):
-                await self.session.execute(
-                    text(f'DELETE FROM "{table}" WHERE product_id=:id'), {"id": row.id}
-                )
-            await self.session.execute(
-                text(
-                    "DELETE FROM nutrition_evidence WHERE nutrition_id IN "
-                    "(SELECT id FROM product_nutrition WHERE product_id=:id)"
-                ),
-                {"id": row.id},
-            )
-            await self.session.execute(
-                text("DELETE FROM product_nutrition WHERE product_id=:id"), {"id": row.id}
-            )
+            await delete_product_nutrition(self.session, row.id)
         await self.session.execute(
             text(f'DELETE FROM "{entity}" WHERE id=:object_id'), {"object_id": str(object_id)}
         )

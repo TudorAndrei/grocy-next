@@ -3,14 +3,14 @@ from datetime import date
 from decimal import Decimal
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, Query, Response, UploadFile
+from fastapi import APIRouter, File, Form, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 
 from grocy.api.auth import CurrentActor
 from grocy.core.auth import DbSession
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, NotFoundError
-from grocy.domains.nutrition.evidence import EvidenceService
+from grocy.domains.nutrition.evidence import EvidenceService, stored_file_path
 from grocy.domains.nutrition.schemas import (
     NutritionEvidenceReference,
     NutritionEvidenceView,
@@ -31,6 +31,14 @@ from grocy.domains.nutrition.totals import (
 )
 
 router = APIRouter(tags=["nutrition"])
+
+
+def _linked(request: Request, view: NutritionEvidenceView) -> NutritionEvidenceView:
+    if stored_file_path(view.photo_path) is not None:
+        view.file_url = request.app.url_path_for(
+            "get_evidence_file", product_id=str(view.product_id), evidence_id=str(view.id)
+        )
+    return view
 
 
 @router.get("/products/{product_id}/nutrition", response_model=NutritionRecord)
@@ -132,9 +140,10 @@ async def reject_proposal(
     response_model=list[NutritionEvidenceView],
 )
 async def list_evidence(
-    product_id: int, _actor: CurrentActor, session: DbSession
+    product_id: int, request: Request, _actor: CurrentActor, session: DbSession
 ) -> list[NutritionEvidenceView]:
-    return await EvidenceService(session).list_for_product(product_id)
+    views = await EvidenceService(session).list_for_product(product_id)
+    return [_linked(request, view) for view in views]
 
 
 @router.post(
@@ -144,6 +153,7 @@ async def list_evidence(
 )
 async def upload_evidence(
     product_id: int,
+    request: Request,
     actor: CurrentActor,
     session: DbSession,
     file: Annotated[UploadFile, File()],
@@ -157,7 +167,7 @@ async def upload_evidence(
         data.extend(chunk)
         if len(data) > limit:
             raise GrocyError("File exceeds the upload limit", status_code=413)
-    return await EvidenceService(session).attach_upload(
+    view = await EvidenceService(session).attach_upload(
         actor,
         product_id,
         bytes(data),
@@ -165,6 +175,7 @@ async def upload_evidence(
         barcode=barcode or None,
         notes=notes,
     )
+    return _linked(request, view)
 
 
 @router.post(
@@ -175,10 +186,11 @@ async def upload_evidence(
 async def attach_evidence_reference(
     product_id: int,
     body: NutritionEvidenceReference,
+    request: Request,
     actor: CurrentActor,
     session: DbSession,
 ) -> NutritionEvidenceView:
-    return await EvidenceService(session).attach_reference(
+    view = await EvidenceService(session).attach_reference(
         actor,
         product_id,
         source_type=body.source_type.value,
@@ -187,6 +199,7 @@ async def attach_evidence_reference(
         barcode=body.barcode,
         notes=body.notes,
     )
+    return _linked(request, view)
 
 
 @router.get(
@@ -194,9 +207,9 @@ async def attach_evidence_reference(
     response_model=NutritionEvidenceView,
 )
 async def get_evidence(
-    product_id: int, evidence_id: int, _actor: CurrentActor, session: DbSession
+    product_id: int, evidence_id: int, request: Request, _actor: CurrentActor, session: DbSession
 ) -> NutritionEvidenceView:
-    return await EvidenceService(session).get(product_id, evidence_id)
+    return _linked(request, await EvidenceService(session).get(product_id, evidence_id))
 
 
 @router.get("/products/{product_id}/nutrition/evidence/{evidence_id}/file")

@@ -20,6 +20,7 @@ from grocy.db.models.nutrition import (
     NutritionRevision,
     ProductNutrition,
 )
+from grocy.domains.files.service import NUTRITION_GROUP
 from grocy.domains.nutrition.schemas import (
     NutritionEvidenceView,
     NutritionProposeRequest,
@@ -27,13 +28,12 @@ from grocy.domains.nutrition.schemas import (
     SourceType,
 )
 
-EVIDENCE_GROUP = "nutrition"
 _IMAGE_EXTENSIONS = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp", "GIF": ".gif"}
 _STORED_NAME = re.compile(r"^[A-Za-z0-9_-]+\.[A-Za-z0-9]+$")
 
 
 def evidence_directory() -> Path:
-    return get_settings().active_files_root() / EVIDENCE_GROUP
+    return get_settings().active_files_root() / NUTRITION_GROUP
 
 
 def stored_file_path(photo_path: str | None) -> Path | None:
@@ -41,7 +41,7 @@ def stored_file_path(photo_path: str | None) -> Path | None:
     if not photo_path:
         return None
     group, _, name = photo_path.partition("/")
-    if group != EVIDENCE_GROUP or _STORED_NAME.fullmatch(name) is None:
+    if group != NUTRITION_GROUP or _STORED_NAME.fullmatch(name) is None:
         return None
     directory = evidence_directory().resolve()
     path = (directory / name).resolve()
@@ -77,12 +77,6 @@ class EvidenceService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    @staticmethod
-    def file_url(product_id: int, evidence_id: int, photo_path: str | None) -> str | None:
-        if stored_file_path(photo_path) is None:
-            return None
-        return f"/api/v2/products/{product_id}/nutrition/evidence/{evidence_id}/file"
-
     def _view(self, row: NutritionEvidence, nutrition: ProductNutrition) -> NutritionEvidenceView:
         return NutritionEvidenceView(
             id=row.id,
@@ -92,7 +86,7 @@ class EvidenceService:
             source_type=row.source_type,
             photo_path=row.photo_path,
             external_url=row.external_url,
-            file_url=self.file_url(nutrition.product_id, row.id, row.photo_path),
+            file_url=None,
             barcode=row.barcode,
             notes=row.notes,
             contributor_id=row.contributor_id,
@@ -233,7 +227,7 @@ class EvidenceService:
                 actor,
                 product_id,
                 source_type=source_type,
-                photo_path=f"{EVIDENCE_GROUP}/{name}",
+                photo_path=f"{NUTRITION_GROUP}/{name}",
                 barcode=barcode,
                 notes=notes,
             )

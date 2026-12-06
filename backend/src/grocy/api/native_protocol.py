@@ -20,6 +20,7 @@ from grocy.core.request_context import bind_session, set_api_path
 from grocy.core.routing import is_next_api
 from grocy.db.session import get_session_factory
 from grocy.db.session_info import set_native_user_defaults
+from grocy.domains.nutrition.cleanup import delete_product_nutrition
 
 
 class NativeProtocol:
@@ -36,7 +37,9 @@ class NativeProtocol:
         request = Request(scope, receive)
         settings = get_settings()
         async with get_session_factory()() as session:
-            statements = NativeStatements(session)
+            statements = NativeStatements(
+                session, before_delete={"products": delete_product_nutrition}
+            )
             try:
                 result = await runtime.request_context(
                     method=scope["method"],

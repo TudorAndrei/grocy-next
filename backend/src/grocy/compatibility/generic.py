@@ -1,5 +1,6 @@
 """Execute native SQL with PDO statement and explicit transaction boundaries."""
 
+from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 
 from sqlalchemy.engine import Connection
@@ -9,10 +10,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from grocy.compatibility.input import sqlstate_message
 from grocy.compatibility.values import encode_value
 
+BeforeDelete = Callable[[AsyncSession, Any], Awaitable[None]]
+
 
 class NativeStatements:
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(
+        self, session: AsyncSession, before_delete: Mapping[str, BeforeDelete] | None = None
+    ) -> None:
+        """before_delete runs per deleted row id for tables with grocy-next dependents."""
         self.session = session
+        self.before_delete = before_delete or {}
         self.transaction = False
 
     async def execute(self, step: dict[str, Any]) -> dict[str, Any]:
@@ -22,12 +29,13 @@ class NativeStatements:
             if action in {"begin", "commit", "rollback"}:
                 return await self._change_transaction(action)
             connection = await self.session.connection()
-            if table == "products" and action == "delete":
+            cleanup = self.before_delete.get(table) if action == "delete" else None
+            if cleanup is not None:
                 before = (
                     (await connection.exec_driver_sql(context["before_query"])).mappings().all()
                 )
                 for row in before:
-                    await self._delete_nutrition(row["id"])
+                    await cleanup(self.session, row["id"])
             result = await connection.exec_driver_sql(step["query"])
             names = list(result.keys()) if result.returns_rows else []
             rows = []
@@ -88,18 +96,3 @@ class NativeStatements:
         driver = connection.connection.driver_connection
         assert driver is not None
         return bool(driver.in_transaction)
-
-    async def _delete_nutrition(self, product_id: int) -> None:
-        connection = await self.session.connection()
-        for table in ("nutrition_proposals", "nutrition_revisions"):
-            await connection.exec_driver_sql(
-                f'DELETE FROM "{table}" WHERE product_id=?', (product_id,)
-            )
-        await connection.exec_driver_sql(
-            "DELETE FROM nutrition_evidence WHERE nutrition_id IN "
-            "(SELECT id FROM product_nutrition WHERE product_id=?)",
-            (product_id,),
-        )
-        await connection.exec_driver_sql(
-            "DELETE FROM product_nutrition WHERE product_id=?", (product_id,)
-        )

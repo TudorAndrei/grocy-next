@@ -20,6 +20,8 @@ from grocy.domains.files.gd import picture_bytes
 from grocy.domains.files.mime import content_type
 
 FILE_GROUPS = {"equipmentmanuals", "recipepictures", "productpictures", "userfiles", "userpictures"}
+NUTRITION_GROUP = "nutrition"
+NATIVE_FILE_GROUPS = FILE_GROUPS | {"equipment", NUTRITION_GROUP}
 _FILE_NAME = re.compile(r"^[^/?*;:{}\\]+\.[^/?*;:{}\\]+$")
 _NUMERIC = re.compile(
     r"[ \t\n\r\v\f]*[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?[ \t\n\r\v\f]*"
@@ -69,7 +71,7 @@ class FilesService:
         return self._file_path(group, self._name(file_name))
 
     def _group(self, group: str) -> None:
-        groups = FILE_GROUPS if self.compatibility else FILE_GROUPS | {"equipment", "nutrition"}
+        groups = FILE_GROUPS if self.compatibility else NATIVE_FILE_GROUPS
         if group not in groups:
             raise GrocyError("Invalid file group", code=None)
 
