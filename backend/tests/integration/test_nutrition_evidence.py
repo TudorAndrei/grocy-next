@@ -1,9 +1,13 @@
 import io
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
+from sqlalchemy import event, text
+from sqlalchemy.orm import Session
 
 STOCK, MASTER_DATA_EDIT = 7, 30
 
@@ -78,6 +82,73 @@ def test_upload_serve_list_and_delete_label_photo(
     assert not stored.exists()
     gone = client.get(evidence["file_url"], headers=api_headers)
     assert gone.status_code == 404
+
+
+@contextmanager
+def _evidence_commits_fail() -> Generator[None]:
+    """Fail each commit that would change the number of evidence rows."""
+    count = text("SELECT COUNT(*) FROM nutrition_evidence")
+    counts: dict[Session, int] = {}
+
+    def started(session: Session, _transaction, connection) -> None:
+        counts.setdefault(session, connection.execute(count).scalar_one())
+
+    def committing(session: Session) -> None:
+        if session.execute(count).scalar_one() != counts.pop(session, None):
+            raise RuntimeError("commit failed")
+
+    event.listen(Session, "after_begin", started)
+    event.listen(Session, "before_commit", committing)
+    try:
+        yield
+    finally:
+        event.remove(Session, "before_commit", committing)
+        event.remove(Session, "after_begin", started)
+
+
+def test_upload_whose_commit_fails_leaves_no_file(
+    client: TestClient, api_headers: dict[str, str], _files_root: Path
+) -> None:
+    _record(client, api_headers)
+    listed = client.get("/api/v2/products/1/nutrition/evidence", headers=api_headers).json()
+    with _evidence_commits_fail(), pytest.raises(RuntimeError, match="commit failed"):
+        _upload(client, api_headers)
+    assert list((_files_root / "nutrition").iterdir()) == []
+    assert client.get("/api/v2/products/1/nutrition/evidence", headers=api_headers).json() == listed
+
+
+def test_delete_whose_commit_fails_keeps_the_file(
+    client: TestClient, api_headers: dict[str, str], _files_root: Path
+) -> None:
+    _record(client, api_headers)
+    evidence = _upload(client, api_headers).json()
+    path = f"/api/v2/products/1/nutrition/evidence/{evidence['id']}"
+    with _evidence_commits_fail(), pytest.raises(RuntimeError, match="commit failed"):
+        client.delete(path, headers=api_headers)
+    assert (_files_root / evidence["photo_path"]).is_file()
+    assert client.get(path + "/file", headers=api_headers).status_code == 200
+
+
+def test_product_delete_removes_its_evidence_files(
+    client: TestClient, api_headers: dict[str, str], _files_root: Path
+) -> None:
+    created = client.post(
+        "/api/objects/products",
+        headers=api_headers,
+        json={"name": "Labelled", "location_id": 1, "qu_id_stock": 1, "qu_id_purchase": 1},
+    )
+    product = int(created.json()["created_object_id"])
+    _record(client, api_headers, product)
+    uploaded = client.post(
+        f"/api/v2/products/{product}/nutrition/evidence",
+        headers=api_headers,
+        files={"file": ("label.png", _png(), "image/png")},
+    )
+    stored = _files_root / uploaded.json()["photo_path"]
+    assert stored.is_file()
+    deleted = client.delete(f"/api/objects/products/{product}", headers=api_headers)
+    assert deleted.status_code == 204, deleted.text
+    assert not stored.exists()
 
 
 def test_reference_shares_a_file_until_the_last_evidence_is_deleted(

@@ -5,6 +5,8 @@ from __future__ import annotations
 import io
 import re
 import uuid
+from collections.abc import Iterable
+from functools import partial
 from pathlib import Path
 
 from sqlalchemy import delete, select, update
@@ -19,6 +21,7 @@ from grocy.db.models.nutrition import (
     NutritionRevision,
     ProductNutrition,
 )
+from grocy.db.transaction_effects import on_commit, on_rollback
 from grocy.domains.files.storage import NUTRITION_GROUP, group_directory
 from grocy.domains.nutrition.schemas import (
     NutritionEvidenceView,
@@ -70,6 +73,21 @@ def _detect_extension(data: bytes) -> str:
 def _write_file(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
+
+
+async def delete_unreferenced_files(
+    session: AsyncSession, photo_paths: Iterable[str | None]
+) -> None:
+    """Delete stored files that no evidence row names, after the transaction commits."""
+    for photo_path in {photo_path for photo_path in photo_paths if photo_path}:
+        path = stored_file_path(photo_path)
+        if path is None:
+            continue
+        shared = await session.scalar(
+            select(NutritionEvidence.id).where(NutritionEvidence.photo_path == photo_path).limit(1)
+        )
+        if shared is None:
+            on_commit(session, partial(path.unlink, missing_ok=True))
 
 
 class EvidenceService:
@@ -220,19 +238,16 @@ class EvidenceService:
         extension = await run_in_threadpool(_detect_extension, data)
         name = f"{uuid.uuid4().hex}{extension}"
         path = evidence_directory() / name
+        on_rollback(self.session, partial(path.unlink, missing_ok=True))
         await run_in_threadpool(_write_file, path, data)
-        try:
-            return await self._attach_or_fail(
-                actor,
-                product_id,
-                source_type=source_type,
-                photo_path=f"{NUTRITION_GROUP}/{name}",
-                barcode=barcode,
-                notes=notes,
-            )
-        except Exception:
-            path.unlink(missing_ok=True)
-            raise
+        return await self._attach_or_fail(
+            actor,
+            product_id,
+            source_type=source_type,
+            photo_path=f"{NUTRITION_GROUP}/{name}",
+            barcode=barcode,
+            notes=notes,
+        )
 
     async def _attach_or_fail(
         self,
@@ -299,11 +314,4 @@ class EvidenceService:
             delete(NutritionEvidence).where(NutritionEvidence.id == evidence_id)
         )
         await self.session.flush()
-        path = stored_file_path(photo_path)
-        if path is None:
-            return
-        shared = await self.session.scalar(
-            select(NutritionEvidence.id).where(NutritionEvidence.photo_path == photo_path).limit(1)
-        )
-        if shared is None:
-            path.unlink(missing_ok=True)
+        await delete_unreferenced_files(self.session, [photo_path])
