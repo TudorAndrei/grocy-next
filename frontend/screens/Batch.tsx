@@ -16,7 +16,7 @@ import {
   Feedback,
 } from "../ui";
 import { t } from "../i18n";
-import { figure, findUnit, unitName, positive } from "../format";
+import { findUnit, positive, quantity, unitName } from "../format";
 import { bookStock, productByBarcode, routes, getRows, undoTransaction } from "../queries";
 import { batchModes, type BatchMode } from "../navigation";
 
@@ -28,8 +28,9 @@ type Booking = {
   operation: string;
   transaction: string;
 };
-/** A unit's name for `count`, or "stock units" when the product has none. */
-const unitLabel = (row: Row | undefined, count = 1) => unitName(row, count) || t("stock units");
+/** The product's stock unit, or "stock units" when it has none. */
+const unitOrDefault = (row: Row | undefined): Row =>
+  row ?? { name: t("stock units"), name_plural: t("stock units") };
 /** Every submission is an explicit booking; a failed booking leaves its draft intact. */
 export function Batch(p: { api: Api; initialMode?: BatchMode }) {
   const mode = signal<BatchMode>(p.initialMode ?? "Purchase"),
@@ -81,7 +82,7 @@ export function Batch(p: { api: Api; initialMode?: BatchMode }) {
     await op.run(async () => {
       const item = selected();
       if (!item) throw new Error(t("Choose a product or look up its barcode."));
-      const quantity = positive(amount(), mode() === "Inventory");
+      const count = positive(amount(), mode() === "Inventory");
       const operation = mode();
       const action = batchModes[operation];
       const body: Row = {};
@@ -90,13 +91,13 @@ export function Batch(p: { api: Api; initialMode?: BatchMode }) {
         if (location()) body.location_id = Number(location());
       }
       if (action === "consume") body.spoiled = spoiled();
-      const transaction = await bookStock(p.api, item.id, action, quantity, body);
+      const transaction = await bookStock(p.api, item.id, action, count, body);
       if (!op.alive()) return;
       history.set([
         {
           id: Date.now(),
           name: item.name,
-          amount: quantity,
+          amount: count,
           unit: unit(item),
           operation,
           transaction,
@@ -180,7 +181,7 @@ export function Batch(p: { api: Api; initialMode?: BatchMode }) {
               />
               {selected() ? (
                 <Text class="text-[13px] text-muted-foreground">
-                  {`${selected()!.name} · ${unitLabel(unit(selected()!))}`}
+                  {`${selected()!.name} · ${unitName(unitOrDefault(unit(selected()!)))}`}
                 </Text>
               ) : null}
             </View>
@@ -269,7 +270,7 @@ export function Batch(p: { api: Api; initialMode?: BatchMode }) {
                       {entry().name}
                     </Text>
                     <Text class="text-[13px] text-muted-foreground tabular-nums">
-                      {`${t(entry().operation)} · ${figure(entry().amount)} ${unitLabel(entry().unit, entry().amount)}`}
+                      {`${t(entry().operation)} · ${quantity(entry().amount, unitOrDefault(entry().unit))}`}
                     </Text>
                   </View>
                   {entry().transaction ? (

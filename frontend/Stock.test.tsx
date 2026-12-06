@@ -61,6 +61,19 @@ test("stock filters combine status and location and can reveal all products agai
   expect(app.texts()).toContain("Whole Milk");
 });
 
+test("one-tap use shows the quick-use amount as a figure", async () => {
+  const app = await openSignedIn({
+    network: {
+      ...stockNetwork,
+      [`GET ${server}/api/objects/products`]: {
+        body: [{ ...products[0], quick_consume_amount: 0.333333333 }, products[1]],
+      },
+    },
+  });
+  await app.waitFor("Use 0.3333");
+  expect(app.texts()).not.toContain("Use 0.333333333");
+});
+
 test("products on the server's volatile lists need attention", async () => {
   const app = await openSignedIn({
     network: {

@@ -17,7 +17,7 @@ import {
   focusRing,
   Feedback,
 } from "../ui";
-import { NEVER, addDays, dateISO, figure, findUnit, positive, quantity, unitName } from "../format";
+import { NEVER, addDays, dateISO, findUnit, positive, quantity, unitName } from "../format";
 import { NutritionHistory } from "../nutrition";
 import { Grocycode, Picture } from "../files";
 import { PrintLabel, printing } from "../printing";
@@ -252,11 +252,7 @@ export function productSheet(p: {
               </Text>
               {current() && belowMin(current()!) ? (
                 <Text class="text-sm text-muted-foreground tabular-nums">
-                  {t(
-                    "· below minimum of %s %s",
-                    figure(current()!.min_stock_amount),
-                    unitName(stockUnit(), Number(current()!.min_stock_amount)),
-                  ).trim()}
+                  {t("· below minimum of %s", quantity(current()!.min_stock_amount, stockUnit()))}
                 </Text>
               ) : null}
             </View>
@@ -335,11 +331,10 @@ export function productSheet(p: {
                         label="Label"
                         accessibilityLabel={raw(
                           t(
-                            "Print label for %s %s in %s",
-                            figure(entry().amount),
-                            unitName(stockUnit(), Number(entry().amount)),
+                            "Print label for %s in %s",
+                            quantity(entry().amount, stockUnit()),
                             p.locationName(entry().location_id),
-                          ).replace(/ +/g, " "),
+                          ),
                         )}
                         quiet
                         compact

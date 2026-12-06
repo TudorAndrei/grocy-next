@@ -27,8 +27,8 @@ import {
   figure,
   findUnit,
   isNever,
+  quantity,
   relativeDays,
-  unitName,
 } from "../format";
 import { Nutrition } from "./Nutrition";
 import { Ruler, type RulerItem } from "./Ruler";
@@ -107,11 +107,7 @@ const phoneDue = (r: Row) => {
 const MinNote = (q: { r: Row }) => (
   <View class="flex-row items-center gap-1.5">
     <Text class="text-xs text-muted-foreground tabular-nums">
-      {t(
-        "min %s %s",
-        figure(q.r.min_stock_amount),
-        unitName(q.r.stockUnit, Number(q.r.min_stock_amount)),
-      ).trim()}
+      {t("min %s", quantity(q.r.min_stock_amount, q.r.stockUnit))}
     </Text>
     <View class="hidden md:flex w-11 h-[3px] rounded-full bg-border overflow-hidden">
       <View
@@ -298,7 +294,7 @@ export function Stock(p: { api: Api }) {
     if (ok)
       booked.set({
         transaction,
-        text: t("Used %s %s of %s.", figure(count), unitName(r.stockUnit, count), r.product_name),
+        text: t("Used %s of %s.", quantity(count, r.stockUnit), r.product_name),
       });
   }
 
@@ -376,7 +372,7 @@ export function Stock(p: { api: Api }) {
         <View class="w-16 md:w-[68px] shrink-0 items-end md:pr-1">
           {Number(r.amount) >= use && !Number(r.enable_tare_weight_handling) ? (
             <Button
-              accessibilityLabel={t("Use %s %s", use, r.product_name)}
+              accessibilityLabel={t("Use %s %s", figure(use), r.product_name)}
               disabled={op.busy()}
               onPress={() => void quick(r)}
               class={`shrink-0 min-h-11 md:min-h-8 min-w-[52px] px-2.5 rounded-lg border border-input bg-card items-center justify-center hover:border-foreground active:bg-accent ${focusRing} disabled:opacity-40`}
@@ -385,7 +381,7 @@ export function Stock(p: { api: Api }) {
                 style={{ numberOfLines: 1 }}
                 class="text-[13px] font-medium text-foreground tabular-nums"
               >
-                {t("Use %s", use)}
+                {t("Use %s", figure(use))}
               </Text>
             </Button>
           ) : null}
