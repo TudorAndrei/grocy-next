@@ -37,8 +37,8 @@ async def recipe_form_context(session: AsyncSession, recipe_id: int | None) -> d
         "recipes": await db.rows(
             session, "SELECT * FROM recipes WHERE type='normal' ORDER BY name COLLATE NOCASE"
         ),
-        "products": await db.rows(session, "SELECT * FROM products ORDER BY name COLLATE NOCASE"),
-        "units": await db.rows(session, "SELECT * FROM quantity_units"),
+        "products": await lookups.product_rows(session),
+        "units": await lookups.unit_rows(session, by_name=False),
         "conversions": await UnitsService(session).cached_conversions(),
         "fields": await custom_data.fields(session, "recipes"),
         "values": (
@@ -55,17 +55,12 @@ async def recipe_ingredient_context(
     position = (
         await _selected(session, "recipes_pos", position_id) if position_id is not None else None
     )
-    active = " WHERE active=1" if position is None else ""
     return {
         "recipe": recipe,
         "position": position,
-        "products": await db.rows(
-            session, "SELECT * FROM products" + active + " ORDER BY name COLLATE NOCASE"
-        ),
+        "products": await lookups.product_rows(session, active_only=position is None),
         "barcodes": await lookups.product_barcodes(session, columns="*"),
-        "units": await db.rows(
-            session, "SELECT * FROM quantity_units ORDER BY name COLLATE NOCASE"
-        ),
+        "units": await lookups.unit_rows(session, by_name=True),
         "conversions": await UnitsService(session).cached_conversions(),
         "barcode_lookup_plugin_name": await barcode_lookup_plugin_name(),
     }

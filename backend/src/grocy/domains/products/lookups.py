@@ -65,6 +65,18 @@ async def unit_choices(session: AsyncSession, *, active_only: bool) -> list[dict
     )
 
 
+async def product_rows(session: AsyncSession, *, active_only: bool = False) -> list[dict[str, Any]]:
+    """Every product column, by name, for the Grocy pages that read more than a picker."""
+    where = " WHERE active=1" if active_only else ""
+    return await db.rows(session, f"SELECT * FROM products{where} ORDER BY name COLLATE NOCASE")
+
+
+async def unit_rows(session: AsyncSession, *, by_name: bool) -> list[dict[str, Any]]:
+    """Every quantity unit column, by name or in table order, as the Grocy page reads them."""
+    order = " ORDER BY name COLLATE NOCASE" if by_name else ""
+    return await db.rows(session, f"SELECT * FROM quantity_units{order}")
+
+
 async def product_barcodes(
     session: AsyncSession, *, columns: str = "product_id,barcodes"
 ) -> list[dict[str, Any]]:

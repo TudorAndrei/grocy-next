@@ -23,6 +23,7 @@ from grocy.domains.files import storage
 from grocy.domains.files.mime import content_type
 from grocy.domains.files.storage import GROCY_FILES
 from grocy.domains.printing.assets import print_font_styles
+from grocy.domains.products import lookups
 from grocy.domains.shopping.pages import native_list_selection
 from grocy.domains.shopping.service import ShoppingService
 from grocy.domains.system.localization import translator
@@ -164,7 +165,7 @@ class ShoppingPaper:
             "ORDER BY product_name COLLATE NOCASE",
             {"id": list_binding},
         )
-        units = await db.rows(self.session, "SELECT * FROM quantity_units")
+        units = await lookups.unit_rows(self.session, by_name=False)
         fields = []
         values = {}
         if layout == "table":

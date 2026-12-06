@@ -14,6 +14,7 @@ from grocy.compatibility.php import (
 from grocy.compatibility.sanitizer import render_html
 from grocy.core.time import server_timestamp
 from grocy.db import rows as db
+from grocy.domains.products import lookups
 from grocy.domains.stock.reads import StockReads
 from grocy.domains.units.service import UnitsService
 
@@ -83,10 +84,8 @@ async def mealplan_calendar(session: AsyncSession, parameters: dict[Any, Any]) -
             "SELECT * FROM recipes_resolved WHERE recipe_id" + internal + "recipe_id=:week_id",
             recipe_bindings,
         ),
-        "products": await db.rows(session, "SELECT * FROM products ORDER BY name COLLATE NOCASE"),
-        "units": await db.rows(
-            session, "SELECT * FROM quantity_units ORDER BY name COLLATE NOCASE"
-        ),
+        "products": await lookups.product_rows(session),
+        "units": await lookups.unit_rows(session, by_name=True),
         "conversions": await UnitsService(session).cached_conversions(),
         "sections": await db.rows(session, "SELECT * FROM meal_plan_sections ORDER BY sort_number"),
         "used_sections": await db.rows(
