@@ -35,12 +35,9 @@ def _differences() -> list[str]:
             if native is None:
                 continue
             if isinstance(column.type, DateTime):
-                variant = column.type._variant_mapping.get("sqlite")
-                stored = (
-                    variant.bind_processor(sqlite.dialect())(datetime(2027, 1, 2, 3, 4, 5, 6))
-                    if isinstance(variant, sqlite.DATETIME)
-                    else None
-                )
+                dialect = sqlite.dialect()
+                bind = column.type.dialect_impl(dialect).bind_processor(dialect)
+                stored = bind(datetime(2027, 1, 2, 3, 4, 5, 6)) if bind else None
                 if stored != "2027-01-02 03:04:05":
                     differences.append(f"{key}: no native DATETIME variant")
             if isinstance(column.type, Numeric):

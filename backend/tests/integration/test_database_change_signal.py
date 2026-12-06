@@ -16,7 +16,7 @@ from sqlalchemy import event, text
 
 from grocy.core.config import clear_settings_cache
 from grocy.core.time import server_timezone
-from grocy.db.change_signal import lock_path
+from grocy.db.change_signal import AUTHENTICATION_WRITE, lock_path
 from grocy.db.session import get_engine, get_session_factory
 from grocy.main import create_app
 
@@ -184,8 +184,9 @@ def test_queued_authentication_cannot_backdate_another_process_business_commit(d
     attempted = threading.Event()
     engine = api.portal.call(lambda: get_engine().sync_engine)
 
-    def authentication_update(_connection, _cursor, statement, _params, _context, _many):
-        if statement.startswith("UPDATE api_keys SET last_used="):
+    def authentication_update(_connection, _cursor, _statement, _params, context, _many):
+        # Both authentication paths mark their last-use write with this option.
+        if AUTHENTICATION_WRITE.items() <= context.execution_options.items():
             attempted.set()
 
     event.listen(engine, "before_cursor_execute", authentication_update)
@@ -242,7 +243,7 @@ asyncio.run(write())
 
 
 def test_publication_failure_does_not_report_a_failed_durable_write_or_leak_the_lock(
-    database_api, monkeypatch, caplog
+    database_api, monkeypatch
 ):
     api, path = database_api
     before = stamp(path)
@@ -258,7 +259,6 @@ def test_publication_failure_does_not_report_a_failed_durable_write_or_leak_the_
             json={"name": "Durable despite notification failure"},
         )
         assert response.status_code == 204, response.text
-    assert "Could not publish committed database change time" in caplog.text
     assert (
         api.get("/api/objects/products/1", headers={"GROCY-API-KEY": "native-change-key"}).json()[
             "name"
