@@ -39,12 +39,11 @@ import { t, tn } from "../i18n";
 import {
   belowMin,
   bookStock,
-  dueSoonByDate,
   nutritionProposals,
-  overdueByDate,
   routes,
   getRows,
   inStock,
+  stockFlags,
   stockVolatile,
   undoTransaction,
 } from "../queries";
@@ -65,24 +64,10 @@ const attention = (r: Row) =>
 const statuses: { value: string; title: string; short?: string; test: (r: Row) => boolean }[] = [
   { value: "all", title: "All products", short: "All", test: () => true },
   { value: "attention", title: "Needs attention", test: attention },
-  // The server's volatile lists decide when they have loaded; the dates decide until then.
-  {
-    value: "overdue",
-    title: "Overdue",
-    test: (r) => (r.volatile ? r.volatile.overdue : overdueByDate(r)),
-  },
-  { value: "expired", title: "Expired", test: (r) => Boolean(r.volatile?.expired) },
-  {
-    value: "due",
-    title: "Due soon",
-    test: (r) => (r.volatile ? r.volatile.due : dueSoonByDate(r)),
-  },
-  {
-    value: "low",
-    title: "Below minimum",
-    short: "Below min",
-    test: (r) => (r.volatile ? r.volatile.missing : belowMin(r)),
-  },
+  { value: "overdue", title: "Overdue", test: (r) => r.flags.overdue },
+  { value: "expired", title: "Expired", test: (r) => r.flags.expired },
+  { value: "due", title: "Due soon", test: (r) => r.flags.due },
+  { value: "low", title: "Below minimum", short: "Below min", test: (r) => r.flags.missing },
   { value: "in", title: "In stock", test: inStock },
   { value: "out", title: "Out of stock", test: (r) => !inStock(r) },
 ];
@@ -206,26 +191,19 @@ export function Stock(p: { api: Api }) {
     return data.products
       .map((item) => {
         const stock = data.overview.rows.find((r: Row) => Number(r.product_id) === Number(item.id));
-        return {
+        const row: Row = {
           ...item,
           product_id: item.id,
           product_name: item.name,
           amount: 0,
           stockUnit: findUnit(data.units, item.qu_id_stock),
           ...stock,
-          volatile: list
-            ? {
-                due: list.due.has(Number(item.id)),
-                overdue: list.overdue.has(Number(item.id)),
-                expired: list.expired.has(Number(item.id)),
-                missing: list.missing.has(Number(item.id)),
-              }
-            : undefined,
           locationLabel:
             stock?.location_names?.filter(Boolean).join(", ") ||
             data.locations.find((l) => Number(l.id) === Number(item.location_id))?.name ||
             "",
         };
+        return { ...row, flags: stockFlags(row, list ?? null) };
       })
       .toSorted(byName);
   };
