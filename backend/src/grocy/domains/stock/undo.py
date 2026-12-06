@@ -11,6 +11,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.core.errors import GrocyError
+from grocy.core.time import server_now
 from grocy.db.dates import parse_date
 from grocy.db.models.stock import StockEntry, StockLog
 from grocy.domains.products.service import ProductsService
@@ -200,7 +201,7 @@ async def _undo_single(session: AsyncSession, log: StockLog) -> None:
     else:
         raise GrocyError("This booking cannot be undone")
     log.undone = 1
-    log.undone_timestamp = datetime.now()
+    log.undone_timestamp = server_now()
     await session.flush()
 
 

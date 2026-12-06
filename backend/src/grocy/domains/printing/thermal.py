@@ -6,7 +6,6 @@ import socket
 import unicodedata
 import zlib
 from contextlib import suppress
-from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -26,7 +25,7 @@ from grocy.compatibility.php import (
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError
 from grocy.core.php_values import truthy
-from grocy.core.time import server_timezone
+from grocy.core.time import server_now
 from grocy.db.rows import rows
 from grocy.domains.units.service import UnitsService
 from grocy.vendor import vendor_path
@@ -140,7 +139,7 @@ def _shopping_list_output(print_header: bool, lines: list[str]) -> bytes:
         printer.size(1, 1)
         printer.reverse(False)
         printer.feed(2)
-        printer.text(datetime.now(server_timezone()).strftime("%d/%m/%Y %H:%M"))
+        printer.text(server_now().strftime("%d/%m/%Y %H:%M"))
         printer.mode(_MODE_FONT_A)
         printer.feed(2)
     for line in lines:

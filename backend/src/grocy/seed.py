@@ -1,10 +1,11 @@
 """Rows that the application adds at startup: demo data and the default location."""
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from grocy.core.time import server_now
 from grocy.db.models.catalog import Location, Product, ProductBarcode, ProductGroup, QuantityUnit
 from grocy.db.models.household import Battery, Chore, Task, TaskCategory
 from grocy.db.models.recipes import Recipe, RecipePosition
@@ -128,7 +129,7 @@ async def seed_if_empty(session: AsyncSession, *, api_key: str) -> None:
             Task(
                 name="Check pantry expiry dates",
                 description="Weekly scan",
-                due_date=datetime.now() + timedelta(days=3),
+                due_date=server_now() + timedelta(days=3),
                 category_id=category.id,
                 assigned_to_user_id=admin.id,
             ),
@@ -138,7 +139,7 @@ async def seed_if_empty(session: AsyncSession, *, api_key: str) -> None:
                 period_type="weekly",
                 period_interval=1,
                 period_config="sunday",
-                start_date=datetime.now(),
+                start_date=server_now(),
             ),
             Battery(
                 name="Kitchen scale",

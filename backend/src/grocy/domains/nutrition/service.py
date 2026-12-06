@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
@@ -11,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.core.actor import Actor
 from grocy.core.errors import ConflictError, GrocyError, NotFoundError
+from grocy.core.time import server_now
 from grocy.db.models.catalog import Product
 from grocy.db.models.nutrition import (
     NUTRIENT_FIELDS,
@@ -195,7 +195,7 @@ class NutritionService:
         )
         row.status = ProposalStatus.APPROVED.value
         row.approved_by = actor.user_id
-        row.decided_at = datetime.now()
+        row.decided_at = server_now()
         await self.session.commit()
         return record
 
@@ -212,7 +212,7 @@ class NutritionService:
             raise GrocyError(f"Proposal is {row.status}", status_code=400, code="invalid_state")
         row.status = ProposalStatus.REJECTED.value
         row.approved_by = actor.user_id
-        row.decided_at = datetime.now()
+        row.decided_at = server_now()
         row.conflict_reason = reason
         await self.session.commit()
         await self.session.refresh(row)
@@ -346,7 +346,7 @@ class NutritionService:
             source_barcode=source.barcode,
             source_note=note or source.note,
             updated_by=actor.user_id,
-            updated_at=datetime.now(),
+            updated_at=server_now(),
         )
         self.session.add(row)
         await self.session.flush()

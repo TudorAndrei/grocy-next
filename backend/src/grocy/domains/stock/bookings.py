@@ -24,6 +24,7 @@ from grocy.compatibility.php import argument_error, loose_equals, pdo_parameter,
 from grocy.core.actor import Actor
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.core.php_values import truthy
+from grocy.core.time import server_today
 from grocy.db import rows as db
 from grocy.db.models.catalog import Location
 from grocy.db.models.stock import StockEntry
@@ -147,7 +148,7 @@ class StockBookings:
                 product_id=product.id,
                 amount=portion,
                 best_before_date=best_before_date,
-                purchased_date=purchased_date or date.today(),
+                purchased_date=purchased_date or server_today(),
                 stock_id=stock_id,
                 price=price,
                 location_id=location_id or product.location_id,
@@ -164,7 +165,7 @@ class StockBookings:
                 transaction_type=transaction_type,
                 stock_id=stock_id,
                 best_before_date=best_before_date,
-                purchased_date=purchased_date or date.today(),
+                purchased_date=purchased_date or server_today(),
                 price=price,
                 location_id=entry.location_id,
                 shopping_location_id=entry.shopping_location_id,
@@ -314,7 +315,7 @@ class StockBookings:
             }
             values.update(
                 amount=-min(amount, available),
-                used_date=date.today().isoformat(),
+                used_date=server_today().isoformat(),
                 spoiled=spoiled,
                 transaction_type=transaction_type,
                 recipe_id=recipe_id,
@@ -404,7 +405,7 @@ class StockBookings:
             take = min(entry.amount, remaining)
             expiry = entry.best_before_date
             if product.default_best_before_days_after_open > 0:
-                opened_expiry = date.today() + timedelta(
+                opened_expiry = server_today() + timedelta(
                     days=product.default_best_before_days_after_open
                 )
                 expiry = min(expiry, opened_expiry) if expiry else opened_expiry
@@ -438,7 +439,7 @@ class StockBookings:
             entry.amount = take
             entry.best_before_date = expiry
             entry.open = 1
-            entry.opened_date = date.today()
+            entry.opened_date = server_today()
             remaining -= take
             await log_entry(
                 self.session,
@@ -674,7 +675,7 @@ class StockBookings:
             if key in fields:
                 setattr(entry, key, fields[key])
         entry.open = int(truthy(opened))
-        entry.opened_date = (entry.opened_date or date.today()) if entry.open else None
+        entry.opened_date = (entry.opened_date or server_today()) if entry.open else None
         new = await log_entry(
             self.session,
             entry,

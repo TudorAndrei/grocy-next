@@ -8,7 +8,6 @@ The v2 bulk write takes typed JSON values and saves each one as text.
 import json
 import math
 import re
-from datetime import datetime
 from typing import Any
 
 from sqlalchemy import select, text
@@ -17,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from grocy.compatibility.input import database_errors
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError
-from grocy.core.time import server_timestamp
+from grocy.core.time import server_now, server_timestamp
 from grocy.db.models.settings import UserSetting
 
 
@@ -121,7 +120,7 @@ async def save_settings(
             session.add(row)
         else:
             row.value = stored
-            row.row_updated_timestamp = datetime.now()
+            row.row_updated_timestamp = server_now()
     return {
         **get_settings().user_defaults(),
         **{row.key: row.value for row in existing.values()},

@@ -1,7 +1,7 @@
 """The server time zone shared by API times and calendar events."""
 
 import os
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -34,6 +34,11 @@ def server_timestamp() -> str:
 def server_now() -> datetime:
     """The current server-local time without a zone, as Grocy saves its own times."""
     return datetime.now(server_timezone()).replace(tzinfo=None)
+
+
+def server_today() -> date:
+    """The current server-local date."""
+    return server_now().date()
 
 
 def utc_now() -> datetime:
