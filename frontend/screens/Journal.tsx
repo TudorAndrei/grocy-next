@@ -501,13 +501,47 @@ function Spending(p: { api: Api }) {
   );
 }
 
-function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
-  const chore = p.kind === "chore";
-  const months = signal(chore ? "12" : "24"),
+/** What differs between the chore and battery journals. */
+const household = {
+  chore: {
+    route: "/api/v2/chores/journal",
+    months: "12",
+    name: "Chore",
+    unnamed: "this chore",
+    all: "All chores",
+    heading: "Completions",
+    empty: "No chores done in this period",
+    emptyDetail: "Each time a chore is done or skipped, it is listed here.",
+    state: (r: Row) => (Number(r.skipped) ? t("Skipped") : t("Done")),
+    undoLabel: "Undo completion of %s",
+    undoText: "Undo this completion of %s? Its next due date is worked out again.",
+    undo: undoExecution,
+    undone: "Completion undone.",
+  },
+  battery: {
+    route: "/api/v2/batteries/journal",
+    months: "24",
+    name: "Battery",
+    unnamed: "this battery",
+    all: "All batteries",
+    heading: "Charges",
+    empty: "No charges in this period",
+    emptyDetail: "Each time a battery is charged, it is listed here.",
+    state: () => t("Charged"),
+    undoLabel: "Undo charge of %s",
+    undoText: "Undo this charge of %s? Its next charge date is worked out again.",
+    undo: undoCharge,
+    undone: "Charge undone.",
+  },
+} as const;
+
+function HouseholdJournal(p: { api: Api; kind: keyof typeof household }) {
+  const kind = household[p.kind];
+  const months = signal<string>(kind.months),
     record = signal("all"),
     shown = signal(PAGE);
   const state = remote((s) =>
-    p.api.v2(chore ? "/api/v2/chores/journal" : "/api/v2/batteries/journal", {
+    p.api.v2(kind.route, {
       search: query({ months: months(), [p.kind]: record() }),
       signal: s,
     }),
@@ -522,7 +556,7 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
     const user = ((state.data()?.users ?? []) as Row[]).find((u) => String(u.id) === String(id));
     return user ? String(user.display_name || user.username || "") : "";
   };
-  const noun = chore ? "chore" : "battery";
+  const named = (name: unknown, id: unknown) => String(name ?? `${t(kind.name)} ${id}`);
   return (
     <View class="gap-4">
       <View class="gap-3">
@@ -538,13 +572,13 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
         />
         <View class="md:w-64">
           <Choice
-            label={chore ? "Chore" : "Battery"}
+            label={kind.name}
             value={record()}
             items={[
-              all(chore ? t("All chores") : t("All batteries")),
+              all(kind.all),
               ...((state.data()?.records ?? []) as Row[]).map((r) => ({
                 value: String(r.id),
-                title: r.name ?? `${noun} ${r.id}`,
+                title: named(r.name, r.id),
               })),
             ]}
             onChange={(v) => {
@@ -556,27 +590,18 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
       </View>
       <Feedback error={op.error()} success={op.success()} />
       <LoadState of={state} />
-      {state.loaded() ? (
-        <Subheading title={chore ? "Completions" : "Charges"} detail={String(rows().length)} />
-      ) : null}
+      {state.loaded() ? <Subheading title={kind.heading} detail={String(rows().length)} /> : null}
       {state.loaded() && !rows().length ? (
-        <Empty
-          title={chore ? "No chores done in this period" : "No charges in this period"}
-          detail={
-            chore
-              ? "Each time a chore is done or skipped, it is listed here."
-              : "Each time a battery is charged, it is listed here."
-          }
-        />
+        <Empty title={kind.empty} detail={kind.emptyDetail} />
       ) : null}
       <View class="border-t border-border" style={{ display: rows().length ? "flex" : "none" }}>
         <Each of={state.loaded() ? rows().slice(0, shown()) : []}>
           {(r) => (
             <ItemRow
-              title={r().record_name ?? `${chore ? t("Chore") : t("Battery")} ${r().record_id}`}
+              title={named(r().record_name, r().record_id)}
               meta={[
-                chore ? (Number(r().skipped) ? t("Skipped") : t("Done")) : t("Charged"),
-                chore ? person(r().done_by_user_id) : "",
+                kind.state(r()),
+                p.kind === "chore" ? person(r().done_by_user_id) : "",
                 r().scheduled_execution_time
                   ? t(
                       "Scheduled %s",
@@ -594,28 +619,11 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
                 Number(r().undone)
                   ? undefined
                   : {
-                      label: chore
-                        ? ["Undo completion of %s", r().record_name ?? noun]
-                        : ["Undo charge of %s", r().record_name ?? noun],
-                      text: chore
-                        ? [
-                            "Undo this completion of %s? Its next due date is worked out again.",
-                            r().record_name ?? t("this chore"),
-                          ]
-                        : [
-                            "Undo this charge of %s? Its next charge date is worked out again.",
-                            r().record_name ?? t("this battery"),
-                          ],
+                      label: [kind.undoLabel, r().record_name ?? t(kind.unnamed)],
+                      text: [kind.undoText, r().record_name ?? t(kind.unnamed)],
                       keep: "Keep it",
                       run: () =>
-                        op.run(
-                          () =>
-                            p.api.request(
-                              chore ? undoExecution(r().id) : undoCharge(r().id),
-                              "POST",
-                            ),
-                          chore ? "Completion undone." : "Charge undone.",
-                        ),
+                        op.run(() => p.api.request(kind.undo(r().id), "POST"), kind.undone),
                     }
               }
             />
