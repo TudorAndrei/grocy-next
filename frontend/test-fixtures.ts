@@ -83,10 +83,10 @@ export async function openSignedIn(
 }
 
 /**
- * Waits for `message`, then for the open panel to finish closing. An action shows its
- * message before the panel closes, and the closing panel still covers the screen.
+ * Waits for `message` when given, then for the panel to finish closing. An action shows
+ * its message before its panel closes, and a closing panel still covers the screen.
  */
-export async function waitForPanelClosed(app: App, message: string): Promise<void> {
-  await app.waitFor(message);
+export async function waitForPanelClosed(app: App, message?: string): Promise<void> {
+  if (message) await app.waitFor(message);
   await app.waitFor("label:Close", { state: "gone" });
 }

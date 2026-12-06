@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { network, openSignedIn, server } from "./test-fixtures";
+import { network, openSignedIn, server, waitForPanelClosed } from "./test-fixtures";
 
 const types = [
   "checkbox",
@@ -175,7 +175,7 @@ test("fields are grouped by the record type they extend and can be added and del
   await app.clear("Name");
   await app.type("Name", "shelf");
   await app.press("Save field");
-  await app.waitFor("Field saved.");
+  await waitForPanelClosed(app, "Field saved.");
   expect(posted).toMatchObject({
     entity: "userentity-warranties",
     name: "shelf",
@@ -214,7 +214,7 @@ test("entities are created, and their deletion can be cancelled", async () => {
   await app.type("Display name", "Plants");
   await app.type("Name", "plants");
   await app.press("Save entity");
-  await app.waitFor("Entity saved.");
+  await waitForPanelClosed(app, "Entity saved.");
   expect(app.texts()).toContain("plants · 0 fields");
   await app.press("Delete Warranties");
   await app.waitFor("Delete Warranties? This cannot be undone.");

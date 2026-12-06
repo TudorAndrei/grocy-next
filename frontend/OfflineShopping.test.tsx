@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { scanFailure } from "./scanner";
-import { network, openSignedIn, server } from "./test-fixtures";
+import { network, openSignedIn, server, waitForPanelClosed } from "./test-fixtures";
 
 const oats = { id: 1, product_id: 1, amount: 2, qu_id: 1, note: "", done: 0 };
 
@@ -54,16 +54,14 @@ test("an item added, edited and deleted offline replays with its real id", async
   await app.press("Product to add");
   await app.press("Whole Milk");
   await app.press("Add to list");
-  await app.waitFor("Offline — 1 change pending");
-  await app.waitUntil(() => !app.texts().includes("Product to add"));
+  await waitForPanelClosed(app, "Offline — 1 change pending");
   expect(app.texts()).toContain("Whole Milk");
 
   await app.press("Edit Whole Milk");
   await app.clear("Quantity (litres)");
   await app.type("Quantity (litres)", "3");
   await app.press("Save item");
-  await app.waitFor("Offline — 2 changes pending");
-  await app.waitUntil(() => !app.texts().includes("Save item"));
+  await waitForPanelClosed(app, "Offline — 2 changes pending");
   expect(app.texts()).toContain("3 litres");
 
   await app.press("Edit Whole Milk");
@@ -92,8 +90,7 @@ test("an amount changed offline shows at once and replays on reconnect", async (
   await app.clear("Quantity (packs)");
   await app.type("Quantity (packs)", "5");
   await app.press("Save item");
-  await app.waitFor("Offline — 1 change pending");
-  await app.waitUntil(() => !app.texts().includes("Save item"));
+  await waitForPanelClosed(app, "Offline — 1 change pending");
   expect(app.texts()).toContain("5 packs");
   state.down = false;
   await app.setNetworkState({ kind: "wifi" });

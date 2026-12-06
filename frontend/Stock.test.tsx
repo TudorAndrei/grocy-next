@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { network, openSignedIn, products, server } from "./test-fixtures";
+import { network, openSignedIn, products, server, waitForPanelClosed } from "./test-fixtures";
 const stockNetwork = {
   ...network,
   [`GET ${server}/api/objects/product_groups`]: { body: [] },
@@ -55,6 +55,7 @@ test("stock filters combine status and location and can reveal all products agai
   await app.press("Pantry");
   expect(app.texts()).toContain("No products match these filters.");
   await app.press("Close");
+  await waitForPanelClosed(app);
   await app.press("Show all products");
   expect(app.texts()).toContain("Oats");
   expect(app.texts()).toContain("Whole Milk");

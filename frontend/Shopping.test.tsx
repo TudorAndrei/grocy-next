@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { network, openSignedIn, server } from "./test-fixtures";
+import { network, openSignedIn, server, waitForPanelClosed } from "./test-fixtures";
 
 test("in-store checks recover from a failed sync and item edits survive a rejected save", async () => {
   let item = {
@@ -75,13 +75,13 @@ test("create and rename a shopping list, then cancel its deletion", async () => 
   await app.press("New list");
   await app.type("List name", "Weekend");
   await app.press("Create list");
-  await app.waitFor("List created.");
+  await waitForPanelClosed(app, "List created.");
   expect(app.texts()).toContain("Weekend");
   await app.press("Manage list");
   await app.clear("List name");
   await app.type("List name", "Party");
   await app.press("Save list");
-  await app.waitFor("List saved.");
+  await waitForPanelClosed(app, "List saved.");
   expect(app.texts()).toContain("Party");
   await app.press("Manage list");
   await app.press("Delete list");

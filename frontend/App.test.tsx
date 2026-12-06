@@ -1,5 +1,5 @@
 import { expect, open, test } from "nsh/test";
-import { network, openSignedIn, products, server } from "./test-fixtures";
+import { network, openSignedIn, products, server, waitForPanelClosed } from "./test-fixtures";
 test("all products remain findable, never-due dates stay hidden, and disconnect forgets the key", async () => {
   const app = await openSignedIn({ network });
   expect(app.texts().join(" ")).not.toContain("2999-12-31");
@@ -166,7 +166,7 @@ test("settings edits retain full text and require confirmation before deletion",
   await app.type("Location name", "Kitchen pantry");
   expect(app.value("Location name")).toBe("Kitchen pantry");
   await app.press("Save record");
-  await app.waitFor("Record saved.");
+  await waitForPanelClosed(app, "Record saved.");
   await app.press("Delete Kitchen pantry");
   await app.press("Keep record");
   expect(app.texts()).toContain("Kitchen pantry");
@@ -226,7 +226,7 @@ test("planning and cooking a meal updates the week and prevents duplicate cookin
   await app.press("Recipe");
   await app.press("Soup");
   await app.press("Add meal");
-  await app.waitFor("Meal planned.");
+  await waitForPanelClosed(app, "Meal planned.");
   await app.press("Soup");
   await app.waitFor("Cook");
   await app.press("Cook");
