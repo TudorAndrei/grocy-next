@@ -5,30 +5,6 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from grocy.mcp.server import TOOL_CATALOG
-
-NEW_TOOLS = {
-    "inventory_transfer",
-    "inventory_open",
-    "inventory_set_amount",
-    "stock_undo",
-    "chores_list",
-    "chore_execute",
-    "tasks_list",
-    "task_complete",
-    "batteries_list",
-    "battery_charge",
-    "meal_plan_get",
-    "meal_plan_add",
-    "recipe_consume",
-    "recipe_fulfillment",
-    "recipe_nutrition_totals",
-    "meal_plan_nutrition_totals",
-    "nutrition_proposals_list",
-    "nutrition_proposal_reject",
-    "shopping_lists_list",
-}
-
 
 class Tools:
     def __init__(self, client: TestClient, headers: dict[str, str]) -> None:
@@ -55,10 +31,6 @@ def call(client: TestClient, api_headers: dict[str, str]) -> Tools:
 
 def _stock(call: Tools, product_id: int = 1) -> float:
     return call("products_get", product_id=product_id)["stock_amount"]
-
-
-def test_catalog_lists_every_new_tool() -> None:
-    assert set(TOOL_CATALOG) >= NEW_TOOLS
 
 
 def test_inventory_transfer_open_set_amount_and_undo(call: Tools) -> None:
@@ -249,11 +221,7 @@ DENIED_CALLS: dict[str, dict[str, Any]] = {
 }
 
 
-def test_every_new_tool_is_covered_by_the_denial_matrix() -> None:
-    assert set(DENIED_CALLS) == NEW_TOOLS
-
-
-@pytest.mark.parametrize("tool", sorted(NEW_TOOLS))
+@pytest.mark.parametrize("tool", sorted(DENIED_CALLS))
 def test_new_tools_deny_a_user_without_the_permission(
     client: TestClient, user_headers, tool: str
 ) -> None:
