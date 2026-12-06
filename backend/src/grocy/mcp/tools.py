@@ -369,7 +369,7 @@ async def shopping_list_get(
     return await ShoppingService(session).get_list(shopping_list_id)
 
 
-@tool("SHOPPINGLIST_ITEMS_ADD", write=True)
+@tool("SHOPPINGLIST", "SHOPPINGLIST_ITEMS_ADD", write=True)
 async def shopping_list_add(
     session: AsyncSession,
     product_id: int,

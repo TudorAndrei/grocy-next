@@ -285,3 +285,12 @@ def test_nutrition_tools_accept_and_return_micronutrients_and_allergens(call: To
     assert written["allergens"] == {"fish": "free"}
     bad = call.raw("nutrition_upsert", product_id=2, payload={**payload, "allergens": {"x": "y"}})
     assert bad.status_code == 422
+
+
+def test_shopping_list_add_needs_the_list_permission_like_the_http_route(
+    client: TestClient, user_headers
+) -> None:
+    only_add = Tools(client, user_headers([21])).raw("shopping_list_add", product_id=1, amount=1)
+    assert only_add.status_code == 403, only_add.text
+    allowed = Tools(client, user_headers([8])).raw("shopping_list_add", product_id=1, amount=1)
+    assert allowed.status_code == 200, allowed.text

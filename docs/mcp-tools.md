@@ -50,7 +50,7 @@ Permissions are the Grocy permission names. A tool with two permissions needs bo
 | `meal_plan_nutrition_totals` | No | `STOCK` and `RECIPES_MEALPLAN` | Nutrition totals of a date range (see below). |
 | `shopping_lists_list` | No | `SHOPPINGLIST` | List shopping lists with id, name, and item count. |
 | `shopping_list_get` | No | `SHOPPINGLIST` | Get a list with its items. |
-| `shopping_list_add` | Yes | `SHOPPINGLIST_ITEMS_ADD` | Add a product to a list. |
+| `shopping_list_add` | Yes | `SHOPPINGLIST` and `SHOPPINGLIST_ITEMS_ADD` | Add a product to a list. |
 | `nutrition_get` | No | `STOCK` | Get the current nutrition record of a product. |
 | `nutrition_proposals_list` | No | `STOCK` | List proposals. `status` defaults to `pending`; `null` lists all. |
 | `nutrition_propose_update` | Yes (staged) | `STOCK` | Stage a nutrition change for review. |
