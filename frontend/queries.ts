@@ -59,7 +59,6 @@ export async function shoppingList(api: Api, wanted: string, signal?: AbortSigna
     : [];
   return { lists, id, items };
 }
-/** A checked shopping item. */
 export const isDone = (r: Row) => Number(r.done) === 1;
 
 /**
@@ -161,7 +160,6 @@ export async function stockVolatile(api: Api, signal?: AbortSignal): Promise<Vol
     missing: ids("missing_products", "id"),
   };
 }
-/** A stock row with a positive amount. */
 export const inStock = (r: Row) => Number(r.amount) > 0;
 /** Below its minimum stock amount (a product with a minimum of zero never is). */
 export const belowMin = (r: Row) =>
