@@ -137,7 +137,7 @@ async function nutrition(api: Api, productId: number, signal: AbortSignal) {
   return { revisions, record };
 }
 
-export function Nutrition(p: { api: Api; onReviewed?: () => void }) {
+export function Nutrition(p: { api: Api }) {
   const state = remote(async (s) => {
     const [proposals, products] = await Promise.all([
       nutritionProposals(p.api, s),
@@ -149,10 +149,7 @@ export function Nutrition(p: { api: Api; onReviewed?: () => void }) {
         current.set(proposal.product_id, (await nutrition(p.api, proposal.product_id, s)).record);
     return { proposals, products, current };
   });
-  const op = operations(async () => {
-    await state.refresh();
-    p.onReviewed?.();
-  });
+  const op = operations(state.refresh);
   const product = (id: number) =>
     state.data()?.products.find((i) => Number(i.id) === id)?.name ?? t("Product %s", id);
   return (

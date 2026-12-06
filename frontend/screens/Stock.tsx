@@ -2,7 +2,7 @@ import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Api, type Row } from "../api";
 import { consumeAmount, dueSoon } from "../settings";
-import { remote, operations, LoadState } from "../data";
+import { remote, onWrite, operations, LoadState } from "../data";
 import { RichText } from "../rich";
 import {
   Action,
@@ -192,6 +192,7 @@ export function Stock(p: { api: Api }) {
   });
   const groups = remote((s) => getRows(p.api, routes.productGroups, s));
   const proposals = remote((s) => nutritionProposals(p.api, s));
+  onWrite(() => void proposals.refresh());
   const volatile = remote((s) => stockVolatile(p.api, s));
   const refreshAll = async () => {
     await Promise.all([state.refresh(), volatile.refresh()]);
@@ -1447,7 +1448,7 @@ export function Stock(p: { api: Api }) {
           void proposals.refresh();
         }}
       >
-        <Nutrition api={p.api} onReviewed={() => void proposals.refresh()} />
+        <Nutrition api={p.api} />
       </Panel>
     </View>
   );

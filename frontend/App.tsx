@@ -346,7 +346,7 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
                         {t("Changes proposed by assistants wait here until you approve them.")}
                       </Note>
                     </View>
-                    <Nutrition api={p.api} onReviewed={() => void proposals.refresh()} />
+                    <Nutrition api={p.api} />
                   </View>
                 ) : null}
                 {page() === "Settings" ? (
