@@ -6,9 +6,22 @@ import { ScanButton } from "../scanner";
 import { t } from "../i18n";
 import { message } from "../errors";
 import { productByBarcode } from "../queries";
+import { batchModes } from "../navigation";
 
-/** What a found barcode opens: the product, or one of its stock actions. */
-export type ScanAction = "details" | "add" | "consume" | "open" | "inventory";
+type StockAction = (typeof batchModes)[keyof typeof batchModes];
+/** What a found barcode opens: the product, or one of the batch stock actions. */
+export type ScanAction = "details" | StockAction;
+/** The Stock screen's words for the batch actions. */
+const actionTitles: Record<StockAction, string> = {
+  add: "Purchase",
+  consume: "Use",
+  open: "Open",
+  inventory: "Count",
+};
+const scanChoices = [
+  { value: "details", title: "View product" },
+  ...Object.values(batchModes).map((action) => ({ value: action, title: actionTitles[action] })),
+];
 
 /**
  * The Stock screen's barcode strip: a code typed, scanned or read by a connected
@@ -131,13 +144,7 @@ export function barcodeEntry(p: {
           <Choice
             label="Barcode action"
             value={scanAction()}
-            items={[
-              { value: "details", title: "View product" },
-              { value: "add", title: "Purchase" },
-              { value: "consume", title: "Use" },
-              { value: "open", title: "Open" },
-              { value: "inventory", title: "Count" },
-            ]}
+            items={scanChoices}
             fixed
             onChange={(v) => scanAction.set(v as ScanAction)}
           />
