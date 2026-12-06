@@ -41,18 +41,16 @@ import {
 import { Nutrition } from "./Nutrition";
 import { NutritionHistory } from "../nutrition";
 import { Ruler, type RulerItem } from "./Ruler";
-import { ScanButton } from "../scanner";
+import { barcodeEntry } from "./StockBarcode";
 import { Grocycode, Picture } from "../files";
 import { PrintLabel, printing } from "../printing";
 import { LocationContents, MergeProduct, PriceHistory } from "./StockTools";
 import { t, tn, raw, type Msg } from "../i18n";
-import { message } from "../errors";
 import {
   bookStock,
   dueSoonByDate,
   nutritionProposals,
   overdueByDate,
-  productByBarcode,
   routes,
   getRows,
   inStock,
@@ -201,10 +199,6 @@ export function Stock(p: { api: Api }) {
     sort = signal("urgency"),
     filtering = signal(false),
     scanner = signal(false),
-    barcode = signal(""),
-    scanAction = signal("details"),
-    scanBusy = signal(false),
-    scanError = signal(""),
     mode = signal(""),
     product = signal(""),
     amount = signal("1"),
@@ -224,11 +218,7 @@ export function Stock(p: { api: Api }) {
   const undo = signal(""),
     notice = signal(""),
     op = operations(refreshAll);
-  const found = signal<Row | null>(null),
-    unmatched = signal(""),
-    lookingUp = signal(false),
-    lookupBarcodeValue = signal(""),
-    pendingBarcode = signal(""),
+  const pendingBarcode = signal(""),
     contents = signal(false);
   const labels = printing(p.api);
   const selected = () => state.data()?.products.find((r) => String(r.id) === product());
@@ -354,110 +344,27 @@ export function Stock(p: { api: Api }) {
     notice.set("");
     void entries.refresh();
   }
-  async function lookupBarcode() {
-    if (scanBusy() || op.busy()) return;
-    const code = barcode().trim();
-    if (!code) {
-      scanError.set(t("Enter a barcode or scan with a connected scanner."));
-      return;
-    }
-    scanBusy.set(true);
-    scanError.set("");
-    unmatched.set("");
-    found.set(null);
-    try {
-      const result = await productByBarcode(p.api, code);
-      if (!op.alive()) return;
-      const item = result.product;
-      if (!item) throw new Error(t("No product was returned for this barcode."));
-      if (!state.data()?.products.some((r) => Number(r.id) === Number(item.id)))
-        await state.refresh();
-      if (!op.alive()) return;
-      const action = scanAction();
-      if (action === "add") purchase(String(item.id));
-      else {
-        details({ product_id: item.id });
-        if (action !== "details") {
-          amount.set(
-            action === "inventory" ? String(result.stockAmount) : String(consumeAmount(item)),
-          );
-          mode.set(action);
-        }
-      }
-      barcode.set("");
-    } catch (error) {
-      if (op.alive()) {
-        unmatched.set(code);
-        scanError.set(
-          t(
-            "Barcode lookup failed: %s Check the code or add the product in Settings.",
-            message(error),
-          ),
-        );
-      }
-    } finally {
-      if (op.alive()) scanBusy.set(false);
-    }
-  }
-  /** Asks the server's barcode plugin about a code no product has. Nothing is saved yet. */
-  async function lookupOnline() {
-    const code = unmatched();
-    if (!code || lookingUp() || op.busy()) return;
-    lookingUp.set(true);
-    try {
-      const result = await p.api.request<Row | null>(
-        `/api/stock/barcodes/external-lookup/${encodeURIComponent(code)}`,
-      );
-      if (!op.alive()) return;
-      if (result?.name) {
-        scanError.set("");
-        found.set(result);
-        lookupBarcodeValue.set(code);
-      } else
-        scanError.set(t("Nothing was found online for this barcode. Create the product by hand."));
-    } catch (error) {
-      if (op.alive())
-        scanError.set(
-          /no barcode lookup plugin/i.test(message(error))
-            ? t(
-                "Online lookup is not set up on this server. Ask an administrator to choose a barcode lookup plugin, or create the product by hand.",
-              )
-            : t("Online lookup failed: %s", message(error)),
-        );
-    } finally {
-      if (op.alive()) lookingUp.set(false);
-    }
-  }
-  /** Opens the purchase form with the online result filled in; the person reviews it first. */
-  function reviewFound() {
-    const result = found();
-    if (!result) return;
-    purchase();
-    newName.set(String(result.name));
-    if (result.qu_id_stock) newUnit.set(String(result.qu_id_stock));
-    if (result.location_id) location.set(String(result.location_id));
-    pendingBarcode.set(lookupBarcodeValue());
-    found.set(null);
-    unmatched.set("");
-    barcode.set("");
-  }
-  /** Saves the online result as a product, with its barcode, right away. */
-  async function addFound() {
-    const code = lookupBarcodeValue();
-    let id = "";
-    const ok = await op.run(async () => {
-      const result = await p.api.request<Row>(
-        `/api/stock/barcodes/external-lookup/${encodeURIComponent(code)}?add=true`,
-      );
-      id = String(result?.id ?? "");
-    }, "Product added from the online lookup.");
-    if (ok) {
-      found.set(null);
-      unmatched.set("");
-      barcode.set("");
-      if (id) details({ product_id: id });
-    }
-  }
+  const barcode = barcodeEntry({
+    api: p.api,
+    op,
+    products: () => state.data()?.products ?? [],
+    refresh: state.refresh,
+    onProduct: (action, item, stockAmount) => {
+      if (action === "add") return purchase(String(item.id));
+      details({ product_id: item.id });
+      if (action === "details") return;
+      amount.set(action === "inventory" ? String(stockAmount) : String(consumeAmount(item)));
+      mode.set(action);
+    },
+    onReview: (result, code) => {
+      purchase();
+      newName.set(String(result.name));
+      if (result.qu_id_stock) newUnit.set(String(result.qu_id_stock));
+      if (result.location_id) location.set(String(result.location_id));
+      pendingBarcode.set(code);
+    },
+    onAdded: (id) => details({ product_id: id }),
+  });
   async function book() {
     const action = mode();
     let transaction = "";
@@ -625,7 +532,7 @@ export function Stock(p: { api: Api }) {
       selected={scanner()}
       onPress={() => {
         scanner.set(!scanner());
-        scanError.set("");
+        barcode.clearError();
       }}
       class={`min-h-11 min-w-11 md:min-h-9 md:min-w-0 md:px-2.5 flex-row gap-1.5 items-center justify-center rounded-lg border ${scanner() ? "border-foreground bg-selected" : "border-transparent hover:bg-accent"} ${focusRing}`}
     >
@@ -666,105 +573,7 @@ export function Stock(p: { api: Api }) {
         </View>
         {!wide() && count() ? <View class="flex-row">{searchField()}</View> : null}
       </View>
-      {scanner() ? (
-        <View class="gap-2 pb-5 border-b border-border">
-          <View class="gap-3 md:flex-row md:items-end">
-            <View class="md:w-48">
-              <Choice
-                label="Barcode action"
-                value={scanAction()}
-                items={[
-                  { value: "details", title: "View product" },
-                  { value: "add", title: "Purchase" },
-                  { value: "consume", title: "Use" },
-                  { value: "open", title: "Open" },
-                  { value: "inventory", title: "Count" },
-                ]}
-                fixed
-                onChange={(v) => scanAction.set(v)}
-              />
-            </View>
-            <View class="flex-1 min-w-0">
-              <Field
-                label="Barcode"
-                value={barcode()}
-                autoFocus
-                placeholder="Scan or enter barcode"
-                onChange={(v) => {
-                  barcode.set(v);
-                  if (v.trim() !== unmatched()) {
-                    unmatched.set("");
-                    found.set(null);
-                  }
-                }}
-                onSubmit={() => void lookupBarcode()}
-              />
-            </View>
-            <ScanButton
-              disabled={scanBusy() || op.busy()}
-              onProblem={(m) => {
-                scanError.set(m);
-                if (m) {
-                  unmatched.set("");
-                  found.set(null);
-                }
-              }}
-              onScan={(code) => {
-                barcode.set(code);
-                void lookupBarcode();
-              }}
-            />
-            <Action
-              label={scanBusy() ? "Looking up barcode…" : "Look up barcode"}
-              icon="search"
-              disabled={scanBusy() || op.busy() || !barcode().trim()}
-              onPress={() => void lookupBarcode()}
-            />
-          </View>
-          {found() ? (
-            <View class="gap-2">
-              <Text class="text-sm text-foreground">
-                {t(
-                  "Found online: %s. Review it before anything is saved, or add it now.",
-                  found()!.name,
-                )}
-              </Text>
-              <View class="flex-row flex-wrap gap-2">
-                <Action
-                  label="Review in purchase form"
-                  disabled={op.busy()}
-                  onPress={reviewFound}
-                />
-                <Action
-                  label="Add product now"
-                  quiet
-                  disabled={op.busy()}
-                  onPress={() => void addFound()}
-                />
-              </View>
-            </View>
-          ) : null}
-          {scanError() ? (
-            <View class="gap-2 items-start">
-              <Note error>{scanError()}</Note>
-              {unmatched() && !found() ? (
-                <Action
-                  label={lookingUp() ? "Looking up online…" : "Look up online"}
-                  icon="search"
-                  disabled={lookingUp() || op.busy()}
-                  onPress={() => void lookupOnline()}
-                />
-              ) : null}
-            </View>
-          ) : found() ? null : (
-            <Note>
-              {t(
-                "Scan with a connected scanner or type the code. You review the product before any stock change.",
-              )}
-            </Note>
-          )}
-        </View>
-      ) : null}
+      {scanner() ? barcode.view() : null}
       {proposals.data()?.length ? (
         <View class="flex-row items-center gap-2.5 min-h-11 px-3 rounded-lg border border-border bg-card">
           <Icon name="inbox" size={15} />
