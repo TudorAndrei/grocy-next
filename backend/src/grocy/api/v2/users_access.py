@@ -4,10 +4,15 @@ from typing import Any
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
+from sqlalchemy.exc import DBAPIError
 
 from grocy.api.auth import AuthenticatedActor
 from grocy.api.v2.schemas import Row, SqlValue, UserField, UserFieldValue, UserRow
+from grocy.compatibility.input import database_error
+from grocy.compatibility.lessql import query_parameters
+from grocy.compatibility.php import argument_error
 from grocy.core.auth import DbSession
+from grocy.domains.users.credentials import create_native_key
 from grocy.domains.users.presentation import UsersPresentation
 
 router = APIRouter(tags=["users", "access"])
@@ -102,6 +107,17 @@ async def api_keys_context(
 async def native_create_key(
     actor: AuthenticatedActor, session: DbSession, request: Request
 ) -> CreatedApiKey:
-    return CreatedApiKey.model_validate(
-        await UsersPresentation(session).create_key(actor, request.scope["query_string"])
-    )
+    """Grocy creates the key on this GET (ApiKeyService::CreateApiKey); keep that contract."""
+    description = query_parameters(request.scope["query_string"]).get("description")
+    if description is not None and not isinstance(description, str):
+        raise argument_error(
+            "Grocy\\Services\\ApiKeyService::CreateApiKey", 2, "description", "?string", description
+        )
+    try:
+        identity, _ = await create_native_key(session, actor.user_id, description=description)
+        await session.commit()
+        session.expire_all()
+    except DBAPIError as error:
+        await session.rollback()
+        raise database_error(error) from error
+    return CreatedApiKey.model_validate({"id": identity})

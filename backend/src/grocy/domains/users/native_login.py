@@ -1,18 +1,12 @@
 """Native form authentication and session staging, separate from JSON API-key login."""
 
-import secrets
-import string
-import time
 from dataclasses import dataclass
-from datetime import datetime
 from email import policy
 from email.parser import BytesParser
 from typing import Any
 from urllib.parse import quote_from_bytes, unquote_to_bytes
 
-import bcrypt
 from fastapi import Request
-from passlib.context import CryptContext
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,13 +18,9 @@ from grocy.compatibility.lessql import query_parameters
 from grocy.compatibility.php import argument_error, loose_equals, php_error, php_string
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError
-from grocy.core.time import server_timezone
+from grocy.domains.users.credentials import PERMANENT_SESSION_EXPIRY, create_session
 from grocy.domains.users.ldap import authenticate_user as authenticate_directory_user
-
-SESSION_COOKIE_EXPIRY = 2147483647
-_LEGACY_HASHES = CryptContext(
-    schemes=["argon2", "md5_crypt", "sha256_crypt", "sha512_crypt", "des_crypt", "bsdi_crypt"]
-)
+from grocy.domains.users.passwords import hash_password, needs_rehash, verify_password
 
 
 def _form_parameters(pairs: list[bytes], maximum: int) -> dict[Any, Any]:
@@ -113,31 +103,10 @@ def _condition(column: str, value: Any) -> tuple[str, dict[str, Any]]:
     return " OR ".join(clauses) if clauses else "0=1", bindings
 
 
-def _verify(password: str, stored: str) -> bool:
-    raw = password.encode("utf-8", "surrogateescape")
-    if stored.startswith(("$2a$", "$2b$", "$2x$", "$2y$")):
-        try:
-            return bcrypt.checkpw(raw.split(b"\x00", 1)[0][:72], stored.encode())
-        except ValueError:
-            return False
-    kind = _LEGACY_HASHES.identify(stored)
-    if kind is not None:
-        try:
-            return _LEGACY_HASHES.verify(
-                raw if kind == "argon2" else raw.split(b"\x00", 1)[0], stored
-            )
-        except (ValueError, TypeError):
-            return False
-    return False
-
-
 def _rehash(password: str) -> str:
     if "\x00" in password:
         raise php_error("password_hash(): Argument #1 ($password) must not contain any null bytes")
-    hashed = bcrypt.hashpw(
-        password.encode("utf-8", "surrogateescape")[:72], bcrypt.gensalt(rounds=12)
-    )
-    return hashed.decode().replace("$2b$", "$2y$", 1)
+    return hash_password(password)
 
 
 @dataclass(frozen=True)
@@ -178,30 +147,19 @@ async def login(session: AsyncSession, parameters: dict[Any, Any] | None) -> Nat
                 )
             stored = user["password"]
             if isinstance(stored, str) and await run_in_threadpool(
-                _verify, php_string(password), stored
+                verify_password, php_string(password), stored
             ):
                 user_id = user["id"]
     if user_id is None:
         return NativeLoginResult()
-    key = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(50))
-    expiry = (
-        SESSION_COOKIE_EXPIRY
-        if loose_equals(parameters.get("stay_logged_in"), "on")
-        else time.time() + 2592000
-    )
-    await session.execute(
-        text("INSERT INTO sessions(session_key,user_id,expires) VALUES (:key,:user,:expires)"),
-        {
-            "key": key,
-            "user": user_id,
-            "expires": datetime.fromtimestamp(expiry, server_timezone()).strftime(
-                "%Y-%m-%d %H:%M:%S"
-            ),
-        },
+    key = await create_session(
+        session,
+        user_id,
+        PERMANENT_SESSION_EXPIRY if loose_equals(parameters.get("stay_logged_in"), "on") else None,
     )
     # Source creates the session and sends its cookie before a possible rehash error.
     await session.commit()
-    if stored is not None and not stored.startswith("$2y$12$"):
+    if stored is not None and needs_rehash(stored):
         try:
             hashed = await run_in_threadpool(_rehash, php_string(password))
             await session.execute(

@@ -4,7 +4,6 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import String, insert, type_coerce
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.php import find, loose_equals, numeric_value, php_string
@@ -12,11 +11,10 @@ from grocy.core.config import get_settings
 from grocy.core.php_values import empty, is_numeric
 from grocy.core.time import server_timestamp, server_timezone
 from grocy.core.urls import construct_url
-from grocy.db.models.users import ApiKey
 from grocy.domains.calendar.ical import calendar
 from grocy.domains.system.page import page_context
 from grocy.domains.system.service import translator
-from grocy.domains.users.credentials import NATIVE_KEY_EXPIRY, native_key
+from grocy.domains.users.credentials import create_native_key
 
 _KEY_TYPE = "special-purpose-calendar-ical"
 
@@ -206,16 +204,6 @@ class CalendarService:
         if keys:
             key = php_string(keys[0]["api_key"])
         else:
-            key = native_key()
-            connection = await self.session.connection()
-            await connection.execute(
-                insert(ApiKey).values(
-                    api_key=key,
-                    user_id=user_id,
-                    expires=type_coerce(NATIVE_KEY_EXPIRY, String()),
-                    key_type=_KEY_TYPE,
-                    description=None,
-                )
-            )
+            _, key = await create_native_key(self.session, user_id, key_type=_KEY_TYPE)
             await self.session.commit()
         return construct_url(base, "/api/calendar/ical?secret=" + key)

@@ -15,6 +15,7 @@ from grocy.core.auth import DbSession
 from grocy.core.request_context import cookie_header
 from grocy.core.urls import construct_url, request_base
 from grocy.domains.system.service import SystemService
+from grocy.domains.users.credentials import SESSION_COOKIE
 from grocy.vendor import vendor_path
 
 router = APIRouter(tags=["system"])
@@ -118,5 +119,5 @@ async def login_context(request: Request) -> LoginContext:
     return LoginContext(
         login_url=construct_url(base, "/login"),
         logout_url=construct_url(base, "/logout"),
-        browser_session_supplied="grocy_session" in cookie_parameters(header),
+        browser_session_supplied=SESSION_COOKIE in cookie_parameters(header),
     )

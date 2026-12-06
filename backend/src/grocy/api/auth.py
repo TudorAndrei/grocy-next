@@ -28,6 +28,7 @@ from grocy.core.request_context import (
 )
 from grocy.core.routing import is_calendar_feed, is_next_api
 from grocy.db.models.users import User
+from grocy.domains.users.credentials import SESSION_COOKIE
 from grocy.domains.users.service import UsersService
 
 # OpenAPI names the default key header. Requests are read with the configured name.
@@ -101,7 +102,7 @@ async def _release_request_actor(request: Request, session: AsyncSession) -> Act
     if settings.auth_mode == "reverse-proxy":
         return await _proxy_user_actor(request, session)
     selected, user_id = await select_session(
-        session, cookie_parameters(cookie_header(request)).get("grocy_session")
+        session, cookie_parameters(cookie_header(request)).get(SESSION_COOKIE)
     )
     if selected and user_id is not None:
         return await actor_for_user(session, user_id)

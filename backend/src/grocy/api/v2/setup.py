@@ -1,10 +1,7 @@
 """First-run setup and password login for the web UI."""
 
 import secrets
-import string
-from datetime import datetime, timedelta
 
-import bcrypt
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select, text
@@ -14,20 +11,20 @@ from grocy.api.auth import AuthenticatedActor
 from grocy.core.auth import DbSession
 from grocy.core.config import get_settings, setup_token
 from grocy.core.errors import ConflictError, GrocyError, UnauthorizedError
-from grocy.core.time import server_timezone
 from grocy.db.models.users import ApiKey, User
 from grocy.domains.users.credentials import (
     KEY_TYPE,
+    SESSION_COOKIE,
+    SESSION_LIFETIME,
     create_admin,
     create_api_key,
+    create_session,
     has_ever_had_users,
 )
 from grocy.domains.users.ldap import authenticate_user as authenticate_directory_user
+from grocy.domains.users.passwords import hash_password, verify_password
 
 router = APIRouter(tags=["setup"])
-
-# Compared when the username is unknown, so both paths cost one bcrypt check.
-_DUMMY_HASH = bcrypt.hashpw(b"grocy-next", bcrypt.gensalt())
 
 
 class SetupBody(BaseModel):
@@ -58,16 +55,11 @@ async def _issue_cookie(
 ) -> None:
     if get_settings().auth_mode not in {"session", "ldap"}:
         return
-    token = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(50))
-    expires = datetime.now(server_timezone()) + timedelta(days=30)
-    await session.execute(
-        text("INSERT INTO sessions(session_key,user_id,expires) VALUES (:key,:user,:expires)"),
-        {"key": token, "user": user_id, "expires": expires.strftime("%Y-%m-%d %H:%M:%S")},
-    )
+    token = await create_session(session, user_id)
     response.set_cookie(
-        "grocy_session",
+        SESSION_COOKIE,
         token,
-        max_age=30 * 86400,
+        max_age=SESSION_LIFETIME,
         httponly=True,
         secure=request.url.scheme == "https",
         samesite="lax",
@@ -88,13 +80,13 @@ async def run_setup(
         raise ConflictError("Setup is already complete")
     if not secrets.compare_digest(body.setup_token.strip(), setup_token()):
         raise GrocyError("Invalid setup token", status_code=403, code="forbidden")
-    hashed = await run_in_threadpool(bcrypt.hashpw, body.password.encode(), bcrypt.gensalt())
+    hashed = await run_in_threadpool(hash_password, body.password)
     user = await create_admin(
         session,
         username=body.username.strip(),
         first_name=body.first_name,
         last_name=body.last_name,
-        password=hashed.decode().replace("$2b$", "$2y$", 1),
+        password=hashed,
     )
     key = create_api_key(session, user.id, description="Setup wizard").api_key
     await _issue_cookie(session, user.id, request, response)
@@ -117,16 +109,8 @@ async def login(
         valid = user is not None
     else:
         user = await session.scalar(select(User).where(User.username == body.username.strip()))
-        stored = (
-            user.password.replace("$2y$", "$2b$", 1).encode() if user and user.password else None
-        )
-        try:
-            checked = await run_in_threadpool(
-                bcrypt.checkpw, body.password.encode(), stored or _DUMMY_HASH
-            )
-            valid = stored is not None and checked
-        except ValueError:
-            valid = False
+        stored = user.password if user is not None else None
+        valid = await run_in_threadpool(verify_password, body.password, stored)
     if user is None or not valid:
         raise UnauthorizedError("Invalid username or password")
     key = create_api_key(session, user.id, description="Web login").api_key
@@ -141,12 +125,12 @@ async def logout(actor: AuthenticatedActor, session: DbSession, request: Request
         await session.execute(
             delete(ApiKey).where(ApiKey.api_key == actor.api_key, ApiKey.key_type == KEY_TYPE)
         )
-    if cookie := request.cookies.get("grocy_session"):
+    if cookie := request.cookies.get(SESSION_COOKIE):
         await session.execute(
             text("DELETE FROM sessions WHERE session_key=:key AND user_id=:user"),
             {"key": cookie, "user": actor.user_id},
         )
     await session.commit()
     response = Response(status_code=204)
-    response.delete_cookie("grocy_session", httponly=True, samesite="lax")
+    response.delete_cookie(SESSION_COOKIE, httponly=True, samesite="lax")
     return response

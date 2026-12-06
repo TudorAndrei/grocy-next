@@ -3,18 +3,15 @@
 from typing import Any
 
 from sqlalchemy import text
-from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.compatibility.input import database_error
 from grocy.compatibility.lessql import query_parameters
-from grocy.compatibility.php import argument_error, filter_int, loose_equals
+from grocy.compatibility.php import filter_int, loose_equals
 from grocy.core.actor import Actor
 from grocy.core.config import OPEN_MODES, get_settings
 from grocy.core.errors import NotFoundError
 from grocy.core.php_values import truthy
 from grocy.domains.custom_data import service as custom_data
-from grocy.domains.users.credentials import NATIVE_KEY_EXPIRY, native_key
 
 
 class UsersPresentation:
@@ -101,36 +98,3 @@ class UsersPresentation:
             "users": await self._rows("SELECT * FROM users_dto"),
             "selected_key_id": raw if accepted else -1,
         }
-
-    async def create_key(self, actor: Actor, query: bytes) -> dict[str, int]:
-        description = query_parameters(query).get("description")
-        if description is not None and not isinstance(description, str):
-            raise argument_error(
-                "Grocy\\Services\\ApiKeyService::CreateApiKey",
-                2,
-                "description",
-                "?string",
-                description,
-            )
-        key = native_key()
-        try:
-            connection = await self.session.connection()
-            result = await connection.execute(
-                text(
-                    "INSERT INTO api_keys(api_key,user_id,expires,key_type,description) "
-                    "VALUES(:key,:user_id,:expires,'default',:description)"
-                ),
-                {
-                    "key": key,
-                    "user_id": actor.user_id,
-                    "expires": NATIVE_KEY_EXPIRY,
-                    "description": description,
-                },
-            )
-            identity = result.lastrowid
-            await self.session.commit()
-            self.session.expire_all()
-        except DBAPIError as error:
-            await self.session.rollback()
-            raise database_error(error) from error
-        return {"id": identity}

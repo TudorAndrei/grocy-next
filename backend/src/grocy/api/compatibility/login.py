@@ -15,6 +15,7 @@ from grocy.core.errors import GrocyError, grocy_error_handler
 from grocy.core.request_context import cookie_header, legacy_page
 from grocy.core.urls import construct_url, request_base
 from grocy.domains.users import native_login
+from grocy.domains.users.credentials import PERMANENT_SESSION_EXPIRY, SESSION_COOKIE
 
 router = APIRouter(tags=["authentication"], dependencies=[Depends(legacy_page)])
 
@@ -43,11 +44,11 @@ async def process_login(request: Request, session: DbSession) -> Response:
             },
         )
     if result.key is not None:
-        expiry = formatdate(native_login.SESSION_COOKIE_EXPIRY, usegmt=True)
-        age = native_login.SESSION_COOKIE_EXPIRY - int(time.time())
+        expiry = formatdate(PERMANENT_SESSION_EXPIRY, usegmt=True)
+        age = PERMANENT_SESSION_EXPIRY - int(time.time())
         response.headers.append(
             "Set-Cookie",
-            f"grocy_session={result.key}; expires={expiry}; Max-Age={age}",
+            f"{SESSION_COOKIE}={result.key}; expires={expiry}; Max-Age={age}",
         )
     return response
 
@@ -57,7 +58,7 @@ async def process_logout(
     request: Request, _actor: AuthenticatedActor, session: DbSession
 ) -> Response:
     header = cookie_header(request)
-    await native_login.logout(session, cookie_parameters(header).get("grocy_session"))
+    await native_login.logout(session, cookie_parameters(header).get(SESSION_COOKIE))
     return Response(
         status_code=302,
         headers={

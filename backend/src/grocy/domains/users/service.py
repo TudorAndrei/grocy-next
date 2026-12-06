@@ -3,7 +3,6 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any
 
-import bcrypt
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +16,7 @@ from grocy.core.errors import GrocyError
 from grocy.core.permissions import PERMISSIONS
 from grocy.core.time import server_timestamp
 from grocy.db.native_schema import SCHEMA
+from grocy.domains.users.passwords import hash_password
 
 
 def _permission(value: Any) -> Any:
@@ -55,8 +55,7 @@ class UsersService:
     async def _password(self, value: str | None) -> str:
         if value is None or "\x00" in value:
             raise GrocyError("Invalid value for field password", code=None)
-        hashed = await run_in_threadpool(bcrypt.hashpw, value.encode()[:72], bcrypt.gensalt())
-        return hashed.decode().replace("$2b$", "$2y$", 1)
+        return await run_in_threadpool(hash_password, value)
 
     def _profile(self, payload: dict[str, Any], *, editing: bool = False) -> dict[str, str | None]:
         values = {}
