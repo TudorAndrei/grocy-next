@@ -60,3 +60,22 @@ test("stock filters combine status and location and can reveal all products agai
   expect(app.texts()).toContain("Oats");
   expect(app.texts()).toContain("Whole Milk");
 });
+
+test("products on the server's volatile lists need attention", async () => {
+  const app = await openSignedIn({
+    network: {
+      ...stockNetwork,
+      [`GET ${server}/api/stock/volatile*`]: {
+        body: {
+          due_products: [],
+          overdue_products: [{ product_id: 1 }],
+          expired_products: [],
+          missing_products: [{ id: 2, name: "Whole Milk" }],
+        },
+      },
+    },
+  });
+  await app.waitFor("Below min");
+  expect(app.texts()).toContain("Needs attention");
+  expect(app.texts()).not.toContain("Everything else");
+});

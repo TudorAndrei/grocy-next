@@ -54,8 +54,8 @@ const byName = (a: Row, b: Row) => String(a.product_name).localeCompare(String(b
 /** Days to best before for sorting and thresholds: undated and empty products come last. */
 const dueOrder = (r: Row) => (inStock(r) ? dueIn(r.best_before_date) : Infinity);
 const urgency = (a: Row, b: Row) => dueOrder(a) - dueOrder(b) || byName(a, b);
-const attention = (r: Row) =>
-  Number(r.amount) < Number(r.min_stock_amount) || dueOrder(r) <= dueSoon("stock");
+/** Overdue, expired, due soon or below minimum: the flags the status segments count. */
+const attention = (r: Row) => r.flags.overdue || r.flags.expired || r.flags.due || r.flags.missing;
 
 /**
  * One status filter, two views of it: the urgent statuses are segments above
