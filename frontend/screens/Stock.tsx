@@ -47,6 +47,7 @@ import { LocationContents, MergeProduct, PriceHistory } from "./StockTools";
 import { t, tn, raw, type Msg } from "../i18n";
 import { message } from "../errors";
 import {
+  bookStock,
   dueSoonByDate,
   nutritionProposals,
   overdueByDate,
@@ -485,7 +486,7 @@ export function Stock(p: { api: Api }) {
         await state.refresh();
       }
       if (!id) throw new Error(t("Choose a product."));
-      const body: Row = action === "inventory" ? { new_amount: quantity } : { amount: quantity };
+      const body: Row = {};
       if (date()) body.best_before_date = date();
       if (action === "add" && location()) body.location_id = Number(location());
       if (action === "transfer") {
@@ -494,8 +495,7 @@ export function Stock(p: { api: Api }) {
         body.location_id_from = Number(from());
         body.location_id_to = Number(location());
       }
-      const result = await p.api.request(`/api/stock/products/${id}/${action}`, "POST", body);
-      transaction = result?.[0]?.transaction_id ?? "";
+      transaction = await bookStock(p.api, id, action, quantity, body);
     }, "");
     if (ok) {
       undo.set(transaction);
@@ -509,10 +509,7 @@ export function Stock(p: { api: Api }) {
     const count = consumeAmount(r);
     let transaction = "";
     const ok = await op.run(async () => {
-      const result = await p.api.request(`/api/stock/products/${r.product_id}/consume`, "POST", {
-        amount: count,
-      });
-      transaction = result?.[0]?.transaction_id ?? "";
+      transaction = await bookStock(p.api, r.product_id, "consume", count);
     }, "");
     if (ok) {
       undo.set(transaction);

@@ -17,7 +17,7 @@ import {
 } from "../ui";
 import { t } from "../i18n";
 import { findUnit, unitName, positive } from "../format";
-import { productByBarcode, routes, getRows, undoTransaction } from "../queries";
+import { bookStock, productByBarcode, routes, getRows, undoTransaction } from "../queries";
 import { batchModes, type BatchMode } from "../navigation";
 
 type Booking = {
@@ -83,13 +83,13 @@ export function Batch(p: { api: Api; initialMode?: BatchMode }) {
       const quantity = positive(amount(), mode() === "Inventory");
       const operation = mode();
       const action = batchModes[operation];
-      const body: Row = action === "inventory" ? { new_amount: quantity } : { amount: quantity };
+      const body: Row = {};
       if (action === "add") {
         if (date()) body.best_before_date = date();
         if (location()) body.location_id = Number(location());
       }
       if (action === "consume") body.spoiled = spoiled();
-      const result = await p.api.request(`/api/stock/products/${item.id}/${action}`, "POST", body);
+      const transaction = await bookStock(p.api, item.id, action, quantity, body);
       if (!op.alive()) return;
       history.set([
         {
@@ -98,7 +98,7 @@ export function Batch(p: { api: Api; initialMode?: BatchMode }) {
           amount: quantity,
           unit: unit(item),
           operation,
-          transaction: result?.[0]?.transaction_id ?? "",
+          transaction,
         },
         ...history(),
       ]);

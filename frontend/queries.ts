@@ -102,6 +102,26 @@ export async function householdItems(
 }
 /** Household work still open and due today or earlier. */
 export const isDueToday = (r: Row) => !Number(r.done) && dueIn(r.date) <= 0;
+/**
+ * Books a stock action (`add`, `consume`, `open`, `inventory`, `transfer`) for a product.
+ * Inventory sends the counted amount as `new_amount`. Returns the transaction id to
+ * undo it with, or "" when the server gives none.
+ */
+export async function bookStock(
+  api: Api,
+  productId: unknown,
+  action: string,
+  amount: number,
+  extra: Row = {},
+): Promise<string> {
+  const body = { [action === "inventory" ? "new_amount" : "amount"]: amount, ...extra };
+  const result = await api.request<Row[] | null>(
+    `/api/stock/products/${productId}/${action}`,
+    "POST",
+    body,
+  );
+  return String(result?.[0]?.transaction_id ?? "");
+}
 /** The routes that undo one stock transaction, chore execution or battery charge cycle by its id. */
 export const undoTransaction = (id: unknown) => `/api/stock/transactions/${id}/undo`;
 export const undoExecution = (id: unknown) => `/api/chores/executions/${id}/undo`;
