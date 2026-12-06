@@ -95,7 +95,7 @@ export async function householdItems(
   ];
 }
 /** Household work still open and due today or earlier. */
-export const isDueToday = (r: Row) => !Number(r.done) && dueIn(r.date) <= 0;
+export const isDueToday = (r: Row) => !isDone(r) && dueIn(r.date) <= 0;
 /**
  * Books a stock action (`add`, `consume`, `open`, `inventory`, `transfer`) for a product.
  * Inventory sends the counted amount as `new_amount`. Returns the transaction id to
