@@ -156,3 +156,19 @@ test("changing the language in Preferences saves it and re-renders the navigatio
   await app.waitFor("Einkauf");
   expect(writes.locale).toBe("de");
 });
+
+test("record type nouns are translated inside translated sentences", async () => {
+  const app = await connect({
+    locale: "de",
+    languages: ["de"],
+    catalog: {
+      messages: {
+        "": { "Add %s": ["%s hinzufügen"], location: ["Ort"], Locations: ["Orte"] },
+      },
+    },
+  });
+  await app.press("Settings");
+  await app.press("Record type");
+  await app.press("Orte >> nth=0");
+  await app.waitFor("Ort hinzufügen");
+});

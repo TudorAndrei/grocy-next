@@ -28,18 +28,24 @@ const periods = [
   { value: "12", label: "Year" },
   { value: "24", label: "2 years" },
 ];
-const types: Record<string, string> = {
-  purchase: "Purchased",
-  consume: "Consumed",
-  "product-opened": "Opened",
-  transfer_from: "Moved out",
-  transfer_to: "Moved in",
-  "inventory-correction": "Inventory correction",
-  "self-production": "Produced",
-  "stock-edit-new": "Entry edited",
-  "stock-edit-old": "Entry before edit",
+/** Each booking type's name and the label of its undo action. */
+const types: Record<string, { name: string; undo: string }> = {
+  purchase: { name: "Purchased", undo: "Undo purchased %s" },
+  consume: { name: "Consumed", undo: "Undo consumed %s" },
+  "product-opened": { name: "Opened", undo: "Undo opened %s" },
+  transfer_from: { name: "Moved out", undo: "Undo moved out %s" },
+  transfer_to: { name: "Moved in", undo: "Undo moved in %s" },
+  "inventory-correction": { name: "Inventory correction", undo: "Undo inventory correction %s" },
+  "self-production": { name: "Produced", undo: "Undo produced %s" },
+  "stock-edit-new": { name: "Entry edited", undo: "Undo entry edited %s" },
+  "stock-edit-old": { name: "Entry before edit", undo: "Undo entry before edit %s" },
 };
-const typeLabel = (kind: unknown) => t(types[String(kind)] ?? String(kind ?? "Booking"));
+const typeLabel = (kind: unknown) => t(types[String(kind)]?.name ?? String(kind ?? "Booking"));
+const undoLabel = (r: Row) =>
+  t(
+    types[String(r.transaction_type)]?.undo ?? "Undo booking of %s",
+    r.product_name ?? t("this product"),
+  );
 const all = (title: string) => ({ value: "all", title, fixed: true });
 
 /** A journal row's amount with the unit names the row carries. */
@@ -208,13 +214,7 @@ function StockJournal(p: { api: Api }) {
                 Number(r().undone)
                   ? undefined
                   : {
-                      label: raw(
-                        t(
-                          "Undo %s %s",
-                          typeLabel(r().transaction_type).toLowerCase(),
-                          r().product_name ?? "",
-                        ).trim(),
-                      ),
+                      label: raw(undoLabel(r())),
                       text: [
                         "Undo this booking of %s? Stock returns to how it was before it, and bookings made with it (such as both sides of a move) are undone too.",
                         r().product_name ?? t("this product"),
@@ -507,6 +507,7 @@ const household = {
     route: "/api/v2/chores/journal",
     months: "12",
     name: "Chore",
+    numbered: "Chore %s",
     unnamed: "this chore",
     all: "All chores",
     heading: "Completions",
@@ -522,6 +523,7 @@ const household = {
     route: "/api/v2/batteries/journal",
     months: "24",
     name: "Battery",
+    numbered: "Battery %s",
     unnamed: "this battery",
     all: "All batteries",
     heading: "Charges",
@@ -554,7 +556,7 @@ function HouseholdJournal(p: { api: Api; kind: keyof typeof household }) {
   const rows = () => (state.data()?.rows ?? []) as Row[];
   const person = (id: unknown) =>
     userName(((state.data()?.users ?? []) as Row[]).find((u) => String(u.id) === String(id)));
-  const named = (name: unknown, id: unknown) => String(name ?? `${t(kind.name)} ${id}`);
+  const named = (name: unknown, id: unknown) => String(name ?? t(kind.numbered, id));
   return (
     <View class="gap-4">
       <View class="gap-3">
