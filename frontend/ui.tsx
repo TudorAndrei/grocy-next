@@ -469,13 +469,12 @@ export function Field(p: {
   );
 }
 
-/** A search input with a leading icon and an optional keyboard hint. */
+/** A search input with a leading icon. */
 export function Search(p: {
   label: Msg;
   value: string;
   onChange: (text: string) => void;
   placeholder?: Msg;
-  hint?: Msg;
   onSubmit?: () => void;
 }) {
   return (
@@ -493,11 +492,6 @@ export function Search(p: {
         onSubmit={p.onSubmit}
         class="min-h-11 md:min-h-9 rounded-lg border border-input bg-card pl-9 pr-12 py-1.5 text-[15px] md:text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-2 focus:outline-ring/30"
       />
-      {p.hint ? (
-        <View class="hidden md:flex absolute right-2 px-1.5 rounded border border-border bg-background">
-          <Text class="text-[11px] text-muted-foreground">{tr(p.hint)}</Text>
-        </View>
-      ) : null}
     </View>
   );
 }
