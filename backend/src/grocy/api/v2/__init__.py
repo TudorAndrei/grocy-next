@@ -10,6 +10,7 @@ from grocy.api.v2 import (
     custom_data,
     files,
     household,
+    mcp,
     mealplan,
     nutrition,
     products,
@@ -20,13 +21,12 @@ from grocy.api.v2 import (
     stock,
     system,
 )
-from grocy.mcp import rest as mcp_rest
 
 router = APIRouter(prefix="/api/v2")
 for area in (
     nutrition,
     shopping,
-    mcp_rest,
+    mcp,
     access,
     mealplan,
     files,
