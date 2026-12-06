@@ -4,7 +4,7 @@ from typing import Any
 from fastapi import Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from grocy.core.request_context import is_legacy_page
+from grocy.core.request_context import api_path, is_legacy_page
 from grocy.core.routing import is_legacy_api
 from grocy.core.urls import construct_url, request_base
 
@@ -57,7 +57,7 @@ async def grocy_error_handler(_request: Request, exc: Exception) -> Response:
                 "<body><h1>Request failed</h1><p>" + escape(exc.message) + "</p></body></html>",
                 status_code=exc.status_code if exc.status_code in {403, 404} else 500,
             )
-    if isinstance(exc, UnauthorizedError) and is_legacy_api(_request.url.path):
+    if isinstance(exc, UnauthorizedError) and is_legacy_api(api_path(_request)):
         return Response(status_code=401, headers={"Content-Type": "text/html; charset=UTF-8"})
     return error_response(exc)
 

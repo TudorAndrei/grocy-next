@@ -12,7 +12,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from grocy.compatibility.php import php_error
 from grocy.core.config import get_settings
 from grocy.core.errors import grocy_error_handler
-from grocy.core.request_context import mark_legacy_page, set_api_path
+from grocy.core.request_context import api_path, mark_legacy_page, set_api_path
 from grocy.core.routing import HEALTH_PATH, is_legacy_api
 
 
@@ -25,7 +25,7 @@ async def decode_route_arguments(request: Request) -> None:
 
 async def legacy_http_error(request: Request, error: Exception) -> Response:
     assert isinstance(error, HTTPException)
-    path = request.url.path
+    path = api_path(request)
     if not is_legacy_api(path) or error.status_code not in {404, 405}:
         return await http_exception_handler(request, error)
     methods: set[str] = set()

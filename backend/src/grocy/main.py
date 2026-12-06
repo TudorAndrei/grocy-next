@@ -13,6 +13,7 @@ from grocy.compatibility.input import database_error
 from grocy.compatibility.php import php_error
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, error_response, grocy_error_handler
+from grocy.core.request_context import api_path
 from grocy.core.routing import is_legacy_api
 from grocy.lifespan import lifespan
 from grocy.mcp.http import create_mcp_http_app, mcp_http_routes
@@ -33,19 +34,18 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(DBAPIError)
     async def database_failure(request, error):
-        if is_legacy_api(request.url.path):
+        # Grocy answers an uncaught PDOException with its message and status 500.
+        if is_legacy_api(api_path(request)):
             return await grocy_error_handler(request, php_error(database_error(error).message))
-        raise error
-
-    @app.exception_handler(IntegrityError)
-    async def integrity_error_handler(_request, _exc):
-        return error_response(
-            GrocyError(
-                "A required value, unique value, or reference is invalid",
-                status_code=409,
-                code="constraint_conflict",
+        if isinstance(error, IntegrityError):
+            return error_response(
+                GrocyError(
+                    "A required value, unique value, or reference is invalid",
+                    status_code=409,
+                    code="constraint_conflict",
+                )
             )
-        )
+        raise error
 
     include_routes(app, mcp_app)
     return app
