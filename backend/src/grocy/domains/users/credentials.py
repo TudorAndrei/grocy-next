@@ -172,6 +172,15 @@ async def has_ever_had_users(session: AsyncSession) -> bool:
     )
 
 
+async def first_user_id(session: AsyncSession) -> int | None:
+    """The user that open modes and disabled authentication act as."""
+    return await session.scalar(select(User.id).order_by(User.id).limit(1))
+
+
+async def user_id_by_name(session: AsyncSession, username: str) -> int | None:
+    return await session.scalar(select(User.id).where(User.username == username).limit(1))
+
+
 async def password_login(
     session: AsyncSession, username: str, password: str
 ) -> User | DirectoryUser | None:

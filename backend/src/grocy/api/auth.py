@@ -4,7 +4,6 @@ import os
 from typing import Annotated, Any
 
 from fastapi import Depends, Header, Request
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.exc import NoResultFound
 
@@ -29,8 +28,7 @@ from grocy.core.request_context import (
     joined_header,
 )
 from grocy.core.routing import is_calendar_feed, is_next_api
-from grocy.db.models.users import User
-from grocy.domains.users.credentials import SESSION_COOKIE
+from grocy.domains.users.credentials import SESSION_COOKIE, first_user_id, user_id_by_name
 from grocy.domains.users.service import UsersService
 
 # OpenAPI names the default key header. Requests are read with the configured name.
@@ -94,7 +92,7 @@ async def _release_request_actor(request: Request, session: AsyncSession) -> Act
     """Grocy's authentication middleware for the configured AUTH_CLASS, in Python."""
     settings = get_settings()
     if settings.mode in OPEN_MODES or truthy(settings.disable_auth):
-        user_id = await session.scalar(select(User.id).order_by(User.id).limit(1))
+        user_id = await first_user_id(session)
         if user_id is None:
             raise UnauthorizedError("No default user exists")
         return await actor_for_user(session, user_id)
@@ -138,12 +136,12 @@ async def _proxy_user_actor(request: Request, session: AsyncSession) -> Actor:
         username = b", ".join(values).decode("utf-8", "surrogateescape")
         if settings.reverse_proxy_auth_use_env and not username:
             raise php_error(f"ReverseProxyAuthMiddleware: {name} env variable is invalid")
-    user_id = await session.scalar(select(User.id).where(User.username == username).limit(1))
+    user_id = await user_id_by_name(session, username)
     if user_id is None:
         await UsersService(session).create_user(
             {"username": username, "first_name": "", "last_name": "", "password": ""}
         )
-        user_id = await session.scalar(select(User.id).where(User.username == username).limit(1))
+        user_id = await user_id_by_name(session, username)
     if user_id is None:
         raise UnauthorizedError("Invalid proxy user")
     return await actor_for_user(session, user_id)
