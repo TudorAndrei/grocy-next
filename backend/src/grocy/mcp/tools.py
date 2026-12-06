@@ -13,7 +13,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from grocy.core.actor import Actor
 from grocy.core.time import server_timestamp
 from grocy.db.models.mealplan import MealPlanEntry
-from grocy.domains.catalog.objects import GenericObjectsService
 from grocy.domains.household.service import HouseholdService
 from grocy.domains.nutrition.evidence import EvidenceService
 from grocy.domains.nutrition.schemas import (
@@ -23,6 +22,7 @@ from grocy.domains.nutrition.schemas import (
 )
 from grocy.domains.nutrition.service import NutritionService
 from grocy.domains.nutrition.totals import NutritionTotalsService
+from grocy.domains.objects.service import GenericObjectsService
 from grocy.domains.products.service import ProductsService
 from grocy.domains.recipes.service import RecipesService
 from grocy.domains.shopping import restock

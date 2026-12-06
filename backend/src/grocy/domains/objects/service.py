@@ -1,3 +1,5 @@
+"""Grocy's generic object API: every exposed entity, its rules and its custom fields."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

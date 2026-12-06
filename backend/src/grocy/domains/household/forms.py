@@ -7,8 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.core.time import server_timestamp, server_timezone
 from grocy.db import rows as db
-from grocy.domains.catalog.objects import GenericObjectsService
 from grocy.domains.household.service import HouseholdService
+from grocy.domains.objects.service import GenericObjectsService
 from grocy.domains.products import lookups
 
 
