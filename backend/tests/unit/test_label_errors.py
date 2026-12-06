@@ -3,7 +3,7 @@ import pytest
 
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError
-from grocy.domains.printing import send_label
+from grocy.domains.printing.labels import send_label
 
 
 async def test_label_http_error_keeps_response_detail_and_redacts_the_printer_password(monkeypatch):

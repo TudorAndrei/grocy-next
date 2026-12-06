@@ -1,10 +1,13 @@
 """Stock entry rows and active lookup lists used by the legacy page."""
 
+from typing import Any
+
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.core.errors import NotFoundError
+from grocy.db import rows as db
 from grocy.domains.custom_data import service as custom_data
 from grocy.domains.stock.journal import JournalChoice
 
@@ -43,6 +46,11 @@ class EntriesView(BaseModel):
     products: list[JournalChoice]
     locations: list[JournalChoice]
     stores: list[JournalChoice]
+
+
+async def stock_entry_row(session: AsyncSession, entry_id: str) -> dict[str, Any] | None:
+    """The raw `stock` row; the id is bound as text like the Grocy controllers bind it."""
+    return await db.row(session, "SELECT * FROM `stock` WHERE `id` = ?", (entry_id,))
 
 
 async def entry_editor(session: AsyncSession, entry_id: int | str) -> dict:

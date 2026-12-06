@@ -1,8 +1,9 @@
 from fastapi import APIRouter, Request, Response
 
 from grocy.api.auth import AuthenticatedActor
-from grocy.api.compatibility.grocycode import code_response
+from grocy.api.printing import code_response
 from grocy.core.auth import DbSession
+from grocy.domains.codes import grocycode
 from grocy.domains.recipes.presentation import (
     RecipeListItem,
     RecipeView,
@@ -15,7 +16,7 @@ router = APIRouter(tags=["recipes"])
 
 @router.get("/recipes/{recipe_id}/grocycode")
 async def get_recipe_code(recipe_id: str, request: Request, _actor: AuthenticatedActor) -> Response:
-    return await code_response(request, f"grcy:r:{recipe_id}")
+    return await code_response(request, grocycode.encode(grocycode.RECIPE, recipe_id))
 
 
 @router.get("/recipes/overview")

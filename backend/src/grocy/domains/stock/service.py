@@ -27,7 +27,7 @@ from grocy.db.models.stock import CachedLastPurchase, StockEntry, StockLog
 from grocy.db.models.units import QuantityUnitConversion
 from grocy.db.native_schema import SCHEMA
 from grocy.db.types import database_time
-from grocy.domains.printing import automatic_stock_labels_enabled, stock_label
+from grocy.domains.printing.labels import automatic_stock_labels_enabled, stock_label
 from grocy.domains.products.service import ProductsService
 from grocy.domains.stock.history import StockHistory
 from grocy.domains.units.service import UnitsService

@@ -1,14 +1,15 @@
 """Read the product and optional stock entry from a Grocycode."""
 
 from grocy.core.errors import GrocyError
+from grocy.domains.codes import grocycode
 
 
 def parse_product_code(barcode: str) -> tuple[int, str | None] | None:
-    parts = barcode.split(":")
-    if len(parts) < 3 or parts[0] != "grcy":
+    code = grocycode.parse(barcode)
+    if code is None:
         return None
-    if parts[1] != "p":
+    if code.kind != grocycode.PRODUCT:
         raise GrocyError("The Grocycode does not identify a product")
-    if not parts[2].isascii() or not parts[2].isdigit() or int(parts[2]) <= 0:
+    if not code.identifier.isascii() or not code.identifier.isdigit() or int(code.identifier) <= 0:
         return None
-    return int(parts[2]), parts[3] if len(parts) > 3 else None
+    return int(code.identifier), code.extra[0] if code.extra else None

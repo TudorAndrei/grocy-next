@@ -23,7 +23,7 @@ from grocy.core.errors import GrocyError, NotFoundError
 from grocy.core.php_values import empty, truthy
 from grocy.domains.custom_data import service as custom_data
 from grocy.domains.files.service import FilesService
-from grocy.domains.print_assets import print_font_styles
+from grocy.domains.printing.assets import print_font_styles
 from grocy.domains.shopping.service import ShoppingService, native_list_selection
 from grocy.domains.system.service import localization
 from grocy.vendor import vendor_path

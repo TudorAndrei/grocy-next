@@ -8,7 +8,8 @@ from grocy.compatibility.php import PhpJSONResponse, int_argument, require_permi
 from grocy.core.auth import DbSession
 from grocy.core.errors import GrocyError
 from grocy.domains.household.service import HouseholdService
-from grocy.domains.printing import battery_label, chore_label, print_shopping_list, recipe_label
+from grocy.domains.printing.labels import battery_label, chore_label, recipe_label
+from grocy.domains.printing.thermal import print_shopping_list
 
 router = APIRouter(tags=["print"])
 

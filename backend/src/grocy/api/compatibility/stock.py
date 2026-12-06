@@ -20,8 +20,9 @@ from grocy.core.auth import DbSession
 from grocy.core.errors import GrocyError
 from grocy.core.php_values import empty, is_numeric
 from grocy.db.native_schema import SCHEMA
-from grocy.domains.printing import product_label, stock_entry, stock_label
+from grocy.domains.printing.labels import product_label, stock_label
 from grocy.domains.shopping.service import ShoppingService
+from grocy.domains.stock.entries import stock_entry_row
 from grocy.domains.stock.legacy_consume import LegacyStockConsumption
 from grocy.domains.stock.service import StockService
 
@@ -94,7 +95,7 @@ async def stock_entry_printlabel(
     entry_id: str, _actor: CurrentActor, session: DbSession
 ) -> Response:
     stock = StockService(session)
-    entry = await stock_entry(session, entry_id)
+    entry = await stock_entry_row(session, entry_id)
     if entry is None:
         raise argument_error(
             "Grocy\\Services\\StockService::GetProductDetails", 1, "productId", "int", None

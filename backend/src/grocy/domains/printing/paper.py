@@ -2,6 +2,7 @@
 
 import base64
 from html import escape
+from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,17 +11,15 @@ from starlette.concurrency import run_in_threadpool
 from grocy.compatibility.php import php_string
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError
-from grocy.domains.print_assets import print_font_styles
-from grocy.domains.printing import stock_entry
-from grocy.domains.system.service import localization
-
-from .image import grocycode_png
+from grocy.domains.codes import grocycode
+from grocy.domains.codes.image import grocycode_png
+from grocy.domains.printing.assets import print_font_styles
+from grocy.domains.system.service import SystemService, localization
 
 
 async def stock_entry_label(
-    session: AsyncSession, entry_id: str, locale: str, base_url: str
+    session: AsyncSession, entry: dict[str, Any] | None, locale: str, base_url: str
 ) -> str:
-    entry = await stock_entry(session, entry_id)
     name = ""
     due = ""
     identity = php_string(entry["id"]) if entry is not None else ""
@@ -32,11 +31,14 @@ async def stock_entry_label(
             )
         )
         due = php_string(entry["best_before_date"])
-        code = f"grcy:p:{php_string(entry['product_id'])}:{php_string(entry['stock_id'])}"
+        code = grocycode.encode(
+            grocycode.PRODUCT, entry["product_id"], php_string(entry["stock_id"])
+        )
         try:
             png = await run_in_threadpool(grocycode_png, code, get_settings().grocycode_type, 100)
         except (GrocyError, ValueError):
-            # The native document remains available when its separate image request fails.
+            # Grocy links the image as a separate request, so a failed image never
+            # fails the label; keep the URL fallback in that case.
             pass
         else:
             image = "data:image/png;base64," + base64.b64encode(png).decode()
@@ -57,3 +59,14 @@ img {{ float: left; margin-right: .5rem; max-height: 25px; width: auto; margin-t
 </style></head>
 <body><p><img src="{escape(image)}"><span class="productname">{escape(name)}</span><br>
 {date}</p></body></html>"""
+
+
+async def stock_entry_paper(
+    session: AsyncSession,
+    entry: dict[str, Any] | None,
+    user_id: int,
+    accept_language: str,
+    base_url: str,
+) -> str:
+    locale = await SystemService(session).locale(user_id, accept_language)
+    return await stock_entry_label(session, entry, locale, base_url)
