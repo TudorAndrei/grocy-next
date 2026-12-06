@@ -35,10 +35,6 @@ class _Target:
         return self.path.split("/")[1]
 
 
-def _json_400(message: str) -> GrocyError:
-    return GrocyError(message, code=None)
-
-
 def _json_403(message: str) -> GrocyError:
     return GrocyError(message, status_code=403, code=None)
 
