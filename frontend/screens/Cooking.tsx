@@ -195,12 +195,7 @@ export function Meals(p: { api: Api }) {
           icon="trash"
           label={["Remove %s", title(e.entry)]}
           disabled={op.busy()}
-          onPress={() =>
-            void op.run(
-              () => p.api.request(`/api/objects/meal_plan/${e.entry.id}`, "DELETE"),
-              "Meal removed.",
-            )
-          }
+          onPress={() => void op.run(() => p.api.remove("meal_plan", e.entry.id), "Meal removed.")}
         />
       </View>
     );

@@ -758,7 +758,7 @@ export function Shopping(p: { api: Api }) {
                     onPress={() =>
                       void op
                         .run(async () => {
-                          await p.api.request(`/api/objects/shopping_lists/${list()}`, "DELETE");
+                          await p.api.remove("shopping_lists", list());
                           if (op.alive()) list.set("");
                         }, "List deleted.")
                         .then((ok) => {

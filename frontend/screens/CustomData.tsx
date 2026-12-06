@@ -298,7 +298,7 @@ function EntitiesTab(p: { api: Api; catalog: () => Catalog; refresh: () => Promi
               onKeep={() => deleting.set(null)}
               onConfirm={() =>
                 void op.run(async () => {
-                  await p.api.request(`/api/objects/userentities/${e().id}`, "DELETE");
+                  await p.api.remove("userentities", e().id);
                   deleting.set(null);
                 }, "Entity deleted.")
               }
@@ -532,7 +532,7 @@ function FieldsTab(p: {
                     onKeep={() => deleting.set(null)}
                     onConfirm={() =>
                       void op.run(async () => {
-                        await p.api.request(`/api/objects/userfields/${f().id}`, "DELETE");
+                        await p.api.remove("userfields", f().id);
                         deleting.set(null);
                       }, "Field deleted.")
                     }
@@ -738,7 +738,7 @@ function Records(p: { api: Api; name: string }) {
               onKeep={() => deleting.set(null)}
               onConfirm={() =>
                 void op.run(async () => {
-                  await p.api.request(`/api/objects/userobjects/${r().id}`, "DELETE");
+                  await p.api.remove("userobjects", r().id);
                   deleting.set(null);
                 }, "Record deleted.")
               }

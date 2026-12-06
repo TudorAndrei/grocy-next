@@ -818,7 +818,7 @@ function Records(p: { api: Api; entity: string }) {
                     onKeep={() => deleting.set(null)}
                     onConfirm={() =>
                       void op.run(async () => {
-                        await p.api.request(`/api/objects/${p.entity}/${r().id}`, "DELETE");
+                        await p.api.remove(p.entity, r().id);
                         deleting.set(null);
                       }, "Record deleted.")
                     }
