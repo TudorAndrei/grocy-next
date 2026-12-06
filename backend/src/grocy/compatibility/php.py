@@ -220,6 +220,13 @@ def loose_equals(left: Any, right: Any) -> bool:
     return left == right
 
 
+def loose_key(value: int | float | str) -> int | float | str:
+    """A dictionary key with the same matches as loose_equals for ids and strings."""
+    if isinstance(value, str) and is_numeric(value):
+        return _number(value.strip(WHITESPACE))
+    return value
+
+
 def identical(left: Any, right: Any) -> bool:
     return type(left) is type(right) and left == right
 

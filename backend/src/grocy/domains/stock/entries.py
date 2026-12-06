@@ -4,9 +4,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.compatibility.php import loose_equals
 from grocy.core.errors import NotFoundError
-from grocy.domains.catalog.objects import GenericObjectsService
+from grocy.domains.custom_data import service as custom_data
 from grocy.domains.stock.journal import JournalChoice
 
 
@@ -74,11 +73,8 @@ async def entry_editor(session: AsyncSession, entry_id: int | str) -> dict:
         "stores": await rows(
             "SELECT id,name FROM shopping_locations WHERE active=1 ORDER BY name COLLATE NOCASE"
         ),
-        "fields": await rows(
-            "SELECT id,name,caption,type,input_required,default_value,config "
-            "FROM userfields WHERE entity='stock' ORDER BY sort_number,name COLLATE NOCASE"
-        ),
-        "values": await GenericObjectsService(session).get_userfields("stock", entry["stock_id"]),
+        "fields": await custom_data.fields(session, "stock", columns=custom_data.EDITOR_COLUMNS),
+        "values": await custom_data.values(session, "stock", entry["stock_id"]),
     }
 
 
@@ -104,29 +100,11 @@ async def entries_view(session: AsyncSession) -> EntriesView:
         )
     )
     rows = [EntryRow(**row) for row in result.mappings()]
-    values = (
-        (
-            await session.execute(
-                text(
-                    "SELECT entity,object_id,name,value FROM userfield_values_resolved "
-                    "WHERE entity IN ('products','stock')"
-                )
-            )
-        )
-        .mappings()
-        .all()
-    )
+    product_values = await custom_data.values_by_object(session, "products")
+    stock_values = await custom_data.values_by_object(session, "stock")
     for row in rows:
-        row.product_values = {
-            value["name"]: value["value"]
-            for value in values
-            if value["entity"] == "products" and loose_equals(value["object_id"], row.product_id)
-        }
-        row.stock_values = {
-            value["name"]: value["value"]
-            for value in values
-            if value["entity"] == "stock" and loose_equals(value["object_id"], row.stock_id)
-        }
+        row.product_values = product_values.saved(row.product_id)
+        row.stock_values = stock_values.saved(row.stock_id)
 
     async def choices(table: str) -> list[JournalChoice]:
         result = await session.execute(

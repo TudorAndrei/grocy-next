@@ -14,6 +14,7 @@ from grocy.core.errors import GrocyError, NotFoundError
 from grocy.db.models.shopping import ShoppingList, ShoppingListItem
 from grocy.db.session_info import actor_user_id
 from grocy.domains.content_editor import editor_document
+from grocy.domains.custom_data import service as custom_data
 from grocy.domains.products.service import ProductsService
 
 
@@ -111,33 +112,23 @@ class ShoppingService:
         }
 
     async def editor(self, list_id: int | None = None) -> dict:
-        from grocy.domains.catalog.objects import GenericObjectsService
-
         shopping = None
         if list_id is not None:
             row = await self.session.get(ShoppingList, list_id)
             if row is None:
                 raise NotFoundError(f"Shopping list {list_id} not found")
             shopping = {"id": row.id, "name": row.name}
-        result = await self.session.execute(
-            text(
-                "SELECT id,name,caption,type,input_required,default_value,config "
-                "FROM userfields WHERE entity='shopping_lists' "
-                "ORDER BY sort_number,name COLLATE NOCASE"
-            )
-        )
         return {
             "list": shopping,
-            "fields": [dict(row) for row in result.mappings()],
-            "values": await GenericObjectsService(self.session).get_userfields(
-                "shopping_lists", list_id
-            )
+            "fields": await custom_data.fields(
+                self.session, "shopping_lists", columns=custom_data.EDITOR_COLUMNS
+            ),
+            "values": await custom_data.values(self.session, "shopping_lists", list_id)
             if list_id is not None
             else {},
         }
 
     async def item_editor(self, item_id: int | None = None) -> dict:
-        from grocy.domains.catalog.objects import GenericObjectsService
         from grocy.domains.stock.barcode_lookup import barcode_lookup_plugin_name
 
         item = None
@@ -177,14 +168,10 @@ class ShoppingService:
                 "SELECT product_id,from_qu_id,to_qu_id,factor,to_qu_name,to_qu_name_plural "
                 "FROM cache__quantity_unit_conversions_resolved"
             ),
-            "fields": await rows(
-                "SELECT id,name,caption,type,input_required,default_value,config "
-                "FROM userfields WHERE entity='shopping_list' "
-                "ORDER BY sort_number,name COLLATE NOCASE"
+            "fields": await custom_data.fields(
+                self.session, "shopping_list", columns=custom_data.EDITOR_COLUMNS
             ),
-            "values": await GenericObjectsService(self.session).get_userfields(
-                "shopping_list", item_id
-            )
+            "values": await custom_data.values(self.session, "shopping_list", item_id)
             if item_id is not None
             else {},
         }

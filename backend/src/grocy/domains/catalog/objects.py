@@ -6,7 +6,6 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.lessql import query_parameters, query_rows
-from grocy.compatibility.php import find, loose_equals
 from grocy.compatibility.rows import save_rows
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.db.models.base import Base
@@ -35,6 +34,7 @@ from grocy.db.models.stock import StockEntry, StockLog
 from grocy.db.models.units import QuantityUnitConversion
 from grocy.db.models.users import ApiKey
 from grocy.db.native_schema import SCHEMA
+from grocy.domains.custom_data import service as custom_data
 from grocy.domains.recipes.service import RecipesService
 
 # Calculated entities exposed by the Grocy 4.5.0 object API.
@@ -115,8 +115,8 @@ class GenericObjectsService:
         if object_id is not None:
             row = await self.get_entity(entity, object_id)
             reference = row["stock_id"] if entity == "stock" else object_id
-            values = await self.get_userfields(entity, reference)
-            row["userfields"] = field_response(values) if values else None
+            values = await custom_data.values(self.session, entity, reference)
+            row["userfields"] = custom_data.field_response(values) if values else None
             return row
         self._require_readable(entity)
         rows = await query_rows(
@@ -125,21 +125,16 @@ class GenericObjectsService:
             query_parameters(query_string),
             columns=SCHEMA["tables"].get(entity),
         )
-        fields = await self._fields(entity)
-        if fields and rows:
-            result = await self.session.execute(
-                text(
-                    "SELECT object_id,name,value FROM userfield_values_resolved "
-                    "WHERE entity=:entity ORDER BY name COLLATE NOCASE"
-                ),
-                {"entity": entity},
-            )
-            values = [dict(row) for row in result.mappings()]
+        names = [
+            field["name"]
+            for field in await custom_data.fields(self.session, entity, columns="name")
+        ]
+        if names and rows:
+            saved = await custom_data.values_by_object(self.session, entity)
             for row in rows:
                 reference = row["stock_id"] if entity == "stock" else row["id"]
-                saved = [value for value in values if loose_equals(value["object_id"], reference)]
-                row["userfields"] = field_response(
-                    {name: (find(saved, "name", name) or {}).get("value") for _, name in fields}
+                row["userfields"] = custom_data.field_response(
+                    saved.for_fields(reference, names, missing_as_null=True)
                 )
         return rows
 
@@ -201,78 +196,3 @@ class GenericObjectsService:
         )
         await self.session.commit()
         self.session.expire_all()
-
-    async def _fields(self, entity: str) -> list[tuple[int, str]]:
-        valid = entity in self.supported_entities() or entity == "users"
-        if not valid and entity.startswith("userentity-"):
-            valid = bool(
-                await self.session.scalar(
-                    text("SELECT 1 FROM userentities WHERE name=:name"),
-                    {"name": entity.removeprefix("userentity-")},
-                )
-            )
-        if not valid:
-            raise GrocyError("Entity does not exist or is not exposed", code=None)
-        result = await self.session.execute(
-            text(
-                "SELECT id,name FROM userfields WHERE entity=:entity "
-                "ORDER BY sort_number,name COLLATE NOCASE"
-            ),
-            {"entity": entity},
-        )
-        return [(row.id, row.name) for row in result]
-
-    async def write_userfields(
-        self, entity: str, object_id: int | str, values: dict[str, Any]
-    ) -> None:
-        fields = {name: field_id for field_id, name in await self._fields(entity)}
-        for name, value in values.items():
-            if name not in fields:
-                raise GrocyError(
-                    f"Field {name} is not a valid userfield of the given entity", code=None
-                )
-            column = "value_id" if isinstance(value, (dict, list)) else "value"
-            parameters = {
-                "field_id": fields[name],
-                "object_id": str(object_id),
-                "value": None if isinstance(value, (dict, list)) else value,
-            }
-            existing = await self.session.scalar(
-                text(
-                    "SELECT id FROM userfield_values WHERE field_id=:field_id "
-                    "AND object_id=:object_id"
-                ),
-                parameters,
-            )
-            if existing is None:
-                await self.session.execute(
-                    text(
-                        f"INSERT INTO userfield_values(field_id,object_id,{column}) "
-                        "VALUES (:field_id,:object_id,:value)"
-                    ),
-                    parameters,
-                )
-            else:
-                await self.session.execute(
-                    text(f"UPDATE userfield_values SET {column}=:value WHERE id=:id"),
-                    {"value": parameters["value"], "id": existing},
-                )
-            await self.session.commit()
-
-    async def get_userfields(self, entity: str, object_id: int | str) -> dict[str, Any]:
-        fields = await self._fields(entity)
-        result = await self.session.execute(
-            text(
-                "SELECT name,value FROM userfield_values_resolved "
-                "WHERE entity=:entity AND object_id=:object_id ORDER BY name COLLATE NOCASE"
-            ),
-            {"entity": entity, "object_id": str(object_id)},
-        )
-        values = [dict(row) for row in result.mappings()]
-        return {name: (find(values, "name", name) or {}).get("value") for _, name in fields}
-
-
-def field_response(values: dict[str, Any]) -> dict[str, Any] | list[Any]:
-    if list(values) == [str(index) for index in range(len(values))]:
-        return list(values.values())
-    return values

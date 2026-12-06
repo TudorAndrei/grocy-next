@@ -6,7 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.lessql import query_parameters
-from grocy.domains.catalog.custom_data import custom_data_fields
+from grocy.domains.custom_data import service as custom_data
 from grocy.domains.system.service import SystemService
 from grocy.domains.users.service import UsersService
 
@@ -39,14 +39,8 @@ async def products_master_context(
             text(f"SELECT id,name FROM {entity}{active} ORDER BY name COLLATE NOCASE")
         )
         context[entity] = [dict(row) for row in rows.mappings()]
-    context["userfields"] = await custom_data_fields(session, "products")
-    values = await session.execute(
-        text(
-            "SELECT object_id,name,value FROM userfield_values_resolved "
-            "WHERE entity='products' ORDER BY name COLLATE NOCASE"
-        )
-    )
-    context["userfield_values"] = [dict(row) for row in values.mappings()]
+    context["userfields"] = await custom_data.fields(session, "products")
+    context["userfield_values"] = await custom_data.value_rows(session, "products")
     system = SystemService(session)
     locale = await system.locale(user_id, accept_language)
     context["user_settings"] = await UsersService(session).settings(user_id)

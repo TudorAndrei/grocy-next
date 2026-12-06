@@ -6,11 +6,7 @@ from pydantic import BaseModel
 from grocy.api.auth import AuthenticatedActor
 from grocy.api.v2.schemas import SqlValue, UserField
 from grocy.core.auth import DbSession
-from grocy.domains.catalog.custom_data import (
-    custom_data_catalog,
-    custom_data_fields,
-    userobjects_context,
-)
+from grocy.domains.custom_data import service as custom_data
 
 router = APIRouter(tags=["custom-data"])
 
@@ -44,16 +40,16 @@ class UserObjectsContext(BaseModel):
 
 @router.get("/custom-data/catalog")
 async def catalog(_actor: AuthenticatedActor, session: DbSession) -> CustomDataCatalog:
-    return CustomDataCatalog.model_validate(await custom_data_catalog(session))
+    return CustomDataCatalog.model_validate(await custom_data.catalog(session))
 
 
 @router.get("/custom-data/userobjects/{name}")
 async def userobjects(
     name: str, _actor: AuthenticatedActor, session: DbSession
 ) -> UserObjectsContext:
-    return UserObjectsContext.model_validate(await userobjects_context(session, name))
+    return UserObjectsContext.model_validate(await custom_data.userobjects_context(session, name))
 
 
 @router.get("/custom-data/fields")
 async def fields(_actor: AuthenticatedActor, session: DbSession) -> list[UserField]:
-    return [UserField.model_validate(row) for row in await custom_data_fields(session)]
+    return [UserField.model_validate(row) for row in await custom_data.fields(session)]

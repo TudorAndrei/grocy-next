@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from grocy.compatibility.php import loose_equals, numeric_value, php_string
 from grocy.core.php_values import empty
 from grocy.core.time import server_timestamp
+from grocy.domains.custom_data import service as custom_data
 from grocy.domains.household.service import HouseholdService
 from grocy.domains.users.service import UsersService
 
@@ -56,18 +57,7 @@ async def task_overview(
         ).mappings()
     ]
     users = await HouseholdService(session).users()
-    fields = (
-        (
-            await session.execute(
-                text(
-                    "SELECT object_id,name,value FROM userfield_values_resolved "
-                    "WHERE entity='tasks'"
-                )
-            )
-        )
-        .mappings()
-        .all()
-    )
+    values = await custom_data.values_by_object(session, "tasks")
     settings = await UsersService(session).settings(user_id)
     days = settings["tasks_due_soon_days"]
     now = datetime.fromisoformat(server_timestamp())
@@ -92,11 +82,7 @@ async def task_overview(
                 "assigned_name": user["display_name"]
                 if user and not loose_equals(assigned_id, None)
                 else None,
-                "custom_values": {
-                    field["name"]: field["value"]
-                    for field in fields
-                    if loose_equals(field["object_id"], record["id"])
-                },
+                "custom_values": values.saved(record["id"]),
             }
         )
     return {"rows": rows, "categories": categories, "next_days": days, "include_done": include_done}

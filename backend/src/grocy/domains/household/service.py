@@ -31,6 +31,7 @@ from grocy.core.php_values import empty, truthy
 from grocy.core.time import server_timestamp
 from grocy.db.models.base import Base
 from grocy.db.models.household import Battery, BatteryChargeCycle, Chore, ChoreLog, Task
+from grocy.domains.custom_data import service as custom_data
 from grocy.domains.stock.legacy_consume import LegacyStockConsumption
 
 
@@ -133,16 +134,9 @@ class HouseholdService:
             statement += identity_clause
             arguments.append(identity)
         rows = await self._rows(statement + " ORDER BY l.tracked_time DESC", *arguments)
-        values = await self._rows(
-            "SELECT object_id,name,value FROM userfield_values_resolved WHERE entity=?",
-            log_entity,
-        )
+        values = await custom_data.values_by_object(self.session, log_entity)
         for row in rows:
-            row["custom_values"] = {
-                value["name"]: value["value"]
-                for value in values
-                if loose_equals(value["object_id"], row["id"])
-            }
+            row["custom_values"] = values.saved(row["id"])
         return {
             "rows": rows,
             "records": await self._rows(record_statement),

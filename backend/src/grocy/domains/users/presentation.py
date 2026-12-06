@@ -13,8 +13,7 @@ from grocy.core.actor import Actor
 from grocy.core.config import OPEN_MODES, get_settings
 from grocy.core.errors import NotFoundError
 from grocy.core.php_values import truthy
-from grocy.domains.catalog.custom_data import custom_data_fields
-from grocy.domains.catalog.objects import GenericObjectsService
+from grocy.domains.custom_data import service as custom_data
 from grocy.domains.users.credentials import NATIVE_KEY_EXPIRY, native_key
 
 
@@ -33,12 +32,6 @@ class UsersPresentation:
         if not users:
             raise NotFoundError("User not found")
         return users[0]
-
-    async def _values(self) -> list[dict[str, Any]]:
-        return await self._rows(
-            "SELECT object_id,name,value FROM userfield_values_resolved "
-            "WHERE entity='users' ORDER BY name COLLATE NOCASE"
-        )
 
     @staticmethod
     def _flags() -> dict[str, bool]:
@@ -61,8 +54,8 @@ class UsersPresentation:
         flags = self._flags()
         return {
             "users": await self._rows("SELECT * FROM users_dto ORDER BY username"),
-            "fields": await custom_data_fields(self.session, "users"),
-            "values": await self._values(),
+            "fields": await custom_data.fields(self.session, "users"),
+            "values": await custom_data.value_rows(self.session, "users"),
             "current_user_id": actor.user_id,
             "externally_managed_authentication": flags["externally_managed_authentication"],
             "show_permissions": not flags["hidden_password"],
@@ -79,10 +72,10 @@ class UsersPresentation:
         user = None if user_id is None else await self._user(user_id)
         return {
             "user": user,
-            "fields": await custom_data_fields(self.session, "users"),
+            "fields": await custom_data.fields(self.session, "users"),
             "values": {}
             if user is None
-            else await GenericObjectsService(self.session).get_userfields("users", user["id"]),
+            else await custom_data.values(self.session, "users", user["id"]),
             "current_user_id": actor.user_id,
             **self._flags(),
         }

@@ -6,8 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.core.errors import NotFoundError
-from grocy.domains.catalog.custom_data import custom_data_fields
-from grocy.domains.catalog.objects import GenericObjectsService
+from grocy.domains.custom_data import service as custom_data
 from grocy.domains.system.service import SystemService
 from grocy.domains.users.service import UsersService
 
@@ -30,7 +29,7 @@ async def native_product_editor(
         product = selected[0]
         # The rendered form sets EditObjectId to product.id before UserfieldsForm.Load.
         # Using its raw route alias here would select a different TEXT object ID.
-        values = await GenericObjectsService(session).get_userfields("products", product["id"])
+        values = await custom_data.values(session, "products", product["id"])
         product["userfields"] = values or None
 
     identity = product["id"] if product is not None else None
@@ -120,7 +119,7 @@ async def native_product_editor(
             "parent_disabled": parent_disabled,
             "conversions": conversions,
         },
-        "fields": await custom_data_fields(session, "products"),
+        "fields": await custom_data.fields(session, "products"),
         "user_settings": await UsersService(session).settings(user_id),
         "config": system.config(locale),
         "locale": locale,

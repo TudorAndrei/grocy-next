@@ -21,6 +21,7 @@ from grocy.core.client_defaults import client_defaults
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.core.php_values import empty, truthy
+from grocy.domains.custom_data import service as custom_data
 from grocy.domains.files.service import FilesService
 from grocy.domains.print_assets import print_font_styles
 from grocy.domains.shopping.service import ShoppingService, native_list_selection
@@ -180,24 +181,13 @@ class ShoppingPaper:
         )
         units = await self._rows("SELECT * FROM quantity_units")
         fields = []
-        values = []
+        values = {}
         if layout == "table":
             for entity in ("shopping_list", "products", "product_groups"):
                 fields.extend(
-                    await self._rows(
-                        "SELECT * FROM userfields WHERE entity=:entity "
-                        "AND show_as_column_in_tables=1 "
-                        "ORDER BY sort_number, name COLLATE NOCASE",
-                        entity=entity,
-                    )
+                    await custom_data.fields(self.session, entity, table_columns_only=True)
                 )
-                values.extend(
-                    await self._rows(
-                        "SELECT * FROM userfield_values_resolved WHERE entity=:entity "
-                        "ORDER BY name COLLATE NOCASE",
-                        entity=entity,
-                    )
-                )
+                values[entity] = await custom_data.values_by_object(self.session, entity)
         factors = await ShoppingService(self.session).display_factors(list_binding)
         rows = []
         for item in items:
@@ -250,16 +240,7 @@ class ShoppingPaper:
                     if field["entity"] == "products"
                     else item["product_group_id"]
                 )
-                value = next(
-                    (
-                        row["value"]
-                        for row in values
-                        if row["entity"] == field["entity"]
-                        and loose_equals(row["object_id"], identity)
-                        and loose_equals(row["name"], field["name"])
-                    ),
-                    None,
-                )
+                value = values[field["entity"]].value(identity, field["name"])
                 cells.append("<td>" + await _field_html(field, value, base_url) + "</td>")
             rows.append("<tr>" + "".join(cells) + "</tr>")
         if layout == "table":

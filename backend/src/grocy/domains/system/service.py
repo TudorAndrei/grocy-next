@@ -23,12 +23,7 @@ from grocy.core.errors import GrocyError
 from grocy.core.php_values import empty
 from grocy.core.time import server_timezone
 from grocy.core.urls import construct_url
-from grocy.vendor import GROCY_CORE, LOCALIZATION
-
-
-@lru_cache
-def openapi_specification() -> dict[str, Any]:
-    return json.loads((GROCY_CORE / "grocy.openapi.json").read_text())
+from grocy.vendor import LOCALIZATION, openapi_specification
 
 
 def _po_messages(path: Path) -> tuple[dict[str, dict[str, list[str]]], str | None]:

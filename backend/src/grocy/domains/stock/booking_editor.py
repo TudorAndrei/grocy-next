@@ -3,6 +3,7 @@
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from grocy.domains.custom_data import service as custom_data
 from grocy.domains.stock.barcode_lookup import barcode_lookup_plugin_name
 
 
@@ -35,8 +36,5 @@ async def booking_editor(session: AsyncSession, *, include_inactive_units: bool)
             "SELECT product_id,from_qu_id,to_qu_id,factor,to_qu_name,to_qu_name_plural "
             "FROM cache__quantity_unit_conversions_resolved"
         ),
-        "fields": await rows(
-            "SELECT id,name,caption,type,input_required,default_value,config "
-            "FROM userfields WHERE entity='stock' ORDER BY sort_number,name COLLATE NOCASE"
-        ),
+        "fields": await custom_data.fields(session, "stock", columns=custom_data.EDITOR_COLUMNS),
     }

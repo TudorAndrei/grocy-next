@@ -6,10 +6,11 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.compatibility.php import coerced_int, loose_equals, php_string
+from grocy.compatibility.php import coerced_int, php_string
 from grocy.core.actor import Actor
 from grocy.core.php_values import empty
 from grocy.core.time import server_timezone
+from grocy.domains.custom_data import service as custom_data
 from grocy.domains.household.service import HouseholdService
 from grocy.domains.users.service import UsersService
 
@@ -40,18 +41,7 @@ async def chores_overview(session: AsyncSession, actor: Actor) -> dict[str, Any]
         .all()
     )
     by_id = {row["id"]: row for row in masters}
-    values = (
-        (
-            await session.execute(
-                text(
-                    "SELECT object_id,name,value FROM userfield_values_resolved "
-                    "WHERE entity='chores'"
-                )
-            )
-        )
-        .mappings()
-        .all()
-    )
+    values = await custom_data.values_by_object(session, "chores")
     for row in rows:
         master = by_id.get(row["chore_id"])
         row["name"] = master["name"] if master else None
@@ -66,11 +56,7 @@ async def chores_overview(session: AsyncSession, actor: Actor) -> dict[str, Any]
             if not empty(date) and days > 0 and date <= soon
             else ""
         )
-        row["custom_values"] = {
-            value["name"]: value["value"]
-            for value in values
-            if loose_equals(value["object_id"], row["chore_id"])
-        }
+        row["custom_values"] = values.saved(row["chore_id"])
         # The page only needs these safe names, never the raw users table.
         row.pop("next_execution_assigned_user", None)
     return {

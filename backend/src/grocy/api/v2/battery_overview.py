@@ -4,13 +4,13 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter
 from pydantic import BaseModel
-from sqlalchemy import text
 
 from grocy.api.auth import AuthenticatedActor
 from grocy.api.v2.schemas import SqlValue
-from grocy.compatibility.php import coerced_int, loose_equals, php_string
+from grocy.compatibility.php import coerced_int, php_string
 from grocy.core.auth import DbSession
 from grocy.core.time import server_timezone
+from grocy.domains.custom_data import service as custom_data
 from grocy.domains.household.service import HouseholdService
 from grocy.domains.users.service import UsersService
 
@@ -44,18 +44,7 @@ async def overview(actor: AuthenticatedActor, session: DbSession) -> BatteryOver
     now_text = now.strftime("%Y-%m-%d %H:%M:%S")
     today = now.strftime("%Y-%m-%d 23:59:59")
     soon = (now + timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
-    values = (
-        (
-            await session.execute(
-                text(
-                    "SELECT object_id,name,value FROM userfield_values_resolved "
-                    "WHERE entity='batteries'"
-                )
-            )
-        )
-        .mappings()
-        .all()
-    )
+    values = await custom_data.values_by_object(session, "batteries")
     rows = []
     for entry in current:
         battery = entry["battery"]
@@ -80,11 +69,7 @@ async def overview(actor: AuthenticatedActor, session: DbSession) -> BatteryOver
                 "last_tracked_time": entry["last_tracked_time"],
                 "next_estimated_charge_time": date,
                 "due_type": due_type,
-                "custom_values": {
-                    value["name"]: value["value"]
-                    for value in values
-                    if loose_equals(value["object_id"], entry["battery_id"])
-                },
+                "custom_values": values.saved(entry["battery_id"]),
             }
         )
     return BatteryOverview(rows=rows, next_x_days=days)

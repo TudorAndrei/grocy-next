@@ -7,8 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy.compatibility.sanitizer import render_html
 from grocy.core.errors import NotFoundError
-from grocy.domains.catalog.custom_data import custom_data_fields
-from grocy.domains.catalog.objects import GenericObjectsService
+from grocy.domains.custom_data import service as custom_data
 from grocy.domains.stock.barcode_lookup import barcode_lookup_plugin_name
 
 
@@ -47,11 +46,9 @@ async def recipe_form_context(session: AsyncSession, recipe_id: int | None) -> d
         "conversions": await _rows(
             session, "SELECT * FROM cache__quantity_unit_conversions_resolved"
         ),
-        "fields": await custom_data_fields(session, "recipes"),
+        "fields": await custom_data.fields(session, "recipes"),
         "values": (
-            await GenericObjectsService(session).get_userfields("recipes", recipe_id)
-            if recipe_id is not None
-            else {}
+            await custom_data.values(session, "recipes", recipe_id) if recipe_id is not None else {}
         ),
     }
 

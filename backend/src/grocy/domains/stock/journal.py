@@ -4,7 +4,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.compatibility.php import filter_int, loose_equals
+from grocy.compatibility.php import filter_int
+from grocy.domains.custom_data import service as custom_data
 
 TRANSACTION_TYPES = [
     "consume",
@@ -126,24 +127,9 @@ async def journal_view(
         parameters,
     )
     rows = [JournalRow(**row) for row in result.mappings()]
-    values = (
-        (
-            await session.execute(
-                text(
-                    "SELECT object_id,name,value FROM userfield_values_resolved "
-                    "WHERE entity='stock'"
-                )
-            )
-        )
-        .mappings()
-        .all()
-    )
+    values = await custom_data.values_by_object(session, "stock")
     for row in rows:
-        row.custom_values = {
-            value["name"]: value["value"]
-            for value in values
-            if loose_equals(value["object_id"], row.stock_id)
-        }
+        row.custom_values = values.saved(row.stock_id)
 
     async def choices(statement: str) -> list[JournalChoice]:
         result = await session.execute(text(statement))
