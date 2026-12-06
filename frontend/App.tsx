@@ -17,7 +17,6 @@ import {
   focusRing,
   type IconName,
 } from "./ui";
-import { dueDays } from "./format";
 import { AppearanceChoice, restoreAppearance } from "./appearance";
 import { OfflineIndicator } from "./OfflineIndicator";
 import { Nutrition } from "./screens/Nutrition";
@@ -33,7 +32,7 @@ import { CustomData } from "./screens/CustomData";
 import { Access } from "./screens/Access";
 import { Preferences } from "./screens/Preferences";
 import { message } from "./errors";
-import { chargeDate, household, isDone, nutritionProposals, shoppingList } from "./queries";
+import { householdItems, isDone, isDueToday, nutritionProposals, shoppingList } from "./queries";
 import { recall, remember, storageKeys } from "./storage";
 import { shoppingCache } from "./shopping";
 import { primaryPages, type BatchMode, type Page } from "./navigation";
@@ -143,11 +142,6 @@ function App() {
     </View>
   );
 }
-/** Due today or earlier. */
-const due = (d: unknown) => {
-  const n = dueDays(d ? String(d) : null);
-  return n != null && n <= 0;
-};
 function Workspace(p: { api: Api; onDisconnect: () => void }) {
   const page = signal<Page>("Stock"),
     batchMode = signal<BatchMode>("Purchase"),
@@ -156,13 +150,10 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
   const pending = () => proposals.data()?.length ?? 0;
   /** What is waiting to be acted on: items left on the default list, chores overdue or due today. */
   const counts = remote(async (s) => {
-    const [list, work] = await Promise.all([shoppingList(p.api, "", s), household(p.api, s)]);
+    const [list, work] = await Promise.all([shoppingList(p.api, "", s), householdItems(p.api, s)]);
     return {
       Shopping: list.items.filter((r) => !isDone(r)).length,
-      Chores:
-        (work.tasks.rows as Row[]).filter((r) => !Number(r.done) && due(r.due_date)).length +
-        (work.chores.rows as Row[]).filter((r) => due(r.next_estimated_execution_time)).length +
-        (work.batteries.rows as Row[]).filter((r) => due(chargeDate(r))).length,
+      Chores: work.filter(isDueToday).length,
     } as Partial<Record<Page, number>>;
   });
   const count = (name: Page) => counts.data()?.[name] ?? 0;

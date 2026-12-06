@@ -62,22 +62,50 @@ export async function shoppingList(api: Api, wanted: string, signal?: AbortSigna
 /** A checked shopping item. */
 export const isDone = (r: Row) => Number(r.done) === 1;
 
-/** Tasks, chores and batteries as their overview routes give them. */
-export async function household(api: Api, signal?: AbortSignal, includeDoneTasks = false) {
+/**
+ * Tasks, chores and batteries as one list: each row keeps its overview fields and adds
+ * `kind`, the `date` it is due and the `place` shown beside it (assignee or device).
+ */
+export async function householdItems(
+  api: Api,
+  signal?: AbortSignal,
+  includeDoneTasks = false,
+): Promise<Row[]> {
   const [tasks, chores, batteries] = await Promise.all([
     api.v2("/api/v2/tasks/overview", { search: includeDoneTasks ? "?include_done=1" : "", signal }),
     api.v2("/api/v2/chores/overview", { signal }),
     api.v2("/api/v2/batteries/overview", { signal }),
   ]);
-  return { tasks, chores, batteries };
+  const users: Row[] = chores.users ?? [];
+  return [
+    ...tasks.rows.map((r: Row) => ({
+      ...r,
+      kind: "tasks",
+      date: r.due_date,
+      place: r.assigned_name ?? "",
+    })),
+    ...chores.rows.map((r: Row) => ({
+      ...r,
+      id: r.chore_id,
+      kind: "chores",
+      date: r.next_estimated_execution_time,
+      place: users.find((u) => u.id === r.next_execution_assigned_to_user_id)?.display_name ?? "",
+    })),
+    ...batteries.rows.map((r: Row) => ({
+      ...r,
+      kind: "batteries",
+      // A battery has a charge date only when it has a charge interval.
+      date: Number(r.charge_interval_days) > 0 ? r.next_estimated_charge_time : null,
+      place: r.used_in ?? "",
+    })),
+  ];
 }
+/** Household work still open and due today or earlier. */
+export const isDueToday = (r: Row) => !Number(r.done) && dueIn(r.date) <= 0;
 /** The routes that undo one stock transaction, chore execution or battery charge cycle by its id. */
 export const undoTransaction = (id: unknown) => `/api/stock/transactions/${id}/undo`;
 export const undoExecution = (id: unknown) => `/api/chores/executions/${id}/undo`;
 export const undoCharge = (id: unknown) => `/api/batteries/charge-cycles/${id}/undo`;
-/** A battery has a charge date only when it has a charge interval. */
-export const chargeDate = (r: Row) =>
-  Number(r.charge_interval_days) > 0 ? r.next_estimated_charge_time : null;
 
 /** Product ids on the server's due-soon, overdue, expired and below-minimum lists. */
 type Volatile = {

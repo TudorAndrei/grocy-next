@@ -25,7 +25,7 @@ import {
 } from "../ui";
 import { addDays, dateISO, dueIn } from "../format";
 import { t, raw } from "../i18n";
-import { chargeDate, household, undoCharge, undoExecution } from "../queries";
+import { householdItems, undoCharge, undoExecution } from "../queries";
 
 const groups = ["Overdue", "Today", "This week", "Later", "No date"];
 /** Each kind of household work: how it is shown, how it is done, and how that is undone. */
@@ -133,31 +133,7 @@ export function Household(p: { api: Api }) {
     sheetOpen = signal(false),
     mergeInto = signal(""),
     merging = signal(false);
-  const state = remote(async (s) => {
-    const { tasks, chores, batteries } = await household(p.api, s, completed());
-    const users: Row[] = chores.users ?? [];
-    return [
-      ...tasks.rows.map((r: Row) => ({
-        ...r,
-        kind: "tasks",
-        date: r.due_date,
-        place: r.assigned_name ?? "",
-      })),
-      ...chores.rows.map((r: Row) => ({
-        ...r,
-        id: r.chore_id,
-        kind: "chores",
-        date: r.next_estimated_execution_time,
-        place: users.find((u) => u.id === r.next_execution_assigned_to_user_id)?.display_name ?? "",
-      })),
-      ...batteries.rows.map((r: Row) => ({
-        ...r,
-        kind: "batteries",
-        date: chargeDate(r),
-        place: r.used_in ?? "",
-      })),
-    ] as Row[];
-  });
+  const state = remote((s) => householdItems(p.api, s, completed()));
   const op = operations(state.refresh);
   const labels = printing(p.api);
   const rows = (g: string) =>
