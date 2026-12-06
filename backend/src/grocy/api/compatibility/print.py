@@ -1,12 +1,10 @@
 from fastapi import APIRouter, Request, Response
-from sqlalchemy.exc import DBAPIError
 
 from grocy.api.auth import AuthenticatedActor
-from grocy.compatibility.input import database_error
+from grocy.compatibility.input import database_errors
 from grocy.compatibility.lessql import query_parameters
 from grocy.compatibility.php import PhpJSONResponse, int_argument, require_permission
 from grocy.core.auth import DbSession
-from grocy.core.errors import GrocyError
 from grocy.domains.household.service import HouseholdService
 from grocy.domains.printing.labels import battery_label, chore_label, recipe_label
 from grocy.domains.printing.thermal import print_shopping_list
@@ -21,10 +19,8 @@ async def print_shoppinglist_thermal(
     require_permission(actor, "SHOPPINGLIST", caught=True)
     parameters = query_parameters(request.scope["query_string"])
     print_header = parameters.get("printHeader", "true") == "true"
-    try:
+    async with database_errors():
         result = await print_shopping_list(session, parameters.get("list", 1), print_header)
-    except DBAPIError as error:
-        raise GrocyError(database_error(error).message, code=None) from error
     return PhpJSONResponse(result)
 
 

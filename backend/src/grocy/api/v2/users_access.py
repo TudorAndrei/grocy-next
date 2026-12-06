@@ -4,11 +4,10 @@ from typing import Any
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
-from sqlalchemy.exc import DBAPIError
 
 from grocy.api.auth import AuthenticatedActor
 from grocy.api.v2.schemas import Row, SqlValue, UserField, UserFieldValue, UserRow
-from grocy.compatibility.input import database_error
+from grocy.compatibility.input import database_errors
 from grocy.compatibility.lessql import query_parameters
 from grocy.compatibility.php import argument_error
 from grocy.core.auth import DbSession
@@ -113,11 +112,8 @@ async def native_create_key(
         raise argument_error(
             "Grocy\\Services\\ApiKeyService::CreateApiKey", 2, "description", "?string", description
         )
-    try:
+    async with database_errors(session):
         identity, _ = await create_native_key(session, actor.user_id, description=description)
         await session.commit()
         session.expire_all()
-    except DBAPIError as error:
-        await session.rollback()
-        raise database_error(error) from error
     return CreatedApiKey.model_validate({"id": identity})

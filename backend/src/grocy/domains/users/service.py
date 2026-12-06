@@ -4,11 +4,10 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from sqlalchemy import text
-from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
-from grocy.compatibility.input import database_error
+from grocy.compatibility.input import database_errors
 from grocy.compatibility.lessql import query_parameters, query_rows
 from grocy.compatibility.php import (
     argument_error,
@@ -38,13 +37,10 @@ class UsersService:
 
     @asynccontextmanager
     async def _write(self) -> AsyncGenerator[None]:
-        try:
+        async with database_errors(self.session):
             yield
             await self.session.commit()
             self.session.expire_all()
-        except DBAPIError as error:
-            await self.session.rollback()
-            raise database_error(error) from error
 
     async def current_user(self, user_id: int) -> list[dict[str, Any]]:
         result = await self.session.execute(

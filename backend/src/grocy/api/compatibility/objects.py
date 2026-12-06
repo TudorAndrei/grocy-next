@@ -1,8 +1,7 @@
 from fastapi import APIRouter, Request, Response
-from sqlalchemy.exc import DBAPIError
 
 from grocy.api.auth import CurrentActor
-from grocy.compatibility.input import database_error, json_body
+from grocy.compatibility.input import database_errors, json_body
 from grocy.compatibility.php import PhpJSONResponse
 from grocy.core.auth import DbSession
 from grocy.domains.catalog.objects import GenericObjectsService
@@ -25,13 +24,10 @@ async def list_objects(
 async def create_object(
     entity: str, request: Request, _actor: CurrentActor, session: DbSession
 ) -> dict[str, str]:
-    try:
+    async with database_errors(session):
         service = GenericObjectsService(session)
         service.require_writable(entity)
         return await service.create_entity(entity, await json_body(request))
-    except DBAPIError as error:
-        await session.rollback()
-        raise database_error(error) from error
 
 
 @router.get("/api/objects/{entity}/{object_id}")
@@ -45,13 +41,10 @@ async def get_object(
 async def update_object(
     entity: str, object_id: str, request: Request, _actor: CurrentActor, session: DbSession
 ) -> Response:
-    try:
+    async with database_errors(session):
         service = GenericObjectsService(session)
         service.require_writable(entity)
         await service.update_entity(entity, object_id, await json_body(request))
-    except DBAPIError as error:
-        await session.rollback()
-        raise database_error(error) from error
     return Response(status_code=204)
 
 
@@ -59,9 +52,6 @@ async def update_object(
 async def delete_object(
     entity: str, object_id: str, _actor: CurrentActor, session: DbSession
 ) -> Response:
-    try:
+    async with database_errors(session, status_code=500):
         await GenericObjectsService(session).delete_entity(entity, object_id)
-    except DBAPIError as error:
-        await session.rollback()
-        raise database_error(error, status_code=500) from error
     return Response(status_code=204)
