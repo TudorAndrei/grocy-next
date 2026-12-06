@@ -50,7 +50,9 @@ export function remote<T>(load: (signal: AbortSignal) => Promise<T>) {
     controller?.abort();
   });
   void refresh();
-  return { data, error, loading, refresh };
+  /** The last load finished without an error. */
+  const loaded = () => !loading() && !error();
+  return { data, error, loading, loaded, refresh };
 }
 type Resource = {
   data(): unknown;

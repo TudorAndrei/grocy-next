@@ -345,7 +345,7 @@ export function Household(p: { api: Api }) {
           </Each>
         </View>
       ) : null}
-      {!state.loading() && !state.error() && !state.data()?.length ? (
+      {state.loaded() && !state.data()?.length ? (
         <Empty
           title="No household work yet"
           detail="Tasks, chores and batteries appear here in due order. Add a task to get started."

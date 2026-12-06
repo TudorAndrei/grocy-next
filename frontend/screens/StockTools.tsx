@@ -18,7 +18,7 @@ export function PriceHistory(p: { api: Api; productId: number; unit: string }) {
         detail={history.data()?.length ? String(history.data()!.length) : undefined}
       />
       <LoadState of={history} />
-      {!history.loading() && !history.error() && !history.data()?.length ? (
+      {history.loaded() && !history.data()?.length ? (
         <View class="py-3 border-b border-border">
           <Note>{t("No prices recorded yet.")}</Note>
         </View>
@@ -173,9 +173,7 @@ function Contents(p: { api: Api; locationId: string; products: Row[]; units: Row
   return (
     <View class="gap-1">
       <LoadState of={state} />
-      {!state.loading() && !state.error() && !state.data()?.length ? (
-        <Note>{t("Nothing is stored here.")}</Note>
-      ) : null}
+      {state.loaded() && !state.data()?.length ? <Note>{t("Nothing is stored here.")}</Note> : null}
       <Each of={contents()}>
         {(item) => (
           <View class="flex-row items-baseline justify-between gap-3 min-h-11 py-2 border-b border-border">

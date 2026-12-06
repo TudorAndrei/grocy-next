@@ -824,7 +824,7 @@ export function Stock(p: { api: Api }) {
           ) : null}
         </View>
       ) : null}
-      {!state.loading() && !state.error() && !count() ? (
+      {state.loaded() && !count() ? (
         <Empty title="No products yet" detail="Your stock starts with your first purchase." />
       ) : null}
       {count() ? (
@@ -1180,7 +1180,7 @@ export function Stock(p: { api: Api }) {
                 }
               />
               <LoadState of={entries} />
-              {!entries.loading() && !entries.error() && !entries.data()?.length ? (
+              {entries.loaded() && !entries.data()?.length ? (
                 <View class="py-3 border-b border-border">
                   <Note>{t("Nothing in stock right now.")}</Note>
                 </View>

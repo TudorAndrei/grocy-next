@@ -159,7 +159,7 @@ export function Nutrition(p: { api: Api; onReviewed?: () => void }) {
     <View class="gap-4 max-w-[720px]">
       <Feedback error={op.error()} success={op.success()} />
       <LoadState of={state} />
-      {!state.loading() && !state.error() && !state.data()?.proposals.length ? (
+      {state.loaded() && !state.data()?.proposals.length ? (
         <Empty
           plain
           title="Nothing to review"
@@ -413,7 +413,7 @@ export function NutritionHistory(p: { api: Api; productId: number }) {
             </View>
           ) : null}
         </View>
-      ) : !state.loading() && !state.error() ? (
+      ) : state.loaded() ? (
         <Note>{t("No nutrition recorded yet. Approved proposals from Review appear here.")}</Note>
       ) : null}
       {state.data()?.revisions.length ? (

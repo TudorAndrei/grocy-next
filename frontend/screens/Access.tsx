@@ -137,11 +137,10 @@ function Users(p: { api: Api }) {
     const q = query().trim().toLowerCase();
     return users().filter((u) => [userName(u), u.username].join(" ").toLowerCase().includes(q));
   };
-  const loaded = () => !state.loading() && !state.error();
   return (
     <View class="gap-4">
       <View class="gap-3 md:flex-row md:items-center md:justify-between">
-        <Subheading title="Users" detail={loaded() ? String(users().length) : undefined} />
+        <Subheading title="Users" detail={state.loaded() ? String(users().length) : undefined} />
         <View class="flex-row items-center gap-2">
           <Search label="Search users" value={query()} onChange={(v) => query.set(v)} />
           <Action label="Add user" icon="plus" primary onPress={() => edit()} />
@@ -234,15 +233,15 @@ function Users(p: { api: Api }) {
         )}
       </Each>
       <LoadState of={state} />
-      {loaded() && !users().length ? (
+      {state.loaded() && !users().length ? (
         <Empty title="No users yet" detail="Add the first user and they will be listed here." />
-      ) : loaded() && !visible().length ? (
+      ) : state.loaded() && !visible().length ? (
         <Empty title="No matches" detail={["No user matches “%s”.", query().trim()]}>
           <Action label="Clear search" quiet onPress={() => query.set("")} />
         </Empty>
       ) : null}
       <View class="border-t border-border">
-        <Each of={loaded() ? visible() : []}>
+        <Each of={state.loaded() ? visible() : []}>
           {(u) => (
             <View class="border-b border-border">
               <View class="flex-row items-center gap-3 min-h-[60px] md:min-h-[52px] py-2 md:pl-3">
@@ -490,11 +489,10 @@ function Keys(p: { api: Api }) {
       copied.set(t("Couldn’t copy. Select the key and copy it yourself."));
     }
   }
-  const loaded = () => !state.loading() && !state.error();
   return (
     <View class="gap-4">
       <View class="gap-3 md:flex-row md:items-center md:justify-between">
-        <Subheading title="API keys" detail={loaded() ? String(keys().length) : undefined} />
+        <Subheading title="API keys" detail={state.loaded() ? String(keys().length) : undefined} />
         <Action label="New key" icon="plus" primary onPress={start} />
       </View>
       <Note>
@@ -526,7 +524,7 @@ function Keys(p: { api: Api }) {
               <Action
                 label="Create key"
                 primary
-                disabled={op.busy() || !loaded()}
+                disabled={op.busy() || !state.loaded()}
                 onPress={() => void create()}
               />
             </View>
@@ -578,11 +576,11 @@ function Keys(p: { api: Api }) {
         )}
       </Panel>
       <LoadState of={state} />
-      {loaded() && !keys().length ? (
+      {state.loaded() && !keys().length ? (
         <Empty title="No API keys yet" detail="Create a key to connect an app or assistant." />
       ) : null}
       <View class="border-t border-border">
-        <Each of={loaded() ? keys() : []}>
+        <Each of={state.loaded() ? keys() : []}>
           {(k) => (
             <View class="border-b border-border">
               <View class="flex-row items-center gap-3 min-h-[60px] md:min-h-[52px] py-2 md:pl-3">

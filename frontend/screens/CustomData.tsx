@@ -664,18 +664,20 @@ function Records(p: { api: Api; name: string }) {
     rows().filter((r) =>
       [title(r), meta(r)].join(" ").toLowerCase().includes(query().trim().toLowerCase()),
     );
-  const loaded = () => !state.loading() && !state.error();
   return (
     <View class="gap-4">
       <View class="gap-3 md:flex-row md:items-center md:justify-between">
-        <Subheading title={raw(caption())} detail={loaded() ? String(rows().length) : undefined} />
+        <Subheading
+          title={raw(caption())}
+          detail={state.loaded() ? String(rows().length) : undefined}
+        />
         <View class="flex-row items-center gap-2">
           <Search label="Search records" value={query()} onChange={(v) => query.set(v)} />
           <Action
             label="Add record"
             icon="plus"
             primary
-            disabled={!loaded()}
+            disabled={!state.loaded()}
             onPress={() => edit()}
           />
         </View>
@@ -711,18 +713,18 @@ function Records(p: { api: Api; name: string }) {
         </Each>
       </Panel>
       <LoadState of={state} />
-      {loaded() && !rows().length ? (
+      {state.loaded() && !rows().length ? (
         <Empty
           title={["No %s records yet", caption()]}
           detail="Add the first record and it will be listed here."
         />
-      ) : loaded() && !visible().length ? (
+      ) : state.loaded() && !visible().length ? (
         <Empty title="No matches" detail={["No record matches “%s”.", query().trim()]}>
           <Action label="Clear search" quiet onPress={() => query.set("")} />
         </Empty>
       ) : null}
       <View class="border-t border-border">
-        <Each of={loaded() ? visible() : []}>
+        <Each of={state.loaded() ? visible() : []}>
           {(r) => (
             <ItemRow
               title={title(r())}
