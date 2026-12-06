@@ -15,8 +15,6 @@ from starlette.concurrency import run_in_threadpool
 
 from grocy.compatibility.php import loose_equals, numeric_value, php_string
 from grocy.compatibility.sanitizer import render_html
-from grocy.core.client_defaults import client_defaults
-from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.core.php_values import empty, truthy
 from grocy.db import rows as db
@@ -27,6 +25,7 @@ from grocy.domains.files.storage import GROCY_FILES
 from grocy.domains.printing.assets import print_font_styles
 from grocy.domains.shopping.service import ShoppingService, native_list_selection
 from grocy.domains.system.service import translator
+from grocy.domains.users.service import UsersService
 from grocy.vendor import vendor_path
 
 _ASSETS = vendor_path("shopping-print")
@@ -126,7 +125,7 @@ class ShoppingPaper:
 
     async def document(
         self,
-        list_id: int,
+        selection: int | bytes,
         user_id: int,
         locale: str,
         *,
@@ -135,18 +134,19 @@ class ShoppingPaper:
         layout: str,
         base_url: str,
         notes: tuple[str, bool] | None = None,
-        native_query: bytes | None = None,
     ) -> str:
-        list_binding: int | str | None = list_id
-        if native_query is None:
+        """The printable list: a list id, or the raw query string of Grocy's print page."""
+        list_binding: int | str | None
+        if isinstance(selection, int):
+            list_binding = selection
             lists = await db.rows(
-                self.session, "SELECT * FROM shopping_lists_view WHERE id=:id", {"id": list_id}
+                self.session, "SELECT * FROM shopping_lists_view WHERE id=:id", {"id": selection}
             )
             if not lists:
-                raise NotFoundError(f"Shopping list {list_id} not found")
+                raise NotFoundError(f"Shopping list {selection} not found")
             shopping = lists[0]
         else:
-            selected, list_binding = native_list_selection(native_query)
+            selected, list_binding = native_list_selection(selection)
             lists = await db.rows(
                 self.session, "SELECT * FROM shopping_lists_view ORDER BY name COLLATE NOCASE"
             )
@@ -154,14 +154,7 @@ class ShoppingPaper:
                 (row for row in lists if loose_equals(row["id"], selected)),
                 {"name": None, "description": None},
             )
-        stored = await db.rows(
-            self.session, "SELECT key,value FROM user_settings WHERE user_id=:id", {"id": user_id}
-        )
-        preferences = {
-            **client_defaults()["user_settings"],
-            **get_settings().default_user_settings,
-            **{row["key"]: row["value"] for row in stored},
-        }
+        preferences = await UsersService(self.session).settings(user_id)
         tr = translator(locale)
 
         items = await db.rows(

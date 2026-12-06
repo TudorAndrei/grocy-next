@@ -145,7 +145,7 @@ async def _native_shopping_paper(
     locale = await request_locale(request, session, actor.user_id)
     return HTMLResponse(
         await ShoppingPaper(session).document(
-            1,
+            request.scope.get("query_string", b""),
             actor.user_id,
             locale,
             header=header,
@@ -153,7 +153,6 @@ async def _native_shopping_paper(
             layout=layout,
             base_url=str(request.base_url).rstrip("/"),
             notes=notes,
-            native_query=request.scope.get("query_string", b""),
         )
     )
 
