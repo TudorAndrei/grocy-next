@@ -5,11 +5,10 @@ from fastapi.testclient import TestClient
 
 
 @pytest.mark.parametrize("configuration", [{"mode": "dev"}, {"disable_auth": True}])
-def test_configured_authentication_bypass_uses_the_first_user(client, monkeypatch, configuration):
-    from grocy.core.config import get_settings
+def test_configured_authentication_bypass_uses_the_first_user(client, configure, configuration):
 
     for name, value in configuration.items():
-        monkeypatch.setattr(get_settings(), name, value)
+        configure(**{name: value})
     for headers in ({}, {"GROCY-API-KEY": "invalid"}):
         user = client.get("/api/user", headers=headers)
         assert user.status_code == 200, user.text
@@ -51,12 +50,8 @@ def test_mode_startup_initializes_its_own_database(tmp_path, monkeypatch, mode, 
     assert not production.exists()
 
 
-def test_api_base_path_preserves_extension_authentication_and_cors(
-    client, api_headers, monkeypatch
-):
-    from grocy.core.config import get_settings
-
-    monkeypatch.setattr(get_settings(), "base_path", "/grocy")
+def test_api_base_path_preserves_extension_authentication_and_cors(client, api_headers, configure):
+    configure(base_path="/grocy")
     origin = {"Origin": "http://localhost:5173"}
     legacy = client.get("/grocy/api/system/info", headers={**api_headers, **origin})
     assert legacy.status_code == 200, legacy.text
@@ -72,11 +67,9 @@ def test_api_base_path_preserves_extension_authentication_and_cors(
 
 
 def test_permissions_keys_and_mcp_use_stored_identity(
-    client: TestClient, api_headers: dict, monkeypatch, tmp_path: Path
+    client: TestClient, api_headers: dict, configure, tmp_path: Path
 ):
-    from grocy.core.config import get_settings
-
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     created = client.post(
         "/api/users", headers=api_headers, json={"username": "Reader", "password": "secret"}
     )
@@ -93,7 +86,7 @@ def test_permissions_keys_and_mcp_use_stored_identity(
     assert client.get("/api/system/config", headers=headers).status_code == 200
     import base64
 
-    monkeypatch.setattr(get_settings(), "files_root", tmp_path)
+    configure(files_root=tmp_path)
     encoded = base64.b64encode(b"manual.txt").decode()
     path = f"/api/files/equipmentmanuals/{encoded}"
     assert client.put(path, headers=headers, content=b"Manual").status_code == 204
@@ -145,13 +138,9 @@ def test_permissions_keys_and_mcp_use_stored_identity(
 
 
 def test_file_storage_is_bounded_and_rejects_escape(
-    client: TestClient, api_headers: dict, tmp_path: Path, monkeypatch
+    client: TestClient, api_headers: dict, tmp_path: Path, configure
 ):
-    from grocy.core.config import get_settings
-
-    settings = get_settings()
-    monkeypatch.setattr(settings, "files_root", tmp_path / "files")
-    monkeypatch.setattr(settings, "max_upload_bytes", 8)
+    configure(files_root=tmp_path / "files", max_upload_bytes=8)
     path = "/api/v2/files/equipment/manual.txt"
     assert client.put(path, headers=api_headers, content=b"Manual").status_code == 204
     downloaded = client.get(path, headers=api_headers)
@@ -217,15 +206,13 @@ def test_calendar_subscription_is_scoped_and_escaped(client: TestClient, api_hea
 
 
 def test_extension_picture_response_preserves_original_and_aspect_ratio(
-    client: TestClient, api_headers: dict, tmp_path: Path, monkeypatch
+    client: TestClient, api_headers: dict, tmp_path: Path, configure
 ):
     from io import BytesIO
 
     from PIL import Image
 
-    from grocy.core.config import get_settings
-
-    monkeypatch.setattr(get_settings(), "files_root", tmp_path)
+    configure(files_root=tmp_path)
     original = BytesIO()
     Image.new("RGB", (100, 50), "red").save(original, "PNG")
     assert (
@@ -397,21 +384,21 @@ def test_native_key_use_preserves_file_time_and_credential_priority(tmp_path, mo
 
 
 def test_named_file_links_accept_session_and_key_credentials_under_a_prefix(
-    client, api_headers, tmp_path, monkeypatch
+    client, api_headers, tmp_path, configure
 ):
     import base64
     from urllib.parse import quote
 
     from sqlalchemy import text
 
-    from grocy.core.config import get_settings
     from grocy.db.session import get_session_factory
 
-    settings = get_settings()
-    monkeypatch.setattr(settings, "files_root", tmp_path)
-    monkeypatch.setattr(settings, "base_path", "/house")
-    monkeypatch.setattr(settings, "base_url", "http://testserver/house")
-    monkeypatch.setattr(settings, "default_permissions", [])
+    configure(
+        files_root=tmp_path,
+        base_path="/house",
+        base_url="http://testserver/house",
+        default_permissions=[],
+    )
     assert (
         client.post(
             "/house/api/users",

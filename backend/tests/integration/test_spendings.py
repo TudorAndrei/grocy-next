@@ -2,7 +2,6 @@
 
 from sqlalchemy import text
 
-from grocy.core.config import get_settings
 from grocy.db.session import get_session_factory
 
 
@@ -144,11 +143,9 @@ def test_spendings_groups_dates_edited_origins_and_undo(client, api_headers):
         assert read(**query)["rows"] == default
 
 
-def test_spendings_requires_login_and_allows_native_read_only_users(
-    client, api_headers, monkeypatch
-):
+def test_spendings_requires_login_and_allows_native_read_only_users(client, api_headers, configure):
     assert client.get("/api/v2/stock/reports/spendings").status_code == 401
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     client.post(
         "/api/users",
         headers=api_headers,

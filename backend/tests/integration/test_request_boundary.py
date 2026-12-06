@@ -42,10 +42,9 @@ def test_legacy_api_answers_an_integrity_error_with_the_pdo_message(
 
 
 async def test_native_calendar_secret_is_read_below_a_base_path(
-    session: AsyncSession, monkeypatch
+    session: AsyncSession, monkeypatch, configure
 ) -> None:
     from grocy.api import auth
-    from grocy.core.config import get_settings
     from grocy.core.request_context import set_api_path
     from grocy.db.models.users import ApiKey, User
 
@@ -62,7 +61,7 @@ async def test_native_calendar_secret_is_read_below_a_base_path(
         }
         return Response(json.dumps(body), status_code=200)
 
-    monkeypatch.setattr(get_settings(), "use_native_php", True)
+    configure(use_native_php=True)
     monkeypatch.setattr(auth, "native_action_response", php_authenticate)
     scope = {
         "type": "http",

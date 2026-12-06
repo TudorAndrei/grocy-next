@@ -1,6 +1,3 @@
-from grocy.core.config import get_settings
-
-
 def test_calendar_agenda_and_export_keep_stock_names_and_meal_section_times(client, api_headers):
     client.headers.update(api_headers)
     assert (
@@ -45,11 +42,11 @@ def test_calendar_agenda_and_export_keep_stock_names_and_meal_section_times(clie
         assert "SUMMARY:" + title in exported
 
 
-def test_calendar_agenda_follows_task_feature_setting(client, api_headers, monkeypatch):
+def test_calendar_agenda_follows_task_feature_setting(client, api_headers, configure):
     client.headers.update(api_headers)
     client.post("/api/objects/tasks", json={"name": "Calendar task", "due_date": "2027-01-03"})
     title = "Task due: Calendar task"
     assert title in {event["title"] for event in client.get("/api/v2/calendar/events").json()}
-    monkeypatch.setattr(get_settings(), "feature_flag_tasks", False)
+    configure(feature_flag_tasks=False)
     assert title not in {event["title"] for event in client.get("/api/v2/calendar/events").json()}
     assert title not in client.get("/api/calendar/ical").text

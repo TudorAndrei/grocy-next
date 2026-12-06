@@ -11,7 +11,6 @@ import pytest
 from PIL import Image
 from sqlalchemy import text
 
-from grocy.core.config import get_settings
 from grocy.db.session import get_session_factory
 
 CASES = json.loads(
@@ -23,8 +22,8 @@ CASES += json.loads(
 
 
 @pytest.mark.parametrize("case", CASES, ids=[f"{i}-{case['kind']}" for i, case in enumerate(CASES)])
-def test_code_images_match_pinned_png_output(client, api_headers, monkeypatch, case):
-    monkeypatch.setattr(get_settings(), "grocycode_type", case["kind"])
+def test_code_images_match_pinned_png_output(client, api_headers, configure, case):
+    configure(grocycode_type=case["kind"])
     if case.get("stock"):
 
         async def create_entry():
@@ -103,7 +102,7 @@ def test_legacy_code_head_and_login_redirect(client, api_headers, entity):
 
 @pytest.mark.parametrize("permission", [7, 10, 11])
 def test_application_codes_require_authentication_not_domain_permission(
-    client, api_headers, monkeypatch, permission
+    client, api_headers, configure, permission
 ):
     paths = [
         (entity, f"/api/v2/{entity}/17/grocycode")
@@ -112,7 +111,7 @@ def test_application_codes_require_authentication_not_domain_permission(
     paths.append(("stock/entries", "/api/v2/stock/entries/17/label"))
     for _entity, path in paths:
         assert client.get(path).status_code == 401
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     assert (
         client.post(
             "/api/users",

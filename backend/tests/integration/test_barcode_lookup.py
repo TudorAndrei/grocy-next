@@ -48,11 +48,10 @@ def test_external_barcode_lookup_returns_product_fields(
 
 
 def test_external_barcode_lookup_add_creates_product_and_barcode(
-    client: TestClient, api_headers: dict[str, str], monkeypatch, tmp_path
+    client: TestClient, api_headers: dict[str, str], configure, tmp_path
 ) -> None:
-    from grocy.core.config import get_settings
 
-    monkeypatch.setattr(get_settings(), "files_root", tmp_path / "files")
+    configure(files_root=tmp_path / "files")
     name = "Lookup Cocoa Spread"
     barcode = "9990001112223"
     payload = {
@@ -104,11 +103,10 @@ def test_external_barcode_lookup_not_found_returns_null(
 
 
 def test_external_barcode_lookup_requires_plugin(
-    client: TestClient, api_headers: dict[str, str], monkeypatch
+    client: TestClient, api_headers: dict[str, str], configure
 ) -> None:
-    from grocy.core.config import get_settings
 
-    monkeypatch.setattr(get_settings(), "stock_barcode_lookup_plugin", "")
+    configure(stock_barcode_lookup_plugin="")
     assert (
         client.get("/api/v2/shopping-lists/items/editor", headers=api_headers).json()[
             "barcode_lookup_plugin_name"
@@ -124,11 +122,10 @@ def test_external_barcode_lookup_requires_plugin(
 
 
 def test_external_barcode_lookup_unknown_plugin(
-    client: TestClient, api_headers: dict[str, str], monkeypatch
+    client: TestClient, api_headers: dict[str, str], configure
 ) -> None:
-    from grocy.core.config import get_settings
 
-    monkeypatch.setattr(get_settings(), "stock_barcode_lookup_plugin", "MissingPlugin")
+    configure(stock_barcode_lookup_plugin="MissingPlugin")
     assert (
         client.get("/api/v2/shopping-lists/items/editor", headers=api_headers).json()[
             "barcode_lookup_plugin_name"
@@ -144,9 +141,8 @@ def test_external_barcode_lookup_unknown_plugin(
 
 
 def test_async_user_plugin_receives_active_records_and_saved_settings(
-    client: TestClient, api_headers: dict[str, str], monkeypatch, tmp_path
+    client: TestClient, api_headers: dict[str, str], configure, tmp_path
 ) -> None:
-    from grocy.core.config import get_settings
 
     plugins = tmp_path / "plugins"
     plugins.mkdir()
@@ -166,8 +162,7 @@ class AsyncLookup(BaseBarcodeLookupPlugin):
             "description": str(all(row["active"] == 1 for row in self.locations)),
         }
 """)
-    monkeypatch.setattr(get_settings(), "datapath", tmp_path)
-    monkeypatch.setattr(get_settings(), "stock_barcode_lookup_plugin", "AsyncLookup")
+    configure(datapath=tmp_path, stock_barcode_lookup_plugin="AsyncLookup")
     assert (
         client.get("/api/v2/shopping-lists/items/editor", headers=api_headers).json()[
             "barcode_lookup_plugin_name"

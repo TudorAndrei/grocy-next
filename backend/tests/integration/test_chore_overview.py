@@ -1,11 +1,10 @@
 from datetime import datetime, timedelta
 
-from grocy.core.config import get_settings
 from grocy.core.time import server_timezone
 
 
 def test_chore_overview_reads_native_state_safe_names_and_canonical_due_setting(
-    client, api_headers, monkeypatch
+    client, api_headers, configure
 ):
     assert client.get("/api/v2/chores/overview").status_code == 401
     client.headers.update(api_headers)
@@ -38,7 +37,7 @@ def test_chore_overview_reads_native_state_safe_names_and_canonical_due_setting(
     client.put(
         f"/api/userfields/chores/{records['Past']}", json={"note": "Kitchen"}
     ).raise_for_status()
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     client.post("/api/users", json={"username": "Viewer", "password": ""}).raise_for_status()
     viewer = next(
         row["id"] for row in client.get("/api/users").json() if row["username"] == "Viewer"

@@ -5,7 +5,6 @@ from pathlib import Path
 
 from sqlalchemy import text
 
-from grocy.core.config import get_settings
 from grocy.db.session import get_session_factory
 
 
@@ -207,10 +206,10 @@ def test_location_sheet_uses_native_plural_rules_and_inactive_unit_fallbacks(cli
 
 
 def test_location_sheet_requires_login_and_allows_native_read_only_users(
-    client, api_headers, monkeypatch
+    client, api_headers, configure
 ):
     assert client.get("/api/v2/stock/location-content-sheet").status_code == 401
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     client.post(
         "/api/users", headers=api_headers, json={"username": "Sheet reader", "password": "secret"}
     ).raise_for_status()

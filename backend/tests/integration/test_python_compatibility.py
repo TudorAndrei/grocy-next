@@ -150,12 +150,10 @@ async def test_python_sqlite_callbacks_execute_with_native_statements(client):
 
 
 def test_python_picture_response_preserves_original_and_upload_limit(
-    client, api_headers, tmp_path, monkeypatch
+    client, api_headers, tmp_path, configure
 ):
-    from grocy.core.config import get_settings
-
     client.headers.update(api_headers)
-    monkeypatch.setattr(get_settings(), "files_root", tmp_path / "files")
+    configure(files_root=tmp_path / "files")
     output = BytesIO()
     Image.new("RGB", (100, 50), "red").save(output, "PNG")
     payload = output.getvalue()
@@ -167,19 +165,17 @@ def test_python_picture_response_preserves_original_and_upload_limit(
         assert picture.size == (20, 10)
     assert client.get(path).content == payload
     assert client.put(path, content=b"replacement").status_code == 400
-    monkeypatch.setattr(get_settings(), "max_upload_bytes", 2)
+    configure(max_upload_bytes=2)
     other = "/api/files/userfiles/" + base64.b64encode(b"limited.txt").decode()
     assert client.put(other, content=b"too large").status_code == 413
     assert list((tmp_path / "files" / "userfiles").iterdir()) == []
 
 
 def test_python_file_names_and_picture_cache_follow_grocy_storage(
-    client, api_headers, tmp_path, monkeypatch
+    client, api_headers, tmp_path, configure
 ):
-    from grocy.core.config import get_settings
-
     client.headers.update(api_headers)
-    monkeypatch.setattr(get_settings(), "files_root", tmp_path / "files")
+    configure(files_root=tmp_path / "files")
     for name in (b"manual", b"manual:1.txt"):
         invalid = "/api/files/userfiles/" + base64.b64encode(name).decode()
         assert client.put(invalid, content=b"manual").status_code == 400

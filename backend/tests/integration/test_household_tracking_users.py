@@ -1,12 +1,9 @@
-from grocy.core.config import get_settings
-
-
 def test_chore_tracking_assignments_are_authenticated_without_user_directory_access(
-    client, api_headers, monkeypatch
+    client, api_headers, configure
 ):
     path = "/api/v2/chores/tracking/users"
     assert client.get(path).status_code == 401
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     assert (
         client.post(
             "/api/users",

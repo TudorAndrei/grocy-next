@@ -9,11 +9,10 @@ STOCK, MASTER_DATA_EDIT = 7, 30
 
 
 @pytest.fixture(autouse=True)
-def _files_root(client: TestClient, monkeypatch, tmp_path: Path) -> Path:
-    from grocy.core.config import get_settings
+def _files_root(client: TestClient, configure, tmp_path: Path) -> Path:
 
     root = tmp_path / "files"
-    monkeypatch.setattr(get_settings(), "files_root", root)
+    configure(files_root=root)
     return root
 
 

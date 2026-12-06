@@ -6,24 +6,20 @@ from urllib.parse import quote
 import httpx
 import pytest
 
-from grocy.core.config import get_settings
-
 
 @pytest.mark.parametrize(
     "configured,web",
     [("", ""), ("/house.hold", "/house.hold"), ("/house.hold/index.php", "/house.hold")],
 )
 def test_front_controller_routes_native_auth_and_api_without_changing_v2_boundaries(
-    client, api_headers, monkeypatch, configured, web
+    client, api_headers, configure, configured, web
 ):
     client.post(
         "/api/users",
         headers=api_headers,
         json={"username": "Controller reader", "password": "fixture password"},
     ).raise_for_status()
-    monkeypatch.setattr(get_settings(), "base_path", configured)
-    monkeypatch.setattr(get_settings(), "base_url", "http://testserver" + web)
-    monkeypatch.setattr(get_settings(), "disable_url_rewriting", True)
+    configure(base_path=configured, base_url="http://testserver" + web, disable_url_rewriting=True)
     wire = web + "/index.php"
     context = client.get(wire + "/api/v2/system/login-context")
     assert context.status_code == 200, context.text
@@ -90,11 +86,9 @@ def test_front_controller_routes_native_auth_and_api_without_changing_v2_boundar
     ],
 )
 def test_native_trailing_slashes_are_method_errors_without_redirecting_out_of_the_mount(
-    client, api_headers, monkeypatch, configured, rewriting_disabled, addresses, rejected
+    client, api_headers, configure, configured, rewriting_disabled, addresses, rejected
 ):
-    settings = get_settings()
-    monkeypatch.setattr(settings, "base_path", configured)
-    monkeypatch.setattr(settings, "disable_url_rewriting", rewriting_disabled)
+    configure(base_path=configured, disable_url_rewriting=rewriting_disabled)
     message = "Method not allowed. Must be one of: OPTIONS"
     for address, status in addresses:
         for entity in ("chores", "batteries"):
@@ -169,13 +163,14 @@ def test_native_trailing_slashes_are_method_errors_without_redirecting_out_of_th
 
 
 def test_front_controller_keeps_encoded_file_bytes_and_public_document_mount(
-    client, api_headers, monkeypatch, tmp_path
+    client, api_headers, configure, tmp_path
 ):
-    settings = get_settings()
-    monkeypatch.setattr(settings, "base_path", "/house.hold")
-    monkeypatch.setattr(settings, "base_url", "http://testserver/house.hold")
-    monkeypatch.setattr(settings, "disable_url_rewriting", True)
-    monkeypatch.setattr(settings, "files_root", tmp_path)
+    configure(
+        base_path="/house.hold",
+        base_url="http://testserver/house.hold",
+        disable_url_rewriting=True,
+        files_root=tmp_path,
+    )
     wire = "/house.hold/index.php"
     source = base64.b64encode(b"file.txt").decode()
     assert "=" in source
@@ -244,11 +239,11 @@ def test_front_controller_keeps_encoded_file_bytes_and_public_document_mount(
     assert missing.status_code == 404 and "File not found" in missing.text
     assert missing.headers["content-type"].startswith("text/html")
     assert "location" not in missing.headers
-    with monkeypatch.context() as root_mount:
-        root_mount.setattr(settings, "base_path", "")
-        root_missing = client.get(
-            "/api/files/userfiles/bWlzc2luZy50eHQ=", headers=api_headers, follow_redirects=False
-        )
+    configure(base_path="")
+    root_missing = client.get(
+        "/api/files/userfiles/bWlzc2luZy50eHQ=", headers=api_headers, follow_redirects=False
+    )
+    configure(base_path="/house.hold")
     assert root_missing.status_code == 404
     assert root_missing.headers["content-type"].startswith("application/json")
     assert root_missing.json()["error_message"] == "File not found"
@@ -307,7 +302,7 @@ def test_front_controller_keeps_encoded_file_bytes_and_public_document_mount(
 
 
 def test_front_controller_normalization_is_single_leading_segment_and_literal_prefix(
-    client, api_headers, monkeypatch
+    client, api_headers, configure
 ):
     created = client.post(
         "/api/objects/userentities",
@@ -315,8 +310,7 @@ def test_front_controller_normalization_is_single_leading_segment_and_literal_pr
         json={"name": "index.php", "caption": "Literal namespace"},
     )
     created.raise_for_status()
-    monkeypatch.setattr(get_settings(), "base_path", "/house.hold")
-    monkeypatch.setattr(get_settings(), "disable_url_rewriting", True)
+    configure(base_path="/house.hold", disable_url_rewriting=True)
     wire = "/house.hold/index.php"
     literal = client.get(wire + "/api/v2/custom-data/userobjects/index.php", headers=api_headers)
     assert literal.status_code == 200 and literal.json()["userentity"]["name"] == "index.php"
@@ -328,17 +322,16 @@ def test_front_controller_normalization_is_single_leading_segment_and_literal_pr
         ("/house.hold/api/index.php/user", 500),
     ]:
         assert client.get(path, headers=api_headers).status_code == status, path
-    monkeypatch.setattr(get_settings(), "disable_url_rewriting", False)
+    configure(disable_url_rewriting=False)
     assert client.get(wire + "/api/user", headers=api_headers).status_code == 404
     assert client.get("/house.hold/api/user", headers=api_headers).status_code == 200
 
 
 @pytest.mark.parametrize("prefix", ["/house.v1+demo", "/höme.v1+demo"])
 def test_front_controller_prefixes_preserve_unicode_and_percent_encoded_literal_identity(
-    client, api_headers, monkeypatch, prefix
+    client, api_headers, configure, prefix
 ):
-    monkeypatch.setattr(get_settings(), "base_path", prefix)
-    monkeypatch.setattr(get_settings(), "disable_url_rewriting", True)
+    configure(base_path=prefix, disable_url_rewriting=True)
     for address in [prefix, quote(prefix, safe="/")]:
         response = client.get(address + "/index.php/api/user", headers=api_headers)
         assert response.status_code == 200, response.text

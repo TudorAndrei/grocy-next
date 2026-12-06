@@ -55,10 +55,8 @@ def test_setup_rejects_short_password(empty_client: TestClient):
 
 
 @pytest.mark.parametrize("auth_mode", ["default", "session"])
-def test_login_issues_key_and_logout_revokes_it(empty_client: TestClient, monkeypatch, auth_mode):
-    from grocy.core.config import get_settings
-
-    monkeypatch.setattr(get_settings(), "auth_mode", auth_mode)
+def test_login_issues_key_and_logout_revokes_it(empty_client: TestClient, configure, auth_mode):
+    configure(auth_mode=auth_mode)
     assert _setup(empty_client).status_code == 201
 
     wrong = {"username": "owner", "password": "wrong password"}
@@ -83,14 +81,12 @@ def test_login_issues_key_and_logout_revokes_it(empty_client: TestClient, monkey
 
 @pytest.mark.parametrize("auth_mode", ["default", "ldap", "reverse-proxy"])
 def test_password_login_uses_the_configured_authentication_provider(
-    client: TestClient, api_headers: dict, monkeypatch, auth_mode
+    client: TestClient, api_headers: dict, configure, auth_mode
 ):
-    from grocy.core.config import get_settings
-
     created = client.post(
         "/api/users", headers=api_headers, json={"username": "cook", "password": "pan-fried"}
     )
     assert created.status_code == 204
-    monkeypatch.setattr(get_settings(), "auth_mode", auth_mode)
+    configure(auth_mode=auth_mode)
     login = client.post("/api/v2/login", json={"username": "cook", "password": "pan-fried"})
     assert login.status_code == {"default": 200, "ldap": 401, "reverse-proxy": 403}[auth_mode]

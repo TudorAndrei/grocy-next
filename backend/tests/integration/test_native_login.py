@@ -8,7 +8,6 @@ import bcrypt
 import pytest
 from sqlalchemy import text
 
-from grocy.core.config import get_settings
 from grocy.core.time import server_timezone
 from grocy.db.session import get_session_factory
 
@@ -61,8 +60,8 @@ def post_form(client, body, path="/login"):
 
 
 @pytest.fixture
-def identities(client, monkeypatch):
-    monkeypatch.setattr(get_settings(), "auth_mode", "default")
+def identities(client, configure):
+    configure(auth_mode="default")
     return {
         "owner": account(client, "native-owner"),
         "spaced": account(client, " native-owner "),
@@ -290,9 +289,9 @@ def test_native_form_sapi_variable_limits_and_nesting_preserve_failure_behavior(
 
 @pytest.mark.parametrize("mode", ["session", "api-key", "reverse-proxy"])
 def test_native_non_password_auth_classes_keep_not_implemented_error(
-    client, identities, monkeypatch, mode
+    client, identities, configure, mode
 ):
-    monkeypatch.setattr(get_settings(), "auth_mode", mode)
+    configure(auth_mode=mode)
     response = post_form(client, b"username=native-owner&password=fixture+password")
     assert response.status_code == 500, response.text
     assert response.headers["content-type"].startswith("text/html")
@@ -325,8 +324,8 @@ def test_native_login_json_is_not_a_form_and_failure_preserves_existing_cookie(c
     IMPORTED_HASHES,
     ids=["md5", "sha256", "sha512", "des", "extended-des", "argon2i", "argon2id"],
 )
-def test_native_imported_hash_families_verify_then_rehash_only_success(client, monkeypatch, stored):
-    monkeypatch.setattr(get_settings(), "auth_mode", "default")
+def test_native_imported_hash_families_verify_then_rehash_only_success(client, configure, stored):
+    configure(auth_mode="default")
     identity = account(client, "native-import", stored=stored)
     rejected = post_form(client, b"username=native-import&password=wrong")
     assert rejected.status_code == 302 and rejected.headers["location"].endswith(
@@ -367,11 +366,11 @@ def test_native_bcrypt_truncation_and_rehash_error_keep_committed_session_cookie
 
 
 def test_native_login_and_logout_use_canonical_prefixed_redirects_without_revoking_keys(
-    client, identities, api_headers, monkeypatch
+    client, identities, api_headers, configure
 ):
-    monkeypatch.setattr(get_settings(), "base_path", "/pantry")
-    monkeypatch.setattr(get_settings(), "base_url", "https://home.invalid/pantry")
-    monkeypatch.setattr(get_settings(), "disable_url_rewriting", True)
+    configure(
+        base_path="/pantry", base_url="https://home.invalid/pantry", disable_url_rewriting=True
+    )
     response = post_form(
         client, b"username=native-owner&password=fixture+password", "/pantry/login"
     )
@@ -402,11 +401,11 @@ def test_native_login_and_logout_use_canonical_prefixed_redirects_without_revoki
 
 
 def test_native_ldap_form_login_creates_cookie_without_key_and_reuses_identity(
-    client, monkeypatch, ldap_directory
+    client, configure, ldap_directory
 ):
-    monkeypatch.setattr(get_settings(), "auth_mode", "ldap")
+    configure(auth_mode="ldap")
     for name, value in ldap_directory.items():
-        monkeypatch.setattr(get_settings(), name.lower(), value)
+        configure(**{name.lower(): value})
     keys = rows(client, "SELECT id FROM api_keys")
     for _attempt in range(2):
         response = post_form(client, b"username=Alice&password=correct+horse&stay_logged_in=on")

@@ -1,6 +1,8 @@
+import json
 import os
 import shutil
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
+from typing import Any
 
 import pytest
 import pytest_asyncio
@@ -15,7 +17,7 @@ os.environ["GROCY_DATABASE_WAL"] = "false"
 os.environ["GROCY_LABEL_PRINTER_RUN_SERVER"] = "false"
 os.environ.setdefault("GROCY_USE_NATIVE_PHP", "false")
 
-from grocy.core.config import clear_settings_cache
+from grocy.core.config import clear_settings_cache, get_settings
 from grocy.db.session import reset_engine
 from grocy.main import create_app
 
@@ -28,6 +30,33 @@ def _reset_settings(monkeypatch, tmp_path) -> Iterator[None]:
     yield
     clear_settings_cache()
     reset_engine()
+
+
+def _environment_value(value: Any) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (list, dict)):
+        return json.dumps(value)
+    return str(value)
+
+
+@pytest.fixture
+def configure(monkeypatch) -> Callable[..., None]:
+    """Set Grocy settings as environment variables, as a deployment sets them.
+
+    The next settings read validates them; None removes a setting.
+    """
+
+    def apply(**values: Any) -> None:
+        for name, value in values.items():
+            variable = "GROCY_" + name.upper()
+            if value is None:
+                monkeypatch.delenv(variable, raising=False)
+            else:
+                monkeypatch.setenv(variable, _environment_value(value))
+        clear_settings_cache()
+
+    return apply
 
 
 @pytest.fixture
@@ -64,11 +93,9 @@ async def session() -> AsyncIterator[AsyncSession]:
 
 
 @pytest.fixture
-def user_headers(client: TestClient, api_headers: dict[str, str], monkeypatch):
+def user_headers(client: TestClient, api_headers: dict[str, str], configure):
     """Create a user with exactly the given permission ids and return its API key headers."""
-    from grocy.core.config import get_settings
-
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     created = 0
 
     def make(permissions: list[int]) -> dict[str, str]:
@@ -93,8 +120,6 @@ def user_headers(client: TestClient, api_headers: dict[str, str], monkeypatch):
 
 @pytest.fixture
 def php_http_settings(request):
-    from grocy.core.config import get_settings
-
     target = getattr(request.node, "callspec", None)
     if (
         target is not None
@@ -107,7 +132,6 @@ def php_http_settings(request):
 
 @pytest.fixture(scope="session")
 def _php_reference_http_settings(tmp_path_factory):
-    from grocy.core.config import get_settings
     from php_runtime import read_http_settings
 
     executable = get_settings().php_executable

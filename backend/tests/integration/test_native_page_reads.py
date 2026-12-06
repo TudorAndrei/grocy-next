@@ -3,11 +3,10 @@
 import pytest
 
 from editor_document import EditorDocument
-from grocy.core.config import get_settings
 
 
 @pytest.fixture
-def page_reader(client, api_headers, monkeypatch):
+def page_reader(client, api_headers, configure):
     def create(table, **values):
         response = client.post(f"/api/objects/{table}", headers=api_headers, json=values)
         response.raise_for_status()
@@ -40,7 +39,7 @@ def page_reader(client, api_headers, monkeypatch):
     category = create("task_categories", name="Native reader category")
     shopping = create("shopping_lists", name="Native reader list", description="Saved notes")
     item = create("shopping_list", shopping_list_id=shopping, product_id=product, amount=2)
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     client.post(
         "/api/users", headers=api_headers, json={"username": "Native page reader", "password": ""}
     ).raise_for_status()
@@ -53,7 +52,7 @@ def page_reader(client, api_headers, monkeypatch):
         "api_key"
     ]
     for flag in ["stock", "chores", "tasks", "batteries", "shoppinglist"]:
-        monkeypatch.setattr(get_settings(), "feature_flag_" + flag, False)
+        configure(**{"feature_flag_" + flag: False})
     return {
         "headers": {"GROCY-API-KEY": key},
         "product": product,
@@ -304,10 +303,10 @@ def test_native_shopping_context_uses_native_row_order_all_units_and_pdo_array_b
 
 
 def test_native_shopping_paper_uses_raw_rows_metadata_and_stock_unit_conversion(
-    client, api_headers, page_reader, monkeypatch
+    client, api_headers, page_reader, configure
 ):
     data = page_reader
-    monkeypatch.setattr(get_settings(), "feature_flag_shoppinglist_multiple_lists", False)
+    configure(feature_flag_shoppinglist_multiple_lists=False)
     box = client.post(
         "/api/objects/quantity_units", headers=api_headers, json={"name": "Native paper box"}
     )
@@ -328,7 +327,7 @@ def test_native_shopping_paper_uses_raw_rows_metadata_and_stock_unit_conversion(
         headers=api_headers,
         json={"shopping_list_id": 1, "note": "Wrong DOM default list", "amount": 1},
     ).raise_for_status()
-    monkeypatch.setattr(get_settings(), "base_path", "/pantry")
+    configure(base_path="/pantry")
     path = "/pantry/api/v2/shopping-lists/native-print"
     assert client.get(path).status_code == 401
     for query, has_rows, has_metadata in [

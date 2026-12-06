@@ -1,7 +1,5 @@
 from base64 import b64encode
 
-from grocy.core.config import get_settings
-
 
 def create(client, headers, entity, body):
     response = client.post(f"/api/objects/{entity}", headers=headers, json=body)
@@ -58,7 +56,7 @@ def test_shopping_display_metadata_keeps_raw_quantity_and_purchase_booking(clien
 
 
 def test_native_list_form_context_is_authenticated_without_write_or_domain_grants(
-    client, api_headers, monkeypatch
+    client, api_headers, configure
 ):
     assert client.get("/api/v2/shopping-lists/editor").status_code == 401
     selected = create(client, api_headers, "shopping_lists", {"name": "Reader list"})
@@ -68,7 +66,7 @@ def test_native_list_form_context_is_authenticated_without_write_or_domain_grant
         "userfields",
         {"entity": "shopping_lists", "name": "Delivery", "caption": "Delivery", "type": "date"},
     )
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     client.post(
         "/api/users", headers=api_headers, json={"username": "List reader", "password": ""}
     ).raise_for_status()

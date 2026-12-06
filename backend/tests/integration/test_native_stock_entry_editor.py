@@ -5,7 +5,6 @@ from urllib.parse import quote
 import pytest
 from sqlalchemy import text
 
-from grocy.core.config import get_settings
 from grocy.db.session import get_session_factory
 
 
@@ -155,9 +154,9 @@ def test_imported_nonpositive_row_ids_are_read_without_positive_id_coercion(
 
 
 def test_native_selected_read_is_authenticated_without_write_or_feature_grants(
-    client, api_headers, selected_entry, monkeypatch
+    client, api_headers, selected_entry, configure
 ):
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     client.post(
         "/api/users", headers=api_headers, json={"username": "entry-reader", "password": ""}
     ).raise_for_status()
@@ -170,8 +169,7 @@ def test_native_selected_read_is_authenticated_without_write_or_feature_grants(
         "api_key"
     ]
     headers = {"GROCY-API-KEY": key}
-    monkeypatch.setattr(get_settings(), "feature_flag_stock", False)
-    monkeypatch.setattr(get_settings(), "base_path", "/house.hold")
+    configure(feature_flag_stock=False, base_path="/house.hold")
     path = f"/house.hold/api/v2/stock/entries/native-editor?row={selected_entry['id']}"
     response = client.get(path, headers=headers)
     assert response.status_code == 200, response.text

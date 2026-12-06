@@ -91,24 +91,20 @@ def test_print_output_and_equipment_roundtrip(client: TestClient, api_headers: d
     assert product.json()["product"] == "Greek Yogurt"
 
 
-def test_label_parameters_override_fields_before_due_date(client, api_headers, monkeypatch):
-    from grocy.core.config import get_settings
-
+def test_label_parameters_override_fields_before_due_date(client, api_headers, configure):
     client.headers.update(api_headers)
     response = client.post(
         "/api/stock/products/1/add", json={"amount": 1, "best_before_date": "2037-01-01"}
     )
     assert response.status_code == 200
     entry = client.get("/api/stock/products/1/entries").json()[0]
-    monkeypatch.setattr(
-        get_settings(),
-        "label_printer_params",
-        {
+    configure(
+        label_printer_params={
             "font_family": "Mono",
             "product": "Printer name",
             "grocycode": "custom-code",
             "due_date": "parameter",
-        },
+        }
     )
     response = client.get(f"/api/stock/entry/{entry['id']}/printlabel")
     assert response.status_code == 200
@@ -117,7 +113,7 @@ def test_label_parameters_override_fields_before_due_date(client, api_headers, m
     assert payload["product"] == "Printer name"
     assert payload["grocycode"] == "custom-code"
     assert payload["due_date"] == "DD: 2037-01-01"
-    monkeypatch.setattr(get_settings(), "feature_flag_stock_best_before_date_tracking", False)
+    configure(feature_flag_stock_best_before_date_tracking=False)
     assert (
         client.get(f"/api/stock/entry/{entry['id']}/printlabel").json()["due_date"] == "parameter"
     )
@@ -125,13 +121,11 @@ def test_label_parameters_override_fields_before_due_date(client, api_headers, m
 
 @pytest.mark.parametrize("setting", ["thermal_printer_device", "tprinter_connector"])
 def test_thermal_printer_device_receives_output(
-    client: TestClient, api_headers: dict, tmp_path, monkeypatch, setting
+    client: TestClient, api_headers: dict, tmp_path, configure, setting
 ):
-    from grocy.core.config import get_settings
-
     device = tmp_path / "printer"
-    monkeypatch.setattr(get_settings(), "thermal_printer_device", str(tmp_path / "legacy-device"))
-    monkeypatch.setattr(get_settings(), setting, str(device))
+    configure(thermal_printer_device=str(tmp_path / "legacy-device"))
+    configure(**{setting: str(device)})
     client.post(
         "/api/stock/shoppinglist/add-product",
         headers=api_headers,

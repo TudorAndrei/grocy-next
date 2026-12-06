@@ -1,11 +1,9 @@
 import pytest
 
-from grocy.core.config import get_settings
-
 
 @pytest.fixture
-def settings_reader(client, api_headers, monkeypatch):
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+def settings_reader(client, api_headers, configure):
+    configure(default_permissions=[])
     client.post(
         "/api/users", headers=api_headers, json={"username": "Settings reader", "password": ""}
     ).raise_for_status()
@@ -19,7 +17,7 @@ def settings_reader(client, api_headers, monkeypatch):
 
 
 def test_stock_settings_choices_require_login_but_no_domain_or_feature_grant(
-    client, api_headers, settings_reader, monkeypatch
+    client, api_headers, settings_reader, configure
 ):
     expected = {}
     for entity in ["locations", "quantity_units", "product_groups"]:
@@ -38,7 +36,7 @@ def test_stock_settings_choices_require_login_but_no_domain_or_feature_grant(
             response.raise_for_status()
             records[name] = int(response.json()["created_object_id"])
         expected[entity] = records
-    monkeypatch.setattr(get_settings(), "feature_flag_stock", False)
+    configure(feature_flag_stock=False)
     path = "/api/v2/settings/stock-context"
     assert client.get(path).status_code == 401
     response = client.get(path, headers=settings_reader)
@@ -69,7 +67,7 @@ def test_stock_settings_choices_require_login_but_no_domain_or_feature_grant(
 
 
 def test_shopping_settings_include_all_lists_in_native_nocase_order_for_authenticated_readers(
-    client, api_headers, settings_reader, monkeypatch
+    client, api_headers, settings_reader, configure
 ):
     ids = set()
     for name in [
@@ -87,7 +85,7 @@ def test_shopping_settings_include_all_lists_in_native_nocase_order_for_authenti
     client.post(
         "/api/objects/shopping_lists", headers=api_headers, json={"id": 0, "name": "Zero settings"}
     ).raise_for_status()
-    monkeypatch.setattr(get_settings(), "feature_flag_shoppinglist", False)
+    configure(feature_flag_shoppinglist=False)
     path = "/api/v2/settings/shopping-context"
     assert client.get(path).status_code == 401
     response = client.get(path, headers=settings_reader)

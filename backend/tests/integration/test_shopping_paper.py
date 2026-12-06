@@ -4,7 +4,6 @@ from html.parser import HTMLParser
 import pytest
 from sqlalchemy import text
 
-from grocy.core.config import get_settings
 from grocy.db.session import get_session_factory
 
 
@@ -146,7 +145,7 @@ def test_shopping_paper_contains_all_items_notes_and_custom_fields(
 
 
 def test_shopping_paper_requires_authentication_not_shopping_permission(
-    client, api_headers, monkeypatch
+    client, api_headers, configure
 ):
     path = "/api/v2/shopping-lists/1/print"
     editor = "/api/v2/shopping-lists/1/notes/editor"
@@ -159,7 +158,7 @@ def test_shopping_paper_requires_authentication_not_shopping_permission(
     ):
         assert client.get(read_path).status_code == 401
     assert client.post(path, json={"html": "Notes", "visible": True}).status_code == 401
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     assert (
         client.post(
             "/api/users",

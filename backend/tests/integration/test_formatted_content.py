@@ -5,9 +5,8 @@ import pytest
 
 @pytest.mark.parametrize("entity,permission", [("products", 7), ("recipes", 9), ("equipment", 13)])
 def test_formatted_content_preserves_saved_values_and_native_reader_access(
-    client, api_headers, monkeypatch, entity, permission
+    client, api_headers, configure, entity, permission
 ):
-    from grocy.core.config import get_settings
     from grocy.db.models.catalog import Product
     from grocy.db.models.equipment import Equipment
     from grocy.db.models.recipes import Recipe
@@ -62,7 +61,7 @@ def test_formatted_content_preserves_saved_values_and_native_reader_access(
         assert client.get(read_path).status_code == 401
 
     # Native product/recipe/equipment pages expose descriptions to authenticated readers.
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     assert (
         client.post(
             "/api/users",
@@ -158,16 +157,15 @@ def test_formatted_content_preserves_saved_values_and_native_reader_access(
 
 @pytest.mark.parametrize("entity,permission", [("products", 7), ("recipes", 9), ("equipment", 13)])
 def test_description_editor_uses_native_reader_access_and_keeps_drafts_out_of_storage(
-    client, api_headers, monkeypatch, entity, permission
+    client, api_headers, configure, entity, permission
 ):
     from editor_document import EditorDocument
-    from grocy.core.config import get_settings
 
     path = f"/api/v2/content/{entity}/editor"
     imported = '</textarea></script><script id="imported">parent.document.body.remove()</script>'
     before = client.get(f"/api/objects/{entity}", headers=api_headers).json()
     assert client.post(path, json={"html": imported}).status_code == 401
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     client.post(
         "/api/users",
         headers=api_headers,
