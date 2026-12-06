@@ -1,5 +1,5 @@
-import { expect, test } from "nsh/test";
-import type { Api } from "./api";
+import { beforeEach, expect, test } from "nsh/test";
+import { Api } from "./api";
 import { format, loadLocalization, t, tn } from "./i18n";
 import { network, openSignedIn, server } from "./test-fixtures";
 
@@ -28,22 +28,31 @@ const english = {
   languages: ["de", "en"],
   catalog: { messages: { "": { de: ["German"], en: ["English"] } } },
 };
-/** Installs `catalog` the way the app does: as the server's localization answer. */
-const install = (catalog: unknown, locale = "de") =>
-  loadLocalization({ v2: async () => ({ locale, catalog }) } as unknown as Api);
-const reset = () => install(null, "en");
+/** Loads `catalog` as the app does: from the server's localization answer. */
+async function install(catalog: unknown, locale = "de") {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ locale, catalog }), {
+      headers: { "Content-Type": "application/json" },
+    });
+  try {
+    await loadLocalization(new Api(server, "dev-key"));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+// Each test starts in English, whatever the test before it loaded.
+beforeEach(() => install(null, "en"));
 const russian =
   "nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || (n%100>=11 && n%100<=14)? 2 : 3);";
 
 test("a missing key, a missing catalog and a bad catalog show the English text", async () => {
-  await reset();
   expect(t("Stock")).toBe("Stock");
   await install({ messages: { "": { Stock: [""] } } });
   expect(t("Stock")).toBe("Stock");
   expect(t("constructor")).toBe("constructor");
   await install({ messages: "broken" });
   expect(t("Stock")).toBe("Stock");
-  await reset();
 });
 
 test("placeholders are filled in order, by position, and left alone when no value exists", async () => {
@@ -53,7 +62,6 @@ test("placeholders are filled in order, by position, and left alone when no valu
   expect(t("%s of %s", 1)).toBe("1 of %s");
   expect(t("100%% sure")).toBe("100% sure");
   expect(format("%d items", [3])).toBe("3 items");
-  await reset();
 });
 
 test("plural forms follow the catalog's rule and fall back to English rules", async () => {
@@ -88,7 +96,6 @@ test("plural forms follow the catalog's rule and fall back to English rules", as
     messages: { "": { "%s day": ["%s Tag"] } },
   });
   expect(tn("%s day", "%s days", 7, 7)).toBe("7 Tag");
-  await reset();
 });
 
 const connect = (localization: unknown, settings: Record<string, string> = {}, extra = {}) =>
@@ -110,7 +117,6 @@ test("the navigation shows the saved language once it loads", async () => {
   await app.waitFor("Vorrat");
   await app.waitFor("Einkauf");
   await app.waitFor("Aufgaben");
-  await reset();
 });
 
 test("a server without translations keeps English", async () => {
@@ -125,7 +131,6 @@ test("a server without translations keeps English", async () => {
     },
   );
   await app.waitFor("Shopping");
-  await reset();
 });
 
 test("changing the language in Preferences saves it and re-renders the navigation", async () => {
@@ -150,5 +155,4 @@ test("changing the language in Preferences saves it and re-renders the navigatio
   await app.waitFor("Vorrat");
   await app.waitFor("Einkauf");
   expect(writes.locale).toBe("de");
-  await reset();
 });
