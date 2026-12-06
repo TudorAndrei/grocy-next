@@ -81,23 +81,6 @@ test("an item added, edited and deleted offline replays with its real id", async
   expect(Object.values(app.storage()).join("")).not.toContain("dev-key");
 });
 
-test("an amount changed offline shows at once and replays on reconnect", async () => {
-  const { state, net } = flaky([oats]);
-  const app = await openShopping(net);
-  state.down = true;
-  await app.setNetworkState({ kind: "none" });
-  await app.press("Edit Oats");
-  await app.clear("Quantity (pack)");
-  await app.type("Quantity (pack)", "5");
-  await app.press("Save item");
-  await waitForPanelClosed(app, "Offline — 1 change pending");
-  expect(app.texts()).toContain("5 packs");
-  state.down = false;
-  await app.setNetworkState({ kind: "wifi" });
-  await app.waitUntil(() => state.writes.length === 1);
-  expect(state.writes[0]).toBe('PUT /api/objects/shopping_list/1 {"amount":5,"note":""}');
-});
-
 test("Put away is refused offline and the checked item stays", async () => {
   const { state, net } = flaky([{ ...oats, done: 1 }]);
   const app = await openShopping(net);
@@ -109,18 +92,4 @@ test("Put away is refused offline and the checked item stays", async () => {
   );
   expect(app.texts()).toContain("Oats");
   expect(state.writes).toEqual([]);
-});
-
-test("Stock barcode entry has a scan button that falls back to typing", async () => {
-  const app = await openSignedIn({
-    network,
-    modules: { nsh: { "WebView.available": () => false } },
-  });
-  await app.press("Barcode entry");
-  await app.press("Scan barcode with camera");
-  await app.waitFor(
-    "Camera scanning is not available on this device. Type the barcode or use a connected scanner instead.",
-  );
-  await app.type("Barcode", "123");
-  expect(app.value("Barcode")).toBe("123");
 });

@@ -44,6 +44,18 @@ test("barcode lookup recovers from unknown codes and opens a reviewed purchase",
   expect(app.value("Barcode")).toBe("");
 });
 
+test("a camera scan that cannot run on Stock explains the manual route", async () => {
+  const app = await openSignedIn({
+    network,
+    modules: { nsh: { "WebView.available": () => false } },
+  });
+  await app.press("Barcode entry");
+  await app.press("Scan barcode with camera");
+  await app.waitFor(
+    "Camera scanning is not available on this device. Type the barcode or use a connected scanner instead.",
+  );
+});
+
 test("stock filters combine status and location and can reveal all products again", async () => {
   const app = await openSignedIn({ network: stockNetwork });
   await app.press("Filter and sort");

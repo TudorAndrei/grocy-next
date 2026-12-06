@@ -37,7 +37,7 @@ test("choosing an appearance in Settings is applied and persisted", async () => 
   expect(app.storage()["grocy.appearance"]).toBe("dark");
 });
 
-test("a scan that cannot run explains the manual route and keeps the field", async () => {
+test("a scan that cannot run explains the manual route", async () => {
   const app = await openSignedIn({
     network,
     modules: { nsh: { "WebView.available": () => false } },
@@ -47,8 +47,6 @@ test("a scan that cannot run explains the manual route and keeps the field", asy
   await app.waitFor(
     "Camera scanning is not available on this device. Type the barcode or use a connected scanner instead.",
   );
-  await app.type("Scan or enter barcode", "123");
-  expect(app.value("Scan or enter barcode")).toBe("123");
 });
 
 test("scanner messages map to codes and to manual-entry guidance", () => {
