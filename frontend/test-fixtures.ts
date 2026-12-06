@@ -21,8 +21,8 @@ export const products = [
   },
 ];
 const units = [
-  { id: 1, name: "packs" },
-  { id: 2, name: "litres" },
+  { id: 1, name: "pack", name_plural: "packs" },
+  { id: 2, name: "litre", name_plural: "litres" },
 ];
 export const network = {
   [`POST ${server}/api/v2/download-links`]: (req: any) => {

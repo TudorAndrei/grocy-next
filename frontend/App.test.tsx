@@ -61,7 +61,7 @@ test("one-tap use can fail, retry and undo", async () => {
   await app.press("Use 1 Oats");
   await app.waitFor("Not enough stock");
   await app.press("Use 1 Oats");
-  await app.waitFor("Used 1 packs of Oats.");
+  await app.waitFor("Used 1 pack of Oats.");
   expect(app.texts()).toContain("2 packs");
   await app.press("Undo stock change");
   await app.waitFor("Stock change undone.");

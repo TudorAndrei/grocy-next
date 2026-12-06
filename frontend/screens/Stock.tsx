@@ -19,7 +19,16 @@ import {
   wide,
   Feedback,
 } from "../ui";
-import { calendarDate, dueDays, dueIn, findUnit, isNever, relativeDays, unitName } from "../format";
+import {
+  calendarDate,
+  dueDays,
+  dueIn,
+  figure,
+  findUnit,
+  isNever,
+  relativeDays,
+  unitName,
+} from "../format";
 import { Nutrition } from "./Nutrition";
 import { Ruler, type RulerItem } from "./Ruler";
 import { barcodeEntry } from "./StockBarcode";
@@ -111,7 +120,11 @@ const phoneDue = (r: Row) => {
 const MinNote = (q: { r: Row }) => (
   <View class="flex-row items-center gap-1.5">
     <Text class="text-xs text-muted-foreground tabular-nums">
-      {t("min %s %s", Number(q.r.min_stock_amount), q.r.unit_label).trim()}
+      {t(
+        "min %s %s",
+        figure(q.r.min_stock_amount),
+        unitName(q.r.stockUnit, Number(q.r.min_stock_amount)),
+      ).trim()}
     </Text>
     <View class="hidden md:flex w-11 h-[3px] rounded-full bg-border overflow-hidden">
       <View
@@ -183,7 +196,6 @@ export function Stock(p: { api: Api }) {
     notice = signal(""),
     op = operations(refreshAll);
   const contents = signal(false);
-  const unit = (id: unknown) => unitName(findUnit(state.data()?.units, id));
   const locationName = (id: unknown) =>
     state.data()?.locations.find((l) => Number(l.id) === Number(id))?.name ?? t("Unknown location");
   /** Every product joined with its stock row, by name. */
@@ -199,7 +211,7 @@ export function Stock(p: { api: Api }) {
           product_id: item.id,
           product_name: item.name,
           amount: 0,
-          unit_label: unit(item.qu_id_stock),
+          stockUnit: findUnit(data.units, item.qu_id_stock),
           ...stock,
           volatile: list
             ? {
@@ -287,7 +299,6 @@ export function Stock(p: { api: Api }) {
     op,
     data: state.data,
     stockRow: (id) => allRows().find((r) => String(r.product_id) === id),
-    unit,
     locationName,
     refresh: state.refresh,
     refreshAll,
@@ -311,7 +322,9 @@ export function Stock(p: { api: Api }) {
     }, "");
     if (ok) {
       undo.set(transaction);
-      notice.set(t("Used %s %s of %s.", count, r.unit_label, r.product_name));
+      notice.set(
+        t("Used %s %s of %s.", figure(count), unitName(r.stockUnit, count), r.product_name),
+      );
     }
   }
 
@@ -348,7 +361,7 @@ export function Stock(p: { api: Api }) {
               <View>
                 {/* Phone: one quantity, read as written ("2 packs"). */}
                 <Text class="md:hidden text-[15px] tabular-nums font-medium text-foreground">
-                  {String(r.amount)}
+                  {figure(r.amount)}
                   <Text class="font-normal text-muted-foreground">
                     {r.unit_label ? ` ${r.unit_label}` : ""}
                   </Text>
@@ -356,7 +369,7 @@ export function Stock(p: { api: Api }) {
                 {/* Desktop: figure in a fixed right-aligned slot, unit after it, so numerals form a true column. */}
                 <View class="hidden md:flex flex-row items-baseline gap-1.5">
                   <Text class="w-14 text-right text-[15px] tabular-nums font-medium text-foreground">
-                    {String(r.amount)}
+                    {figure(r.amount)}
                   </Text>
                   <Text
                     style={{ numberOfLines: 1 }}

@@ -79,8 +79,8 @@ test("batch purchases show stock units when purchase units differ", async () => 
   await app.press("Batch");
   await app.type("Scan or enter barcode", "123");
   await app.press("Look up barcode");
-  await app.waitFor("Oats · packs");
-  expect(app.texts()).not.toContain("Oats · litres");
+  await app.waitFor("Oats · pack");
+  expect(app.texts()).not.toContain("Oats · litre");
   await app.clear("Booking quantity");
   await app.type("Booking quantity", "3");
   await app.press("Purchase and continue");

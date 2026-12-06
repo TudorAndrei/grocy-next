@@ -16,7 +16,7 @@ import {
   Feedback,
 } from "../ui";
 import { t } from "../i18n";
-import { findUnit, unitName, positive } from "../format";
+import { figure, findUnit, unitName, positive } from "../format";
 import { bookStock, productByBarcode, routes, getRows, undoTransaction } from "../queries";
 import { batchModes, type BatchMode } from "../navigation";
 
@@ -24,10 +24,12 @@ type Booking = {
   id: number;
   name: string;
   amount: number;
-  unit: string;
+  unit?: Row;
   operation: string;
   transaction: string;
 };
+/** A unit's name for `count`, or "stock units" when the product has none. */
+const unitLabel = (row: Row | undefined, count = 1) => unitName(row, count) || t("stock units");
 /** Every submission is an explicit booking; a failed booking leaves its draft intact. */
 export function Batch(p: { api: Api; initialMode?: BatchMode }) {
   const mode = signal<BatchMode>(p.initialMode ?? "Purchase"),
@@ -50,8 +52,7 @@ export function Batch(p: { api: Api; initialMode?: BatchMode }) {
   });
   const op = operations();
   const selected = () => state.data()?.products.find((r) => String(r.id) === product());
-  const unit = (item: Row) =>
-    unitName(findUnit(state.data()?.units, item.qu_id_stock)) || t("stock units");
+  const unit = (item: Row) => findUnit(state.data()?.units, item.qu_id_stock);
   function choose(id: string) {
     product.set(id);
     location.set(String(selected()?.location_id ?? ""));
@@ -179,7 +180,7 @@ export function Batch(p: { api: Api; initialMode?: BatchMode }) {
               />
               {selected() ? (
                 <Text class="text-[13px] text-muted-foreground">
-                  {`${selected()!.name} · ${unit(selected()!)}`}
+                  {`${selected()!.name} · ${unitLabel(unit(selected()!))}`}
                 </Text>
               ) : null}
             </View>
@@ -268,7 +269,7 @@ export function Batch(p: { api: Api; initialMode?: BatchMode }) {
                       {entry().name}
                     </Text>
                     <Text class="text-[13px] text-muted-foreground tabular-nums">
-                      {`${t(entry().operation)} · ${entry().amount} ${entry().unit}`}
+                      {`${t(entry().operation)} · ${figure(entry().amount)} ${unitLabel(entry().unit, entry().amount)}`}
                     </Text>
                   </View>
                   {entry().transaction ? (
