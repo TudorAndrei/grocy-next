@@ -16,7 +16,7 @@ import {
 } from "../ui";
 import { dateISO, money, quantity, shortDate, when, plain } from "../format";
 import { t, raw, type Msg } from "../i18n";
-import { systemConfig, undoCharge, undoExecution } from "../queries";
+import { currency, undoCharge, undoExecution } from "../queries";
 
 /** How many journal rows appear before "Show more". */
 const PAGE = 50;
@@ -427,7 +427,7 @@ function Spending(p: { api: Api }) {
     productGroup = signal("all");
   const invalid = () => Boolean(start() && end() && start() > end());
   const state = remote(async (s) => {
-    const [report, config] = await Promise.all([
+    const [report, code] = await Promise.all([
       p.api.v2("/api/v2/stock/reports/spendings", {
         search: query({
           start_date: start(),
@@ -437,10 +437,9 @@ function Spending(p: { api: Api }) {
         }),
         signal: s,
       }),
-      // Without the configuration, totals show as plain figures.
-      systemConfig(p.api).catch(() => ({}) as Row),
+      currency(p.api),
     ]);
-    return { report, currency: String(config.CURRENCY ?? "") };
+    return { report, currency: code };
   });
   const reload = () => {
     if (!invalid()) void state.refresh();

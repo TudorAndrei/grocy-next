@@ -42,6 +42,13 @@ export function systemConfig(api: Api): Promise<Row> {
   return found;
 }
 
+/** The server's currency code; "" when it has none or the configuration cannot be read, so prices show as plain figures. */
+export const currency = (api: Api) =>
+  systemConfig(api).then(
+    (config) => String(config.CURRENCY ?? ""),
+    () => "",
+  );
+
 /** The shopping lists, and the items of one: `wanted` when it exists, else the first list. */
 export async function shoppingList(api: Api, wanted: string, signal?: AbortSignal) {
   const lists = await api.v2(routes.shoppingLists, { signal });
