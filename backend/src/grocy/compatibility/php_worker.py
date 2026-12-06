@@ -17,9 +17,7 @@ StatementExecutor = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
 
 
 class NativeWorker(Protocol):
-    """A PHP worker that filters request bodies and runs Grocy's controller actions."""
-
-    async def purify(self, body: bytes) -> Any: ...
+    """A PHP worker that runs Grocy's controller actions."""
 
     async def native_action(
         self,

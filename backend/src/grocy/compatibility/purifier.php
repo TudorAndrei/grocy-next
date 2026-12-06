@@ -1,6 +1,6 @@
 <?php
 
-// The filtering configuration is from Grocy 4.5.0 BaseApiController.
+// Runs Grocy's controller actions; their controllers filter request bodies themselves.
 // See LICENSE.grocy and ../_vendor/htmlpurifier/ORIGIN.json.
 if (!defined('NATIVE_HTTP_CONTEXT')) error_reporting(E_ALL & ~E_DEPRECATED);
 
@@ -46,16 +46,6 @@ try {
         mkdir(GROCY_DATAPATH . '/viewcache', 0700, true);
     }
     $nativeSchema = nativeSchema();
-    $config = HTMLPurifier_Config::createDefault();
-    $config->set('Cache.SerializerPath', $argv[1]);
-    $config->set('HTML.Allowed', 'div,b,strong,i,em,u,a[href|title|target],iframe[src|width|height|frameborder],ul,ol,li,p[style],br,span[style],img[style|width|height|alt|src],table[border|width|style],tbody,tr,td,th,blockquote,*[style|class|id],h1,h2,h3,h4,h5,h6');
-    $config->set('Attr.EnableID', true);
-    $config->set('HTML.SafeIframe', true);
-    $config->set('CSS.AllowedProperties', 'font,font-size,font-weight,font-style,font-family,text-decoration,padding-left,color,background-color,text-align,width,height');
-    $config->set('URI.AllowedSchemes', ['data' => true, 'http' => true, 'https' => true]);
-    $config->set('URI.SafeIframeRegexp', '%^.*%');
-    $config->set('CSS.MaxImgLength', null);
-    $purifier = new HTMLPurifier($config);
     reply(['ready' => true, 'version' => HTMLPurifier::VERSION, 'php_version' => PHP_VERSION]);
 } catch (Throwable $error) {
     reply(['ready' => false, 'error' => $error->getMessage()]);
@@ -84,15 +74,10 @@ while (($line = nativeReadMessage()) !== false) {
             reply(['id' => $id, 'ok' => true, 'body' => ['emitted' => true]]);
             break;
         }
-        $raw = base64_decode($request['json'], true);
-        $body = filteredBody(parsedBody($raw, 'POST', 'application/json'), $purifier);
-        if (substr(ltrim($raw), 0, 1) === '{' && is_array($body)) {
-            $body = (object)$body;
-        }
-        reply(['id' => $id, 'ok' => true, 'body' => $body]);
+        throw new RuntimeException('Unknown operation');
     } catch (Throwable $error) {
         if (defined('NATIVE_HTTP_CONTEXT')) throw $error;
-        fwrite(STDERR, 'Input purification failed: ' . get_class($error) . "\n");
+        fwrite(STDERR, 'Native request failed: ' . get_class($error) . "\n");
         reply(['id' => $id, 'ok' => false]);
     }
 }

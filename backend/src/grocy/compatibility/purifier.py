@@ -33,7 +33,6 @@ class InputPurifier:
         self.executable = executable
         self.user_id = user_id
         self.datapath = datapath
-        self.php_version = ""
         self._lock = asyncio.Lock()
         self._process: asyncio.subprocess.Process | None = None
         self._stderr: asyncio.Task[None] | None = None
@@ -72,7 +71,7 @@ class InputPurifier:
                 if self._process.stdout is None:
                     raise RuntimeError("The PHP purifier has no output pipe")
                 hello = json.loads(await self._process.stdout.readline())
-            self.php_version = runtime_version(hello, "PHP purifier")
+            runtime_version(hello, "PHP purifier")
         except BaseException:
             await self._stop()
             raise
@@ -97,9 +96,6 @@ class InputPurifier:
                 raise RuntimeError("The PHP purifier stopped before it sent a response")
             data.extend(chunk)
         return json.loads(data)
-
-    async def purify(self, body: bytes) -> Any:
-        return await self._request(body, {})
 
     async def native_action(
         self,

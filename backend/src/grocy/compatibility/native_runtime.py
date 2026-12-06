@@ -13,17 +13,13 @@ from grocy.compatibility.php_worker import NativeWorker, StatementExecutor
 from grocy.compatibility.purifier import InputPurifier
 from grocy.core.config import get_settings
 
-_PURIFIER = "grocy_input_purifier"
 _HTTP = "grocy_native_http"
 _WORKER = "grocy_native_worker"
 _CONTEXT = "grocy_native_context"
 
 
-def set_native_workers(
-    app: FastAPI, purifier: InputPurifier | None, http: NativeHttpRequests | None
-) -> None:
-    """Keep the shared PHP workers of native mode, or None in Python mode."""
-    setattr(app.state, _PURIFIER, purifier)
+def set_native_http(app: FastAPI, http: NativeHttpRequests | None) -> None:
+    """Keep the shared PHP HTTP runtime of native mode, or None in Python mode."""
     setattr(app.state, _HTTP, http)
 
 
@@ -41,8 +37,12 @@ def bind_native_request(request: Request, worker: NativeWorker, context: dict[st
 
 
 def native_worker(request: Request) -> NativeWorker | None:
-    """The request's own PHP worker, else the shared input purifier. None in Python mode."""
-    return getattr(request.state, _WORKER, None) or getattr(request.app.state, _PURIFIER, None)
+    """The request's own PHP worker, else a new action worker. None in Python mode."""
+    worker = getattr(request.state, _WORKER, None)
+    if worker is not None:
+        return worker
+    settings = get_settings()
+    return InputPurifier(settings.php_executable) if settings.use_native_php else None
 
 
 def native_context(request: Request) -> dict[str, Any]:

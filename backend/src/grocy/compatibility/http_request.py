@@ -244,9 +244,6 @@ class NativeHttpRuntime:
                         raise failure from error
                 raise GrocyError("The PHP HTTP worker is unavailable", status_code=503) from error
 
-    async def purify(self, body: bytes) -> Any:
-        return await self._request(body, {})
-
     async def native_action(
         self,
         *,

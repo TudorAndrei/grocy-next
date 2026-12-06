@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from grocy.compatibility.http_request import NativeHttpRequests
-from grocy.compatibility.native_runtime import set_native_workers
+from grocy.compatibility.native_runtime import set_native_http
 from grocy.compatibility.purifier import InputPurifier
 from grocy.core.config import get_settings, setup_token
 from grocy.db.session import close_engines, get_session_factory, prepare_database
@@ -30,21 +30,20 @@ async def lifespan(_app: FastAPI | None = None) -> AsyncGenerator[None]:
     if not settings.feature_enabled("STOCK_LOCATION_TRACKING"):
         async with get_session_factory()() as session:
             await ensure_default_location(session)
-    purifier = None
     http = None
     if settings.use_native_php:
-        purifier = InputPurifier(settings.php_executable)
         http = NativeHttpRequests(settings.php_executable, settings.datapath.resolve())
-        await purifier.start()
+        # Fail at startup, not at the first request, when PHP or its extensions are missing.
+        check = InputPurifier(settings.php_executable)
+        await check.start()
+        await check.close()
     try:
         if _app is not None:
-            set_native_workers(_app, purifier, http)
+            set_native_http(_app, http)
         yield
     finally:
         if http is not None:
             await http.close()
-        if purifier is not None:
-            await purifier.close()
         # A settings change during the lifespan removes this engine from the registry
         # that close_engines() disposes, so it is disposed here as well.
         await engine.dispose()

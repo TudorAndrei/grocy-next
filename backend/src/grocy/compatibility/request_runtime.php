@@ -57,27 +57,3 @@ require __DIR__ . '/../_vendor/php-di/src/functions.php';
 foreach (json_decode(file_get_contents(__DIR__ . '/render_packages.json'), true)['files'] as $file) {
     require __DIR__ . '/../_vendor/' . $file;
 }
-
-function parsedBody(string $raw, string $method, ?string $contentType)
-{
-    $request = (new Slim\Psr7\Factory\ServerRequestFactory())->createServerRequest($method, 'http://localhost/');
-    $request = $request->withBody((new Slim\Psr7\Factory\StreamFactory())->createStream($raw));
-    if ($contentType !== null) {
-        $request = $request->withHeader('Content-Type', $contentType);
-    }
-    return (new Slim\Http\ServerRequest($request))->getParsedBody();
-}
-
-function filteredBody($body, HTMLPurifier $purifier)
-{
-    foreach ($body as &$value) {
-        if (!is_bool($value) && !is_array($value)) {
-            $value = $purifier->purify($value);
-            $value = str_replace('&amp;', '&', $value);
-            $value = str_replace('&gt;', '>', $value);
-            $value = str_replace('&lt;', '<', $value);
-        }
-    }
-    unset($value);
-    return $body;
-}
