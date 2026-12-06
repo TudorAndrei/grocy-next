@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import random
-from typing import Any, Literal
+from typing import Any
 
 from sqlalchemy import String, delete, insert, select, type_coerce, update
 from sqlalchemy.engine import Connection, CursorResult
@@ -55,6 +55,17 @@ def _in_transaction(connection: Connection) -> bool:
     return driver is not None and bool(driver.in_transaction)
 
 
+def _journal_filter(
+    parameters: dict[Any, Any], record: str, default_months: str
+) -> tuple[str, int | None]:
+    months = parameters.get("months")
+    if not isinstance(months, str) or filter_int(months) is None:
+        months = default_months
+    raw_identity = parameters.get(record)
+    identity = filter_int(raw_identity) if isinstance(raw_identity, str) else None
+    return months, identity
+
+
 class HouseholdService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
@@ -83,59 +94,72 @@ class HouseholdService:
             self.session, "SELECT id, username, display_name FROM users_dto ORDER BY username", ()
         )
 
-    async def journal(
-        self, kind: Literal["chore", "battery"], parameters: dict[Any, Any]
-    ) -> dict[str, Any]:
-        chore = kind == "chore"
-        months = parameters.get("months")
-        if not isinstance(months, str) or filter_int(months) is None:
-            months = "12" if chore else "24"
-        raw_identity = parameters.get(kind)
-        identity = filter_int(raw_identity) if isinstance(raw_identity, str) else None
-        if chore:
-            statement = (
-                "SELECT l.*,l.chore_id AS record_id,c.name AS record_name,"
-                "COALESCE(c.track_date_only,0) AS track_date_only FROM chores_log l "
-                "LEFT JOIN chores c ON c.id=l.chore_id AND c.active=1 "
-                "WHERE l.tracked_time > DATE(DATE('now','localtime'),?)"
-            )
-            record_statement = (
+    async def chore_journal(self, parameters: dict[Any, Any]) -> dict[str, Any]:
+        months, identity = _journal_filter(parameters, "chore", "12")
+        statement = (
+            "SELECT l.*,l.chore_id AS record_id,c.name AS record_name,"
+            "COALESCE(c.track_date_only,0) AS track_date_only FROM chores_log l "
+            "LEFT JOIN chores c ON c.id=l.chore_id AND c.active=1 "
+            "WHERE l.tracked_time > DATE(DATE('now','localtime'),?)"
+        )
+        return {
+            "rows": await self._journal_rows(
+                statement, " AND l.chore_id=?", "chores_log", months, identity
+            ),
+            "records": await db.rows(
+                self.session,
                 "SELECT id,name,track_date_only FROM chores "
-                "WHERE active=1 ORDER BY name COLLATE NOCASE"
-            )
-            identity_clause = " AND l.chore_id=?"
-            log_entity = "chores_log"
-        else:
-            statement = (
-                "SELECT l.*,l.battery_id AS record_id,b.name AS record_name,"
-                "0 AS track_date_only,NULL AS scheduled_execution_time,"
-                "NULL AS done_by_user_id,0 AS skipped FROM battery_charge_cycles l "
-                "LEFT JOIN batteries b ON b.id=l.battery_id AND b.active=1 "
-                "WHERE l.tracked_time > DATE(DATE('now','localtime'),?)"
-            )
-            record_statement = (
+                "WHERE active=1 ORDER BY name COLLATE NOCASE",
+                (),
+            ),
+            "users": await self.tracking_users(),
+            "months": months,
+            "selected_id": identity,
+        }
+
+    async def battery_journal(self, parameters: dict[Any, Any]) -> dict[str, Any]:
+        months, identity = _journal_filter(parameters, "battery", "24")
+        statement = (
+            "SELECT l.*,l.battery_id AS record_id,b.name AS record_name,"
+            "0 AS track_date_only,NULL AS scheduled_execution_time,"
+            "NULL AS done_by_user_id,0 AS skipped FROM battery_charge_cycles l "
+            "LEFT JOIN batteries b ON b.id=l.battery_id AND b.active=1 "
+            "WHERE l.tracked_time > DATE(DATE('now','localtime'),?)"
+        )
+        return {
+            "rows": await self._journal_rows(
+                statement, " AND l.battery_id=?", "battery_charge_cycles", months, identity
+            ),
+            "records": await db.rows(
+                self.session,
                 "SELECT id,name,0 AS track_date_only FROM batteries "
-                "WHERE active=1 ORDER BY name COLLATE NOCASE"
-            )
-            identity_clause = " AND l.battery_id=?"
-            log_entity = "battery_charge_cycles"
+                "WHERE active=1 ORDER BY name COLLATE NOCASE",
+                (),
+            ),
+            "users": [],
+            "months": months,
+            "selected_id": identity,
+        }
+
+    async def _journal_rows(
+        self,
+        statement: str,
+        identity_clause: str,
+        log_entity: str,
+        months: str,
+        identity: int | None,
+    ) -> list[dict[str, Any]]:
         arguments: list[Any] = [f"-{months} months"]
         if identity is not None:
             statement += identity_clause
             arguments.append(identity)
         rows = await db.rows(
-            self.session, statement + " ORDER BY l.tracked_time DESC", (*arguments,)
+            self.session, statement + " ORDER BY l.tracked_time DESC", tuple(arguments)
         )
         values = await custom_data.values_by_object(self.session, log_entity)
         for row in rows:
             row["custom_values"] = values.saved(row["id"])
-        return {
-            "rows": rows,
-            "records": await db.rows(self.session, record_statement, ()),
-            "users": await self.tracking_users() if chore else [],
-            "months": months,
-            "selected_id": identity,
-        }
+        return rows
 
     async def _exists(self, model: type[Chore] | type[Battery], identifier: Any) -> bool:
         connection = await self.session.connection()

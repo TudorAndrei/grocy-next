@@ -49,7 +49,7 @@ async def chore_journal(
 ) -> HouseholdJournal:
     household = HouseholdService(session)
     return HouseholdJournal.model_validate(
-        await household.journal("chore", query_parameters(request.scope["query_string"]))
+        await household.chore_journal(query_parameters(request.scope["query_string"]))
     )
 
 
@@ -59,5 +59,5 @@ async def battery_journal(
 ) -> HouseholdJournal:
     household = HouseholdService(session)
     return HouseholdJournal.model_validate(
-        await household.journal("battery", query_parameters(request.scope["query_string"]))
+        await household.battery_journal(query_parameters(request.scope["query_string"]))
     )
