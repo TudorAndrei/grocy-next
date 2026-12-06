@@ -1,4 +1,4 @@
-import { cleanup, effect, Image, openUrl, Picker, signal, Text, View } from "nsh";
+import { cleanup, effect, Image, openUrl, Picker, signal, Text, View, type JSX } from "nsh";
 import { Api } from "./api";
 import { operations } from "./data";
 import { Action, Confirm, Feedback, Note } from "./ui";
@@ -239,26 +239,54 @@ export function Picture(p: {
       {picture.error() ? (
         <Note error>{t("The picture could not be loaded. %s", picture.error())}</Note>
       ) : null}
+      <SlotActions
+        slot={slot}
+        labels={{
+          add: "Add picture",
+          replace: "Replace picture",
+          remove: "Remove picture",
+          ask: ["Remove the picture of %s? This cannot be undone.", p.name],
+          keep: "Keep picture",
+          confirm: "Confirm removal",
+        }}
+      />
+    </View>
+  );
+}
+
+/**
+ * A file slot's add or replace and remove actions (after any `before` actions), the
+ * removal question in their place while it is asked, and the outcome.
+ */
+function SlotActions(p: {
+  slot: ReturnType<typeof fileSlot>;
+  labels: { add: Msg; replace: Msg; remove: Msg; ask: Msg; keep: Msg; confirm: Msg };
+  before?: JSX.Element;
+}) {
+  const slot = p.slot;
+  return (
+    <View class="gap-3">
       {slot.removing() ? (
         <Confirm
-          text={["Remove the picture of %s? This cannot be undone.", p.name]}
-          keep="Keep picture"
-          confirm="Confirm removal"
+          text={p.labels.ask}
+          keep={p.labels.keep}
+          confirm={p.labels.confirm}
           busy={slot.op.busy()}
           onKeep={() => slot.removing.set(false)}
           onConfirm={() => void slot.remove()}
         />
       ) : (
         <View class="flex-row flex-wrap gap-2">
+          {p.before}
           <Action
-            label={slot.file() ? "Replace picture" : "Add picture"}
+            label={slot.file() ? p.labels.replace : p.labels.add}
             icon={slot.file() ? "pencil" : "plus"}
             disabled={slot.op.busy()}
             onPress={() => void slot.replace()}
           />
           {slot.file() ? (
             <Action
-              label="Remove picture"
+              label={p.labels.remove}
               icon="trash"
               quiet
               disabled={slot.op.busy()}
@@ -308,38 +336,22 @@ export function Manual(p: {
       ) : (
         <Note>{t("No manual yet.")}</Note>
       )}
-      {slot.removing() ? (
-        <Confirm
-          text={["Remove the manual of %s? This cannot be undone.", p.name]}
-          keep="Keep manual"
-          confirm="Confirm manual removal"
-          busy={slot.op.busy()}
-          onKeep={() => slot.removing.set(false)}
-          onConfirm={() => void slot.remove()}
-        />
-      ) : (
-        <View class="flex-row flex-wrap gap-2">
-          {slot.file() ? (
+      <SlotActions
+        slot={slot}
+        labels={{
+          add: "Add manual",
+          replace: "Replace manual",
+          remove: "Remove manual",
+          ask: ["Remove the manual of %s? This cannot be undone.", p.name],
+          keep: "Keep manual",
+          confirm: "Confirm manual removal",
+        }}
+        before={
+          slot.file() ? (
             <Action label="Open manual" disabled={slot.op.busy()} onPress={() => void show()} />
-          ) : null}
-          <Action
-            label={slot.file() ? "Replace manual" : "Add manual"}
-            icon={slot.file() ? "pencil" : "plus"}
-            disabled={slot.op.busy()}
-            onPress={() => void slot.replace()}
-          />
-          {slot.file() ? (
-            <Action
-              label="Remove manual"
-              icon="trash"
-              quiet
-              disabled={slot.op.busy()}
-              onPress={() => slot.removing.set(true)}
-            />
-          ) : null}
-        </View>
-      )}
-      <Feedback error={slot.op.error()} success={slot.op.success()} />
+          ) : null
+        }
+      />
     </View>
   );
 }
