@@ -38,7 +38,8 @@ import {
   unitName,
   positive,
 } from "../format";
-import { Nutrition, NutritionHistory } from "./Nutrition";
+import { Nutrition } from "./Nutrition";
+import { NutritionHistory } from "../nutrition";
 import { Ruler, type RulerItem } from "./Ruler";
 import { ScanButton } from "../scanner";
 import { Grocycode, Picture } from "../files";
