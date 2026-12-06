@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastmcp.utilities.lifespan import combine_lifespans
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from starlette.exceptions import HTTPException
+from starlette.types import ASGIApp
 
 from grocy import __version__
 from grocy.api.compatibility import router as compatibility_router
@@ -46,12 +47,21 @@ def create_app() -> FastAPI:
             )
         )
 
+    include_routes(app, mcp_app)
+    return app
+
+
+def include_routes(app: FastAPI, mcp_app: ASGIApp | None) -> None:
+    """Add every route; the router answers with the first route that matches.
+
+    The MCP transport mounts /api/v2/mcp, so it comes after the v2 routes
+    /api/v2/mcp/call and /api/v2/mcp/tools. tests/unit/test_route_order.py fails
+    when an earlier route answers a path of a later one.
+    """
     app.include_router(compatibility_router)
     app.include_router(v2_router)
     if mcp_app is not None:
-        # After the v2 router, so the custom /api/v2/mcp/call and /tools routes keep priority.
         app.router.routes.extend(mcp_http_routes(mcp_app))
-    return app
 
 
 app = create_app()
