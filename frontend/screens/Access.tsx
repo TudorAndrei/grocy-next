@@ -64,6 +64,21 @@ const label = (perm: Permission): Msg => permissionLabels[perm.name] ?? raw(perm
 const userName = (u?: Row | null) =>
   u ? String(u.display_name || u.username || t("User %s", u.id)) : "";
 
+/**
+ * Saves `changes` to a user. The user route replaces the whole profile, so the rest
+ * comes from `user`; an empty password keeps the current one.
+ */
+function saveUser(api: Api, user: Row, changes: Row) {
+  return api.request(`${routes.users}/${user.id}`, "PUT", {
+    username: user.username,
+    first_name: user.first_name ?? "",
+    last_name: user.last_name ?? "",
+    password: "",
+    picture_file_name: user.picture_file_name ?? null,
+    ...changes,
+  });
+}
+
 /** Users, their permissions, and the API keys clients connect with. */
 export function Access(p: { api: Api }) {
   const view = signal("Users");
@@ -120,10 +135,7 @@ function Users(p: { api: Api }) {
           body.password = d.password;
           await p.api.request(routes.users, "POST", body);
         } else {
-          // Editing sends the whole profile; keep the current picture.
-          body.password = d.password;
-          body.picture_file_name = original()?.picture_file_name ?? null;
-          await p.api.request(`${routes.users}/${id()}`, "PUT", body);
+          await saveUser(p.api, { ...original(), id: id() }, { ...body, password: d.password });
         }
       },
       id() == null ? "User added." : "User saved.",
@@ -239,14 +251,7 @@ function Users(p: { api: Api }) {
                 name={userName(original())}
                 file={original()?.picture_file_name}
                 save={(file) =>
-                  // The user route replaces the whole profile; an empty password keeps the current one.
-                  p.api.request(`${routes.users}/${userId()}`, "PUT", {
-                    username: original()?.username,
-                    first_name: original()?.first_name ?? "",
-                    last_name: original()?.last_name ?? "",
-                    password: "",
-                    picture_file_name: file,
-                  })
+                  saveUser(p.api, { ...original(), id: userId() }, { picture_file_name: file })
                 }
                 onChange={(file) => {
                   original.set({ ...original()!, picture_file_name: file });
