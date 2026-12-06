@@ -17,7 +17,7 @@ import {
 } from "../ui";
 import { t } from "../i18n";
 import { findUnit, positive, quantity, unitName } from "../format";
-import { bookStock, productByBarcode, routes, getRows, undoTransaction } from "../queries";
+import { bookStock, productByBarcode, undoTransaction } from "../queries";
 import { batchModes, type BatchMode } from "../navigation";
 
 type Booking = {
@@ -45,9 +45,9 @@ export function Batch(p: { api: Api; initialMode?: BatchMode }) {
     scanProblem = signal("");
   const state = remote(async (s) => {
     const [products, units, locations] = await Promise.all([
-      getRows(p.api, routes.products, s),
-      getRows(p.api, routes.units, s),
-      getRows(p.api, routes.locations, s),
+      p.api.list("products", s),
+      p.api.list("quantity_units", s),
+      p.api.list("locations", s),
     ]);
     return { products, units, locations };
   });

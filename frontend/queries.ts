@@ -4,25 +4,19 @@ import { t } from "./i18n";
 import { dueSoon } from "./settings";
 
 /*
- * The routes and reads that more than one screen uses. The offline cache takes its
- * routes from here too, so a screen and the cache always name the same address.
+ * The routes and reads that more than one screen uses. Object store records are read
+ * with Api.list, whose addresses come from objectPath. The offline cache takes its
+ * routes from here and from objectPath, so a screen and the cache name the same address.
  */
 export const routes = {
-  products: "/api/objects/products",
-  units: "/api/objects/quantity_units",
-  locations: "/api/objects/locations",
-  productGroups: "/api/objects/product_groups",
-  recipes: "/api/objects/recipes",
   users: "/api/users",
   stockOverview: "/api/v2/stock/overview",
   shoppingLists: "/api/v2/shopping-lists",
   shoppingList: "/api/v2/shopping-lists/{shopping_list_id}",
   shoppingItems: "/api/v2/shopping-lists/items",
-  /** One shopping item in Grocy's object store, followed by its id. */
-  shoppingItem: "/api/objects/shopping_list",
 } as const;
 
-/** A list of rows from a compatibility route. */
+/** A list of rows from a compatibility route outside the object store (that is Api.list). */
 export const getRows = (api: Api, path: string, signal?: AbortSignal) =>
   api.request<Row[]>(path, "GET", undefined, signal);
 

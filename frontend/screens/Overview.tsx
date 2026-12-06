@@ -4,7 +4,7 @@ import { remote, LoadState } from "../data";
 import { dueSoon } from "../settings";
 import { Action, Heading, Note, Subheading } from "../ui";
 import { t, raw, tn, tr, type Msg } from "../i18n";
-import { flagCount, inStock, routes, getRows, stockVolatile } from "../queries";
+import { flagCount, inStock, routes, stockVolatile } from "../queries";
 import { type BatchMode, type Page } from "../navigation";
 
 /** A large tabular figure over a short muted label; tone only when the figure means trouble. */
@@ -48,7 +48,7 @@ export function Overview(p: {
     const [stock, lists, recipes, volatile] = await Promise.all([
       p.api.v2(routes.stockOverview, { signal: s }),
       p.api.v2(routes.shoppingLists, { signal: s }),
-      getRows(p.api, routes.recipes, s),
+      p.api.list("recipes", s),
       stockVolatile(p.api, s),
     ]);
     return { rows: stock.rows as Row[], lists, recipes, volatile };

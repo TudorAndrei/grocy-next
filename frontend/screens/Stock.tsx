@@ -41,7 +41,6 @@ import {
   bookStock,
   nutritionProposals,
   routes,
-  getRows,
   inStock,
   stockFlags,
   stockVolatile,
@@ -154,13 +153,13 @@ export function Stock(p: { api: Api }) {
   const state = remote(async (s) => {
     const [overview, products, locations, units] = await Promise.all([
       p.api.v2(routes.stockOverview, { signal: s }),
-      getRows(p.api, routes.products, s),
-      getRows(p.api, routes.locations, s),
-      getRows(p.api, routes.units, s),
+      p.api.list("products", s),
+      p.api.list("locations", s),
+      p.api.list("quantity_units", s),
     ]);
     return { overview, products, locations, units };
   });
-  const groups = remote((s) => getRows(p.api, routes.productGroups, s));
+  const groups = remote((s) => p.api.list("product_groups", s));
   const proposals = remote((s) => nutritionProposals(p.api, s));
   onWrite(() => void proposals.refresh());
   const volatile = remote((s) => stockVolatile(p.api, s));

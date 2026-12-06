@@ -4,7 +4,7 @@ import type { components } from "../generated/server";
 import { remote, operations, LoadState } from "../data";
 import { Action, Empty, Icon, Note, Surface, Feedback } from "../ui";
 import { t } from "../i18n";
-import { nutritionProposals, routes, getRows } from "../queries";
+import { nutritionProposals } from "../queries";
 import {
   amount,
   basis,
@@ -33,7 +33,7 @@ export function Nutrition(p: { api: Api }) {
   const state = remote(async (s) => {
     const [proposals, products] = await Promise.all([
       nutritionProposals(p.api, s),
-      getRows(p.api, routes.products, s),
+      p.api.list("products", s),
     ]);
     const current: Map<number, NutritionRecord | null> = new Map();
     for (const proposal of proposals)

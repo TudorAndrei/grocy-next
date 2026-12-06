@@ -38,7 +38,8 @@ async function json(response: Response): Promise<{ text: string; data: any }> {
   }
 }
 
-const objectPath = (entity: string, id?: unknown) =>
+/** The object store route of an entity, or of one record with `id`. */
+export const objectPath = (entity: string, id?: unknown) =>
   `/api/objects/${entity}${id == null ? "" : `/${id}`}`;
 
 export class Api {
