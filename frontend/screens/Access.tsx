@@ -5,7 +5,6 @@ import { Picture } from "../files";
 import {
   Action,
   Choice,
-  Confirm,
   DateField,
   Empty,
   Field,
@@ -17,6 +16,7 @@ import {
   Tabs,
   Toggle,
   IconButton,
+  ItemRow,
   Feedback,
 } from "../ui";
 import { addDays, dateISO, isNever, shortDate } from "../format";
@@ -243,72 +243,38 @@ function Users(p: { api: Api }) {
       <View class="border-t border-border">
         <Each of={state.loaded() ? visible() : []}>
           {(u) => (
-            <View class="border-b border-border">
-              <View class="flex-row items-center gap-3 min-h-[60px] md:min-h-[52px] py-2 md:pl-3">
-                <View class="flex-1 min-w-0 gap-0.5 md:flex-row md:items-center md:gap-6">
-                  <Text
-                    style={{ numberOfLines: 1 }}
-                    class="text-[15px] md:text-sm font-medium text-foreground md:w-2/5 md:shrink-0"
-                  >
-                    {userName(u())}
-                  </Text>
-                  <Text
-                    style={{ numberOfLines: 1 }}
-                    class="text-[13px] text-muted-foreground min-w-0 md:flex-1"
-                  >
-                    {[u().username, isMe(u()) ? t("You") : ""].filter(Boolean).join(" · ")}
-                  </Text>
-                </View>
-                <View class="flex-row items-center md:gap-0.5">
-                  <IconButton
-                    small
-                    icon="settings"
-                    label={["Permissions for %s", userName(u())]}
-                    disabled={op.busy()}
-                    onPress={() => {
-                      deleting.set(null);
-                      permissionsFor.set(u());
-                    }}
-                  />
-                  <IconButton
-                    small
-                    icon="pencil"
-                    label={["Edit %s", userName(u())]}
-                    disabled={op.busy()}
-                    onPress={() => edit(u())}
-                  />
-                  {isMe(u()) ? null : (
-                    <IconButton
-                      small
-                      icon="trash"
-                      label={["Delete %s", userName(u())]}
-                      disabled={op.busy()}
-                      onPress={() => deleting.set(Number(u().id))}
-                    />
-                  )}
-                </View>
-              </View>
-              {deleting() === Number(u().id) ? (
-                <View class="mb-3 md:mx-3">
-                  <Confirm
-                    row
-                    text={[
-                      "Delete %s? Their API keys stop working. This cannot be undone.",
-                      userName(u()),
-                    ]}
-                    keep="Keep user"
-                    busy={op.busy()}
-                    onKeep={() => deleting.set(null)}
-                    onConfirm={() =>
-                      void op.run(async () => {
-                        await p.api.request(`${routes.users}/${u().id}`, "DELETE");
-                        deleting.set(null);
-                      }, "User deleted.")
-                    }
-                  />
-                </View>
-              ) : null}
-            </View>
+            <ItemRow
+              title={userName(u())}
+              meta={[u().username, isMe(u()) ? t("You") : ""].filter(Boolean).join(" · ")}
+              busy={op.busy()}
+              actions={
+                <IconButton
+                  small
+                  icon="settings"
+                  label={["Permissions for %s", userName(u())]}
+                  disabled={op.busy()}
+                  onPress={() => {
+                    deleting.set(null);
+                    permissionsFor.set(u());
+                  }}
+                />
+              }
+              onEdit={() => edit(u())}
+              onDelete={isMe(u()) ? undefined : () => deleting.set(Number(u().id))}
+              confirming={deleting() === Number(u().id)}
+              confirmText={[
+                "Delete %s? Their API keys stop working. This cannot be undone.",
+                userName(u()),
+              ]}
+              keepLabel="Keep user"
+              onKeep={() => deleting.set(null)}
+              onConfirm={() =>
+                void op.run(async () => {
+                  await p.api.request(`${routes.users}/${u().id}`, "DELETE");
+                  deleting.set(null);
+                }, "User deleted.")
+              }
+            />
           )}
         </Each>
       </View>
@@ -582,51 +548,25 @@ function Keys(p: { api: Api }) {
       <View class="border-t border-border">
         <Each of={state.loaded() ? keys() : []}>
           {(k) => (
-            <View class="border-b border-border">
-              <View class="flex-row items-center gap-3 min-h-[60px] md:min-h-[52px] py-2 md:pl-3">
-                <View class="flex-1 min-w-0 gap-0.5 md:flex-row md:items-center md:gap-6">
-                  <Text
-                    style={{ numberOfLines: 1 }}
-                    class="text-[15px] md:text-sm font-medium text-foreground md:w-2/5 md:shrink-0"
-                  >
-                    {keyName(k())}
-                  </Text>
-                  <Text
-                    style={{ numberOfLines: 1 }}
-                    class="text-[13px] text-muted-foreground tabular-nums min-w-0 md:flex-1"
-                  >
-                    {`${ownerName(k().user_id)} · ${expiry(k().expires)}`}
-                  </Text>
-                </View>
-                <IconButton
-                  small
-                  icon="trash"
-                  label={["Delete %s", keyName(k())]}
-                  disabled={op.busy()}
-                  onPress={() => deleting.set(Number(k().id))}
-                />
-              </View>
-              {deleting() === Number(k().id) ? (
-                <View class="mb-3 md:mx-3">
-                  <Confirm
-                    row
-                    text={["Delete %s? Apps that use it lose access at once.", keyName(k())]}
-                    keep="Keep key"
-                    busy={op.busy()}
-                    onKeep={() => deleting.set(null)}
-                    onConfirm={() =>
-                      void op.run(async () => {
-                        await p.api.v2("/api/v2/api-keys/{key_id}", {
-                          method: "delete",
-                          params: { key_id: k().id },
-                        });
-                        deleting.set(null);
-                      }, "Key deleted.")
-                    }
-                  />
-                </View>
-              ) : null}
-            </View>
+            <ItemRow
+              title={keyName(k())}
+              meta={`${ownerName(k().user_id)} · ${expiry(k().expires)}`}
+              busy={op.busy()}
+              onDelete={() => deleting.set(Number(k().id))}
+              confirming={deleting() === Number(k().id)}
+              confirmText={["Delete %s? Apps that use it lose access at once.", keyName(k())]}
+              keepLabel="Keep key"
+              onKeep={() => deleting.set(null)}
+              onConfirm={() =>
+                void op.run(async () => {
+                  await p.api.v2("/api/v2/api-keys/{key_id}", {
+                    method: "delete",
+                    params: { key_id: k().id },
+                  });
+                  deleting.set(null);
+                }, "Key deleted.")
+              }
+            />
           )}
         </Each>
       </View>

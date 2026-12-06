@@ -16,7 +16,6 @@ import {
 import {
   Action,
   Choice,
-  Confirm,
   DateField,
   Empty,
   Field,
@@ -26,10 +25,10 @@ import {
   Subheading,
   Tabs,
   Toggle,
-  IconButton,
+  ItemRow,
   Feedback,
 } from "../ui";
-import { t, tn, raw, type Msg } from "../i18n";
+import { t, tn, raw } from "../i18n";
 import { truthy, plain } from "../format";
 import { getRows } from "../queries";
 
@@ -124,71 +123,6 @@ export function CustomData(p: { api: Api }) {
       ) : null}
       {ready() && tab() === "Entities" ? (
         <EntitiesTab api={p.api} catalog={catalog} refresh={state.refresh} />
-      ) : null}
-    </View>
-  );
-}
-
-/** One hairline row: a title, a muted line of detail, edit and delete. */
-function ItemRow(p: {
-  title: string;
-  meta: string;
-  busy: boolean;
-  onEdit: () => void;
-  onDelete: () => void;
-  confirming: boolean;
-  confirmText: Msg;
-  keepLabel: string;
-  onKeep: () => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <View class="border-b border-border">
-      <View class="flex-row items-center gap-3 min-h-[60px] md:min-h-[52px] py-2 md:pl-3">
-        <View class="flex-1 min-w-0 gap-0.5 md:flex-row md:items-center md:gap-6">
-          <Text
-            style={{ numberOfLines: 1 }}
-            class="text-[15px] md:text-sm font-medium text-foreground md:w-2/5 md:shrink-0"
-          >
-            {p.title}
-          </Text>
-          {p.meta ? (
-            <Text
-              style={{ numberOfLines: 1 }}
-              class="text-[13px] text-muted-foreground tabular-nums md:flex-1 min-w-0"
-            >
-              {p.meta}
-            </Text>
-          ) : null}
-        </View>
-        <View class="flex-row items-center md:gap-0.5">
-          <IconButton
-            small
-            icon="pencil"
-            label={["Edit %s", p.title]}
-            disabled={p.busy}
-            onPress={p.onEdit}
-          />
-          <IconButton
-            small
-            icon="trash"
-            label={["Delete %s", p.title]}
-            disabled={p.busy}
-            onPress={p.onDelete}
-          />
-        </View>
-      </View>
-      {p.confirming ? (
-        <View class="mb-3 md:mx-3">
-          <Confirm
-            row
-            text={p.confirmText}
-            keep={p.keepLabel}
-            busy={p.busy}
-            onKeep={p.onKeep}
-            onConfirm={p.onConfirm}
-          />
-        </View>
       ) : null}
     </View>
   );

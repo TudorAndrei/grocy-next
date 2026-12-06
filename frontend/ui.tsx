@@ -206,6 +206,80 @@ export function Confirm(p: {
   );
 }
 
+/**
+ * One hairline list row: a title, a muted line of detail, its actions (any `actions`,
+ * then edit and delete when given) and, while `confirming`, the delete confirmation.
+ */
+export function ItemRow(p: {
+  title: string;
+  meta: string;
+  busy: boolean;
+  actions?: JSX.Element;
+  onEdit?: () => void;
+  onDelete?: () => void;
+  confirming: boolean;
+  confirmText: Msg;
+  keepLabel: Msg;
+  onKeep: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <View class="border-b border-border">
+      <View class="flex-row items-center gap-3 min-h-[60px] md:min-h-[52px] py-2 md:pl-3">
+        <View class="flex-1 min-w-0 gap-0.5 md:flex-row md:items-center md:gap-6">
+          <Text
+            style={{ numberOfLines: 1 }}
+            class="text-[15px] md:text-sm font-medium text-foreground md:w-2/5 md:shrink-0"
+          >
+            {p.title}
+          </Text>
+          {p.meta ? (
+            <Text
+              style={{ numberOfLines: 1 }}
+              class="text-[13px] text-muted-foreground tabular-nums md:flex-1 min-w-0"
+            >
+              {p.meta}
+            </Text>
+          ) : null}
+        </View>
+        <View class="flex-row items-center md:gap-0.5">
+          {p.actions}
+          {p.onEdit ? (
+            <IconButton
+              small
+              icon="pencil"
+              label={["Edit %s", p.title]}
+              disabled={p.busy}
+              onPress={p.onEdit}
+            />
+          ) : null}
+          {p.onDelete ? (
+            <IconButton
+              small
+              icon="trash"
+              label={["Delete %s", p.title]}
+              disabled={p.busy}
+              onPress={p.onDelete}
+            />
+          ) : null}
+        </View>
+      </View>
+      {p.confirming ? (
+        <View class="mb-3 md:mx-3">
+          <Confirm
+            row
+            text={p.confirmText}
+            keep={p.keepLabel}
+            busy={p.busy}
+            onKeep={p.onKeep}
+            onConfirm={p.onConfirm}
+          />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 /** What happened to the last action: a quiet strip with a check, or a red one with the error. */
 export function Feedback(p: { error: string; success: string }) {
   return (
