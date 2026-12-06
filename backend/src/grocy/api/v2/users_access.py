@@ -6,11 +6,11 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from grocy.api.auth import AuthenticatedActor
+from grocy.api.session import DbSession
 from grocy.api.v2.schemas import Row, SqlValue, UserField, UserFieldValue, UserRow
 from grocy.compatibility.input import database_errors
 from grocy.compatibility.lessql import query_parameters
 from grocy.compatibility.php import argument_error
-from grocy.core.auth import DbSession
 from grocy.domains.users.credentials import create_native_key
 from grocy.domains.users.presentation import UsersPresentation
 

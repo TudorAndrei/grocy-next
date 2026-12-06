@@ -8,8 +8,8 @@ from pydantic import BaseModel
 from sqlalchemy import text
 
 from grocy.api.auth import AuthenticatedActor
+from grocy.api.session import DbSession
 from grocy.api.v2.schemas import IdName, Row, UserChoice
-from grocy.core.auth import DbSession
 from grocy.core.time import server_timestamp, server_timezone
 from grocy.domains.catalog.objects import GenericObjectsService
 from grocy.domains.household.service import HouseholdService

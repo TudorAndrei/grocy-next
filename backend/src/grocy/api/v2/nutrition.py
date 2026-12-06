@@ -7,7 +7,7 @@ from fastapi import APIRouter, File, Form, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 
 from grocy.api.auth import CurrentActor
-from grocy.core.auth import DbSession
+from grocy.api.session import DbSession
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.domains.nutrition.evidence import EvidenceService, stored_file_path

@@ -1,9 +1,9 @@
 from fastapi import APIRouter, Request, Response
 
 from grocy.api.auth import CurrentActor
+from grocy.api.session import DbSession
 from grocy.compatibility.input import database_errors, json_body
 from grocy.compatibility.php import PhpJSONResponse
-from grocy.core.auth import DbSession
 from grocy.domains.catalog.objects import GenericObjectsService
 
 router = APIRouter(tags=["objects"])

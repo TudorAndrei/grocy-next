@@ -10,8 +10,8 @@ from pydantic import BaseModel
 from sqlalchemy import select, text
 
 from grocy.api.auth import AuthenticatedActor, CurrentActor
+from grocy.api.session import DbSession
 from grocy.api.v2.schemas import IdName
-from grocy.core.auth import DbSession
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError
 from grocy.db.models.settings import UserSetting

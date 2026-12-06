@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 from grocy.api.auth import AuthenticatedActor
 from grocy.api.locale import request_locale
+from grocy.api.session import DbSession
 from grocy.api.v2.schemas import (
     FieldDefinition,
     IdName,
@@ -15,7 +16,6 @@ from grocy.api.v2.schemas import (
     Row,
     UnitConversion,
 )
-from grocy.core.auth import DbSession
 from grocy.domains.stock.booking_editor import booking_editor
 from grocy.domains.stock.consume import consume_editor
 from grocy.domains.stock.entries import EntriesView, entries_view, entry_editor

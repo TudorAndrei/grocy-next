@@ -8,6 +8,7 @@ from starlette.concurrency import run_in_threadpool
 
 from grocy.api.auth import AuthenticatedActor, CurrentActor
 from grocy.api.locale import request_locale
+from grocy.api.session import DbSession
 from grocy.api.v2.schemas import (
     FieldDefinition,
     IdName,
@@ -17,7 +18,6 @@ from grocy.api.v2.schemas import (
     StockBooking,
     UnitConversion,
 )
-from grocy.core.auth import DbSession
 from grocy.core.errors import NotFoundError
 from grocy.db.models.shopping import ShoppingList
 from grocy.domains.shopping.paper import ShoppingPaper

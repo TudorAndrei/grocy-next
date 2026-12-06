@@ -7,9 +7,9 @@ from starlette.concurrency import run_in_threadpool
 
 from grocy.api.auth import AuthenticatedActor, CurrentActor
 from grocy.api.locale import request_locale
+from grocy.api.session import DbSession
 from grocy.compatibility.lessql import query_parameters
 from grocy.compatibility.php import php_error
-from grocy.core.auth import DbSession
 from grocy.core.cache_control import LONG_CACHE
 from grocy.core.errors import GrocyError
 from grocy.core.request_context import legacy_page

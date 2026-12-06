@@ -6,6 +6,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from grocy.api.auth import AuthenticatedActor
+from grocy.api.session import DbSession
 from grocy.api.v2.schemas import (
     BarcodeRow,
     ConversionRow,
@@ -15,7 +16,6 @@ from grocy.api.v2.schemas import (
     Row,
     UserField,
 )
-from grocy.core.auth import DbSession
 from grocy.domains.recipes.forms import recipe_form_context, recipe_ingredient_context
 
 router = APIRouter(tags=["recipes"])

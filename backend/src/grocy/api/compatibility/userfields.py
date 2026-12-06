@@ -3,8 +3,8 @@ from typing import Any
 from fastapi import APIRouter, Request, Response
 
 from grocy.api.auth import CurrentActor
+from grocy.api.session import DbSession
 from grocy.compatibility.input import database_errors, json_body
-from grocy.core.auth import DbSession
 from grocy.domains.custom_data import service as custom_data
 
 router = APIRouter(tags=["userfields"])

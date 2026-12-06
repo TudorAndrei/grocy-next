@@ -6,7 +6,6 @@ from typing import Any, NamedTuple
 
 from alembic import command
 from alembic.config import Config
-from fastapi import Request
 from sqlalchemy import Engine, event
 from sqlalchemy.engine import URL, Connection, make_url
 from sqlalchemy.ext.asyncio import (
@@ -19,10 +18,8 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.pool import Pool, StaticPool
 
 from grocy.core.config import Settings, get_settings
-from grocy.core.request_context import bound_session
 from grocy.db.change_signal import ChangeTrackedSession, install_change_signal
 from grocy.db.query_functions import register_query_functions, track_statements
-from grocy.db.session_info import begin_write
 
 MIGRATIONS = Path(__file__).with_name("migrations")
 
@@ -116,16 +113,6 @@ def get_engine(settings: Settings | None = None) -> AsyncEngine:
 
 def get_session_factory(settings: Settings | None = None) -> async_sessionmaker[AsyncSession]:
     return _database(settings).sessions
-
-
-async def get_db_session(request: Request) -> AsyncGenerator[AsyncSession]:
-    if session := bound_session(request):
-        yield session
-        return
-    async with get_session_factory()() as session:
-        if request.method not in {"GET", "HEAD", "OPTIONS"}:
-            await begin_write(session)
-        yield session
 
 
 async def configure_sqlite(engine: AsyncEngine, settings: Settings) -> None:

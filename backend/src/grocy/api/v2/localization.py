@@ -4,7 +4,7 @@ from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from grocy.api.locale import request_locale
-from grocy.core.auth import DbSession
+from grocy.api.session import DbSession
 from grocy.core.cache_control import LONG_CACHE
 from grocy.core.errors import NotFoundError
 from grocy.domains.system.service import available_locales, localization, text_direction

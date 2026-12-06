@@ -8,6 +8,7 @@ from sqlalchemy import text
 
 from grocy.api.auth import AuthenticatedActor
 from grocy.api.locale import request_locale
+from grocy.api.session import DbSession
 from grocy.api.v2.schemas import (
     IdName,
     NamedRow,
@@ -18,7 +19,6 @@ from grocy.api.v2.schemas import (
     UserField,
     UserFieldValue,
 )
-from grocy.core.auth import DbSession
 from grocy.domains.catalog import product_form
 from grocy.domains.catalog.product_master import products_master_context
 from grocy.domains.units.service import UnitsService

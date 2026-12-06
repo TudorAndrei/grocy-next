@@ -6,7 +6,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from grocy.api.auth import CurrentActor
-from grocy.core.auth import DbSession
+from grocy.api.session import DbSession
 from grocy.mcp.server import TOOL_CATALOG, dispatch
 
 router = APIRouter(prefix="/mcp", tags=["mcp"])

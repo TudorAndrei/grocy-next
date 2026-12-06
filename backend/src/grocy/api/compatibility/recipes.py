@@ -7,9 +7,9 @@ from pydantic import BaseModel, Field
 from grocy.api.auth import CurrentActor
 from grocy.api.compatibility.input import CompatibilityBody, CompatibilityRoute, filtered_body
 from grocy.api.locale import request_locale
+from grocy.api.session import DbSession
 from grocy.compatibility.lessql import query_parameters, query_rows
 from grocy.compatibility.php import PhpJSONResponse, request_body
-from grocy.core.auth import DbSession
 from grocy.core.errors import GrocyError
 from grocy.domains.recipes.service import RecipesService
 from grocy.domains.system.service import translator

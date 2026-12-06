@@ -4,7 +4,7 @@ from fastapi import APIRouter, Request, Response
 
 from grocy.api.auth import AuthenticatedActor
 from grocy.api.printing import code_response, entry_paper_response
-from grocy.core.auth import DbSession
+from grocy.api.session import DbSession
 from grocy.domains.codes import grocycode
 from grocy.domains.stock.entries import stock_entry_row
 

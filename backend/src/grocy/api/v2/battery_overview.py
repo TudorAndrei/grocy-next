@@ -4,8 +4,8 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from grocy.api.auth import AuthenticatedActor
+from grocy.api.session import DbSession
 from grocy.api.v2.schemas import SqlValue
-from grocy.core.auth import DbSession
 from grocy.domains.household.overview import batteries_overview
 
 router = APIRouter(tags=["household"])

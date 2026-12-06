@@ -2,9 +2,9 @@ from fastapi import APIRouter, Request, Response
 
 from grocy.api.auth import AuthenticatedActor
 from grocy.api.locale import request_locale
+from grocy.api.session import DbSession
 from grocy.compatibility.input import database_errors
 from grocy.compatibility.php import PhpJSONResponse
-from grocy.core.auth import DbSession
 from grocy.core.urls import request_base
 from grocy.domains.calendar.service import CalendarService
 

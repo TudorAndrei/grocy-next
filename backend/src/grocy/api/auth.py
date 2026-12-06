@@ -9,13 +9,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.exc import NoResultFound
 
 from grocy.api.permissions import require_request_permission
+from grocy.api.session import get_db_session
 from grocy.compatibility.auth import select_key, select_session
 from grocy.compatibility.lessql import cookie_parameters, query_parameters
 from grocy.compatibility.native_runtime import authenticate_native_request
 from grocy.compatibility.php import php_error
 from grocy.core import download_links
 from grocy.core.actor import Actor
-from grocy.core.auth import MissingKeyUser, actor_for_user, get_db_session, key_actor
+from grocy.core.auth import MissingKeyUser, actor_for_user, key_actor
 from grocy.core.config import OPEN_MODES, Settings, get_settings
 from grocy.core.errors import UnauthorizedError
 from grocy.core.php_values import truthy

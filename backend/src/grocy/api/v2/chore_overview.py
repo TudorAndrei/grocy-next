@@ -4,9 +4,9 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from grocy.api.auth import AuthenticatedActor
+from grocy.api.session import DbSession
 from grocy.api.v2.schemas import Row, SqlValue, UserChoice, UserRow
 from grocy.compatibility.sanitizer import render_html
-from grocy.core.auth import DbSession
 from grocy.domains.household.overview import chores_overview
 from grocy.domains.household.service import HouseholdService
 

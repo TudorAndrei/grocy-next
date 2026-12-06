@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from grocy.api.auth import AuthenticatedActor, CurrentActor
-from grocy.core.auth import DbSession
+from grocy.api.session import DbSession
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.core.permissions import PERMISSIONS
 from grocy.db.models.users import ApiKey, User

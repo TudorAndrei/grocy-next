@@ -14,6 +14,7 @@ from grocy.api.compatibility.stock_input import (
     product_input,
 )
 from grocy.api.locale import request_locale
+from grocy.api.session import DbSession
 from grocy.compatibility.lessql import query_parameters, query_rows
 from grocy.compatibility.php import (
     PhpJSONResponse,
@@ -24,7 +25,6 @@ from grocy.compatibility.php import (
     intval,
 )
 from grocy.core.actor import Actor
-from grocy.core.auth import DbSession
 from grocy.core.errors import GrocyError
 from grocy.core.php_values import empty, is_numeric
 from grocy.db.native_schema import SCHEMA

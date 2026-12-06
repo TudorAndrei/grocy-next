@@ -7,8 +7,8 @@ from pydantic import BaseModel
 
 from grocy.api.auth import AuthenticatedActor
 from grocy.api.locale import request_locale
+from grocy.api.session import DbSession
 from grocy.api.v2.schemas import SqlValue
-from grocy.core.auth import DbSession
 from grocy.core.urls import request_base
 from grocy.domains.calendar.service import CalendarService
 

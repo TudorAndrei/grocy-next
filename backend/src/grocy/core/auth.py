@@ -1,9 +1,7 @@
-"""Credentials shared by every API family: the database session, API keys and actors."""
+"""Credentials shared by every API family: API keys and actors."""
 
 from datetime import UTC, datetime
-from typing import Annotated
 
-from fastapi import Depends
 from sqlalchemy import or_, select, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,15 +12,11 @@ from grocy.core.permissions import resolve_permissions
 from grocy.core.time import server_timestamp, server_timezone
 from grocy.db.change_signal import AUTHENTICATION_WRITE
 from grocy.db.models.users import ApiKey, ImportedApiKey, User, UserPermission
-from grocy.db.session import get_db_session
 from grocy.db.session_info import set_actor_user_id
 
 
 class MissingKeyUser(UnauthorizedError):
     """A selected credential has no user, so no later credential can replace it."""
-
-
-DbSession = Annotated[AsyncSession, Depends(get_db_session)]
 
 
 async def authenticate_key(
