@@ -1,5 +1,5 @@
 import { cleanup, computed, effect, Image, signal, Text, View } from "nsh";
-import { Api, plain, type Row } from "../api";
+import { Api, type Row } from "../api";
 import { remote, operations, LoadState } from "../data";
 import { deleteUnused, fileKey, openOutside, pickOne, storedName, upload } from "../files";
 import {
@@ -19,7 +19,7 @@ import {
   Feedback,
 } from "../ui";
 import { t, tn, raw, type Msg } from "../i18n";
-import { truthy } from "../format";
+import { truthy, plain } from "../format";
 import { message } from "../errors";
 import { getRows } from "../queries";
 

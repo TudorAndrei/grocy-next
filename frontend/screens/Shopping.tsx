@@ -1,5 +1,5 @@
 import { network, signal, Text, View } from "nsh";
-import { Api, positive, type Row } from "../api";
+import { Api, type Row } from "../api";
 import { remote, operations, LoadState } from "../data";
 import {
   Action,
@@ -18,7 +18,7 @@ import {
 import { Item, Progress } from "./ShoppingItem";
 import { PrintList } from "../printing";
 import { t, tn, raw } from "../i18n";
-import { findUnit, quantity, unitName } from "../format";
+import { findUnit, quantity, unitName, positive } from "../format";
 import { message } from "../errors";
 import { isDone, routes, getRows, shoppingList, undoTransaction } from "../queries";
 import { addItem, removeItem, saveItem } from "../shopping";

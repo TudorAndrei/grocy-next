@@ -1,5 +1,5 @@
 import { signal, Text, View } from "nsh";
-import { Api, plain, type Row } from "../api";
+import { Api, type Row } from "../api";
 import { remote, operations, LoadState } from "../data";
 import {
   Action,
@@ -14,7 +14,7 @@ import {
   Tabs,
   Feedback,
 } from "../ui";
-import { dateISO, money, quantity, shortDate, when } from "../format";
+import { dateISO, money, quantity, shortDate, when, plain } from "../format";
 import { t, raw, type Msg } from "../i18n";
 import { systemConfig, undoCharge, undoExecution } from "../queries";
 

@@ -1,5 +1,5 @@
 import { signal, Text, View } from "nsh";
-import { Api, positive, type Row } from "../api";
+import { Api, type Row } from "../api";
 import { remote, operations, LoadState } from "../data";
 import { ScanButton } from "../scanner";
 import {
@@ -16,7 +16,7 @@ import {
   Feedback,
 } from "../ui";
 import { t } from "../i18n";
-import { findUnit, unitName } from "../format";
+import { findUnit, unitName, positive } from "../format";
 import { productByBarcode, routes, getRows, undoTransaction } from "../queries";
 import { batchModes, type BatchMode } from "../navigation";
 

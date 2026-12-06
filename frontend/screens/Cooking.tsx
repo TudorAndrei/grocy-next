@@ -1,6 +1,6 @@
 import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { Api, plain, positive, type Row } from "../api";
+import { Api, type Row } from "../api";
 import { remote, operations, LoadState } from "../data";
 import { RichText } from "../rich";
 import { Grocycode, Picture } from "../files";
@@ -22,7 +22,18 @@ import {
   focusRing,
   Feedback,
 } from "../ui";
-import { addDays, dateISO, figure, findUnit, noon, quantity, shortDate, weekday } from "../format";
+import {
+  addDays,
+  dateISO,
+  figure,
+  findUnit,
+  noon,
+  quantity,
+  shortDate,
+  weekday,
+  plain,
+  positive,
+} from "../format";
 import { t, tn, raw } from "../i18n";
 import { getRows } from "../queries";
 

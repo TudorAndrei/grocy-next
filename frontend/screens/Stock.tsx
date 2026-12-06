@@ -1,6 +1,6 @@
 import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { Api, positive, type Row } from "../api";
+import { Api, type Row } from "../api";
 import { consumeAmount, dueSoon } from "../settings";
 import { remote, operations, LoadState } from "../data";
 import { RichText } from "../rich";
@@ -35,6 +35,7 @@ import {
   isNever,
   relativeDays,
   unitName,
+  positive,
 } from "../format";
 import { Nutrition, NutritionHistory } from "./Nutrition";
 import { Ruler, type RulerItem } from "./Ruler";

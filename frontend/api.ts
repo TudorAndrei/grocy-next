@@ -216,19 +216,3 @@ export class Api {
     );
   }
 }
-export function positive(value: string, allowZero = false): number {
-  const amount = Number(value);
-  if (!value.trim() || !Number.isFinite(amount) || (allowZero ? amount < 0 : amount <= 0))
-    throw new Error(
-      allowZero ? t("Enter a quantity of zero or more.") : t("Enter a quantity greater than zero."),
-    );
-  return amount;
-}
-export function plain(value: unknown): string {
-  return String(value ?? "")
-    .replace(/<[^>]*>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/\s+/g, " ")
-    .trim();
-}
