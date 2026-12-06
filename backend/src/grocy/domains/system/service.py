@@ -23,6 +23,7 @@ from grocy.core.errors import GrocyError
 from grocy.core.php_values import empty
 from grocy.core.time import server_timezone
 from grocy.core.urls import construct_url
+from grocy.domains.custom_data import service as custom_data
 from grocy.vendor import LOCALIZATION, openapi_specification
 
 
@@ -146,9 +147,6 @@ class SystemService:
         spec["servers"][0]["url"] = construct_url(base, "/api")
         schemas = spec["components"]["schemas"]
         exposed = schemas["ExposedEntity"]["enum"]
-        names = await self.session.scalars(
-            text("SELECT name FROM userentities ORDER BY name COLLATE NOCASE")
-        )
 
         def enum(name: str, values: Iterable[str]) -> list[str]:
             result = deepcopy(schemas["StringEnumTemplate"])
@@ -157,8 +155,7 @@ class SystemService:
             return result["enum"]
 
         including = enum(
-            "ExposedEntity_IncludingUserEntities",
-            [*exposed, *("userentity-" + php_string(name) for name in names), "users"],
+            "ExposedEntity_IncludingUserEntities", await custom_data.entities(self.session)
         )
         no_edit = schemas["ExposedEntityNoEdit"]["enum"]
         enum(
