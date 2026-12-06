@@ -1,4 +1,4 @@
-import { signal, Text, View, type Signal } from "nsh";
+import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import type { Api, Row } from "../api";
 import { consumeAmount } from "../settings";
@@ -17,7 +17,7 @@ import {
   focusRing,
   Feedback,
 } from "../ui";
-import { NEVER, addDays, dateISO, positive } from "../format";
+import { NEVER, addDays, dateISO, figure, findUnit, positive, quantity, unitName } from "../format";
 import { NutritionHistory } from "../nutrition";
 import { Grocycode, Picture } from "../files";
 import { PrintLabel, printing } from "../printing";
@@ -25,6 +25,9 @@ import { MergeProduct, PriceHistory } from "./StockTools";
 import { t, tn, raw, type Msg } from "../i18n";
 import { belowMin, bookStock, getRows, inStock } from "../queries";
 import type { ScanAction } from "./StockBarcode";
+
+/** A booking's message, and the transaction that undoes it ("" when the server gave none). */
+export type Booked = { text: string; transaction: string };
 
 /**
  * The Stock screen's product sheet: a product's details, its stock actions (purchase,
@@ -38,13 +41,10 @@ export function productSheet(p: {
   data: () => { products: Row[]; locations: Row[]; units: Row[] } | null;
   /** A product's row in the stock list, with its amount. */
   stockRow: (productId: string) => Row | undefined;
-  unit: (unitId: unknown) => string;
   locationName: (locationId: unknown) => string;
   refresh: () => Promise<void>;
-  refreshAll: () => Promise<void>;
-  /** The screen's message after a booking, and the transaction its undo reverts. */
-  notice: Signal<string>;
-  undo: Signal<string>;
+  /** Told after each booking; null when a product opens, so an older booking's message goes. */
+  onBooked: (booked: Booked | null) => void;
 }) {
   const mode = signal(""),
     product = signal(""),
@@ -64,6 +64,7 @@ export function productSheet(p: {
   );
   const labels = printing(p.api);
   const selected = () => p.data()?.products.find((r) => String(r.id) === product());
+  const stockUnit = () => findUnit(p.data()?.units, selected()?.qu_id_stock);
   const choose = (id: string) => {
     product.set(id);
     const item = p.data()?.products.find((r) => String(r.id) === id);
@@ -84,14 +85,14 @@ export function productSheet(p: {
     amount.set("1");
     date.set("");
     mode.set("details");
-    p.notice.set("");
+    p.onBooked(null);
     void entries.refresh();
   }
   async function book() {
     const action = mode();
     let transaction = "";
     const ok = await p.op.run(async () => {
-      const quantity = positive(amount(), action === "inventory");
+      const count = positive(amount(), action === "inventory");
       let id = product();
       if (!id && action === "add") {
         if (!newName().trim()) throw new Error(t("Choose a product or enter its name."));
@@ -125,11 +126,13 @@ export function productSheet(p: {
         body.location_id_from = Number(from());
         body.location_id_to = Number(location());
       }
-      transaction = await bookStock(p.api, id, action, quantity, body);
+      transaction = await bookStock(p.api, id, action, count, body);
     }, "");
     if (ok) {
-      p.undo.set(transaction);
-      p.notice.set(action === "add" ? t("Purchase added.") : t("Stock updated."));
+      p.onBooked({
+        transaction,
+        text: action === "add" ? t("Purchase added.") : t("Stock updated."),
+      });
       if (action === "add" && keepOpen()) {
         purchase();
       } else mode.set("");
@@ -137,9 +140,7 @@ export function productSheet(p: {
   }
   /** "Quantity (packs)" in the unit the open product is stocked in. */
   const quantityLabel = (): Msg =>
-    p.unit(selected()?.qu_id_stock)
-      ? ["Quantity (%s)", p.unit(selected()?.qu_id_stock)]
-      : "Quantity";
+    stockUnit() ? ["Quantity (%s)", unitName(stockUnit())] : "Quantity";
   /** The open product's stock, whatever the list is filtered to. */
   const current = () => p.stockRow(product());
   const currentInStock = () => Boolean(current() && inStock(current()!));
@@ -243,7 +244,7 @@ export function productSheet(p: {
           ) : null}
           <View class="gap-1">
             <Text class="text-[28px] leading-9 font-semibold tracking-tight tabular-nums text-foreground">
-              {`${current()?.amount ?? 0} ${p.unit(selected()?.qu_id_stock)}`.trim()}
+              {quantity(current()?.amount ?? 0, stockUnit())}
             </Text>
             <View class="flex-row flex-wrap items-baseline gap-x-2">
               <Text class="text-sm text-muted-foreground">
@@ -253,8 +254,8 @@ export function productSheet(p: {
                 <Text class="text-sm text-muted-foreground tabular-nums">
                   {t(
                     "· below minimum of %s %s",
-                    Number(current()!.min_stock_amount),
-                    p.unit(selected()?.qu_id_stock),
+                    figure(current()!.min_stock_amount),
+                    unitName(stockUnit(), Number(current()!.min_stock_amount)),
                   ).trim()}
                 </Text>
               ) : null}
@@ -319,7 +320,7 @@ export function productSheet(p: {
                   <View class="flex-row items-center justify-between gap-3 min-h-11 py-2 border-b border-border">
                     <View class="flex-1 min-w-0 flex-row items-baseline gap-2">
                       <Text class="text-sm font-medium text-foreground tabular-nums">
-                        {`${entry().amount} ${p.unit(selected()?.qu_id_stock)}`.trim()}
+                        {quantity(entry().amount, stockUnit())}
                       </Text>
                       <Text
                         style={{ numberOfLines: 1 }}
@@ -335,8 +336,8 @@ export function productSheet(p: {
                         accessibilityLabel={raw(
                           t(
                             "Print label for %s %s in %s",
-                            entry().amount,
-                            p.unit(selected()?.qu_id_stock),
+                            figure(entry().amount),
+                            unitName(stockUnit(), Number(entry().amount)),
                             p.locationName(entry().location_id),
                           ).replace(/ +/g, " "),
                         )}
@@ -354,11 +355,7 @@ export function productSheet(p: {
           </View>
           <Each of={[product()]}>
             {(id) => (
-              <PriceHistory
-                api={p.api}
-                productId={Number(id())}
-                unit={p.unit(selected()?.qu_id_stock)}
-              />
+              <PriceHistory api={p.api} productId={Number(id())} unit={unitName(stockUnit())} />
             )}
           </Each>
           <View class="gap-2">
@@ -399,7 +396,7 @@ export function productSheet(p: {
                   keepName={String(selected()?.name ?? t("this product"))}
                   products={p.data()?.products ?? []}
                   onMerged={async () => {
-                    await p.refreshAll();
+                    await p.refresh();
                     await entries.refresh();
                   }}
                 />

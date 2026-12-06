@@ -6,13 +6,13 @@ import { Action, Empty, Icon, Note, Surface, Feedback } from "../ui";
 import { t } from "../i18n";
 import { nutritionProposals, routes, getRows } from "../queries";
 import {
-  allergenNames,
   amount,
   basis,
-  extraGroups,
   nutrition,
   nutrients,
   present,
+  presentAllergens,
+  presentGroups,
   status,
   type Nutrient,
 } from "../nutrition";
@@ -127,19 +127,10 @@ function ProposalCard(p: {
   const proposed = () => payload().nutrients as Row;
   const was = () => (p.current?.nutrients ?? {}) as Row;
   const rows = () => present(nutrients, proposed(), was());
-  const groups = () =>
-    extraGroups
-      .map((group) => ({
-        title: group.title,
-        rows: present(group.rows, proposed(), was()),
-      }))
-      .filter((group) => group.rows.length);
+  const groups = () => presentGroups(proposed(), was());
   const proposedAllergens = () => (payload().allergens ?? {}) as Row;
   const wasAllergens = () => (p.current?.allergens ?? {}) as Row;
-  const allergenRows = () =>
-    allergenNames.filter(
-      ([key]) => proposedAllergens()[key] != null || wasAllergens()[key] != null,
-    );
+  const allergenRows = () => presentAllergens(proposedAllergens(), wasAllergens());
   const sameBasis = () =>
     !p.current ||
     (p.current.basis_unit === payload().basis.unit &&

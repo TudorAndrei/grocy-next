@@ -10,7 +10,6 @@ import {
   Field,
   Note,
   Panel,
-  Search,
   Subheading,
   Surface,
   Tabs,
@@ -21,7 +20,8 @@ import {
 } from "../ui";
 import { addDays, dateISO, isNever, shortDate } from "../format";
 import { t, raw, type Msg } from "../i18n";
-import { routes, getRows, currentUserId } from "../queries";
+import { routes, getRows, currentUserId, userName } from "../queries";
+import { RecordList } from "../records";
 
 /** Plain names for Grocy's permission hierarchy, by permission name. */
 const permissionLabels: Record<string, string> = {
@@ -61,8 +61,21 @@ const has = (r?: Row) => Boolean(r && Number(r.has_permission));
 const keyName = (k: Row) => String(k.description || t("Key %s", k.id));
 type Permission = { id: number; name: string; parent: number | null; depth: number };
 const label = (perm: Permission): Msg => permissionLabels[perm.name] ?? raw(perm.name);
-const userName = (u?: Row | null) =>
-  u ? String(u.display_name || u.username || t("User %s", u.id)) : "";
+
+/**
+ * Saves `changes` to a user. The user route replaces the whole profile, so the rest
+ * comes from `user`; an empty password keeps the current one.
+ */
+function saveUser(api: Api, user: Row, changes: Row) {
+  return api.request(`${routes.users}/${user.id}`, "PUT", {
+    username: user.username,
+    first_name: user.first_name ?? "",
+    last_name: user.last_name ?? "",
+    password: "",
+    picture_file_name: user.picture_file_name ?? null,
+    ...changes,
+  });
+}
 
 /** Users, their permissions, and the API keys clients connect with. */
 export function Access(p: { api: Api }) {
@@ -86,9 +99,7 @@ function Users(p: { api: Api }) {
     return { users, current: me };
   });
   const op = operations(state.refresh);
-  const query = signal(""),
-    deleting = signal<number | null>(null),
-    editing = signal(false),
+  const editing = signal(false),
     id = signal<number | undefined>(undefined),
     original = signal<Row | null>(null),
     draft = signal({ username: "", first_name: "", last_name: "", password: "" }),
@@ -96,7 +107,6 @@ function Users(p: { api: Api }) {
   const users = () => state.data()?.users ?? [];
   const isMe = (u: Row) => state.data()?.current === Number(u.id);
   function edit(u?: Row) {
-    deleting.set(null);
     id.set(u ? Number(u.id) : undefined);
     original.set(u ?? null);
     draft.set({
@@ -123,47 +133,87 @@ function Users(p: { api: Api }) {
           body.password = d.password;
           await p.api.request(routes.users, "POST", body);
         } else {
-          // Editing sends the whole profile; keep the current picture.
-          body.password = d.password;
-          body.picture_file_name = original()?.picture_file_name ?? null;
-          await p.api.request(`${routes.users}/${id()}`, "PUT", body);
+          await saveUser(p.api, { ...original(), id: id() }, { ...body, password: d.password });
         }
       },
       id() == null ? "User added." : "User saved.",
     );
     if (ok) editing.set(false);
   }
-  const visible = () => {
-    const q = query().trim().toLowerCase();
-    return users().filter((u) => [userName(u), u.username].join(" ").toLowerCase().includes(q));
-  };
   return (
-    <View class="gap-4">
-      <View class="gap-3 md:flex-row md:items-center md:justify-between">
-        <Subheading title="Users" detail={state.loaded() ? String(users().length) : undefined} />
-        <View class="flex-row items-center gap-2">
-          <Search label="Search users" value={query()} onChange={(v) => query.set(v)} />
-          <Action label="Add user" icon="plus" primary onPress={() => edit()} />
-        </View>
-      </View>
-      <Feedback error={op.error()} success={op.success()} />
-      <Panel
-        open={editing()}
-        title={id() == null ? "New user" : "Edit user"}
-        onClose={() => editing.set(false)}
-        busy={op.busy()}
-        footer={
-          <View class="gap-2">
-            <Feedback error={op.error()} success="" />
-            <Action
-              label={id() == null ? "Create user" : "Save user"}
-              primary
+    <RecordList
+      title="Users"
+      of={state}
+      rows={users()}
+      op={op}
+      text={(u) => [userName(u), u.username].join(" ")}
+      searchLabel="Search users"
+      empty={{ title: "No users yet", detail: "Add the first user and they will be listed here." }}
+      noMatch={(q) => ["No user matches “%s”.", q]}
+      addLabel="Add user"
+      onAdd={() => edit()}
+      editor={{
+        open: editing(),
+        title: id() == null ? "New user" : "Edit user",
+        saveLabel: id() == null ? "Create user" : "Save user",
+        onSave: () => void save(),
+        onClose: () => editing.set(false),
+        children: editor(),
+      }}
+      row={(u) => (
+        <ItemRow
+          title={userName(u)}
+          meta={[u.username, isMe(u) ? t("You") : ""].filter(Boolean).join(" · ")}
+          busy={op.busy()}
+          actions={
+            <IconButton
+              small
+              icon="settings"
+              label={["Permissions for %s", userName(u)]}
               disabled={op.busy()}
-              onPress={() => void save()}
+              onPress={() => permissionsFor.set(u)}
             />
-          </View>
-        }
-      >
+          }
+          onEdit={() => edit(u)}
+          remove={
+            isMe(u)
+              ? undefined
+              : {
+                  text: [
+                    "Delete %s? Their API keys stop working. This cannot be undone.",
+                    userName(u),
+                  ],
+                  keep: "Keep user",
+                  run: () =>
+                    op.run(
+                      () => p.api.request(`${routes.users}/${u.id}`, "DELETE"),
+                      "User deleted.",
+                    ),
+                }
+          }
+        />
+      )}
+    >
+      <Each of={permissionsFor() ? [permissionsFor()!] : []}>
+        {(u) => (
+          <Permissions
+            api={p.api}
+            user={u()}
+            self={isMe(u())}
+            onClose={() => permissionsFor.set(null)}
+            onSaved={() => {
+              permissionsFor.set(null);
+              op.error.set("");
+              op.success.set(t("Permissions saved for %s.", userName(u())));
+            }}
+          />
+        )}
+      </Each>
+    </RecordList>
+  );
+  function editor() {
+    return (
+      <View class="gap-5">
         <Field
           label="Username"
           value={draft().username}
@@ -199,14 +249,7 @@ function Users(p: { api: Api }) {
                 name={userName(original())}
                 file={original()?.picture_file_name}
                 save={(file) =>
-                  // The user route replaces the whole profile; an empty password keeps the current one.
-                  p.api.request(`${routes.users}/${userId()}`, "PUT", {
-                    username: original()?.username,
-                    first_name: original()?.first_name ?? "",
-                    last_name: original()?.last_name ?? "",
-                    password: "",
-                    picture_file_name: file,
-                  })
+                  saveUser(p.api, { ...original(), id: userId() }, { picture_file_name: file })
                 }
                 onChange={(file) => {
                   original.set({ ...original()!, picture_file_name: file });
@@ -216,70 +259,9 @@ function Users(p: { api: Api }) {
             )}
           </Each>
         ) : null}
-      </Panel>
-      <Each of={permissionsFor() ? [permissionsFor()!] : []}>
-        {(u) => (
-          <Permissions
-            api={p.api}
-            user={u()}
-            self={isMe(u())}
-            onClose={() => permissionsFor.set(null)}
-            onSaved={() => {
-              permissionsFor.set(null);
-              op.error.set("");
-              op.success.set(t("Permissions saved for %s.", userName(u())));
-            }}
-          />
-        )}
-      </Each>
-      <LoadState of={state} />
-      {state.loaded() && !users().length ? (
-        <Empty title="No users yet" detail="Add the first user and they will be listed here." />
-      ) : state.loaded() && !visible().length ? (
-        <Empty title="No matches" detail={["No user matches “%s”.", query().trim()]}>
-          <Action label="Clear search" quiet onPress={() => query.set("")} />
-        </Empty>
-      ) : null}
-      <View class="border-t border-border">
-        <Each of={state.loaded() ? visible() : []}>
-          {(u) => (
-            <ItemRow
-              title={userName(u())}
-              meta={[u().username, isMe(u()) ? t("You") : ""].filter(Boolean).join(" · ")}
-              busy={op.busy()}
-              actions={
-                <IconButton
-                  small
-                  icon="settings"
-                  label={["Permissions for %s", userName(u())]}
-                  disabled={op.busy()}
-                  onPress={() => {
-                    deleting.set(null);
-                    permissionsFor.set(u());
-                  }}
-                />
-              }
-              onEdit={() => edit(u())}
-              onDelete={isMe(u()) ? undefined : () => deleting.set(Number(u().id))}
-              confirming={deleting() === Number(u().id)}
-              confirmText={[
-                "Delete %s? Their API keys stop working. This cannot be undone.",
-                userName(u()),
-              ]}
-              keepLabel="Keep user"
-              onKeep={() => deleting.set(null)}
-              onConfirm={() =>
-                void op.run(async () => {
-                  await p.api.request(`${routes.users}/${u().id}`, "DELETE");
-                  deleting.set(null);
-                }, "User deleted.")
-              }
-            />
-          )}
-        </Each>
       </View>
-    </View>
-  );
+    );
+  }
 }
 
 /** A permission editor: choosing a permission includes everything below it. */
@@ -411,8 +393,7 @@ function Keys(p: { api: Api }) {
     return { keys, users, current: me == null ? "" : String(me) };
   });
   const op = operations(state.refresh);
-  const deleting = signal<number | null>(null),
-    creating = signal(false),
+  const creating = signal(false),
     owner = signal(""),
     description = signal(""),
     expires = signal(""),
@@ -423,7 +404,6 @@ function Keys(p: { api: Api }) {
   const ownerName = (id: unknown) =>
     userName(users().find((u) => String(u.id) === String(id))) || t("User %s", id);
   function start() {
-    deleting.set(null);
     owner.set(state.data()?.current || String(users()[0]?.id ?? ""));
     description.set("");
     expires.set("");
@@ -501,7 +481,7 @@ function Keys(p: { api: Api }) {
           <View class="gap-4">
             <Note>{t("Copy this key now. It will not be shown again.")}</Note>
             <Surface>
-              <Text accessibilityLabel="New API key" class="text-sm text-foreground font-mono">
+              <Text accessibilityLabel={t("New API key")} class="text-sm text-foreground font-mono">
                 {created()!}
               </Text>
             </Surface>
@@ -552,20 +532,19 @@ function Keys(p: { api: Api }) {
               title={keyName(k())}
               meta={`${ownerName(k().user_id)} · ${expiry(k().expires)}`}
               busy={op.busy()}
-              onDelete={() => deleting.set(Number(k().id))}
-              confirming={deleting() === Number(k().id)}
-              confirmText={["Delete %s? Apps that use it lose access at once.", keyName(k())]}
-              keepLabel="Keep key"
-              onKeep={() => deleting.set(null)}
-              onConfirm={() =>
-                void op.run(async () => {
-                  await p.api.v2("/api/v2/api-keys/{key_id}", {
-                    method: "delete",
-                    params: { key_id: k().id },
-                  });
-                  deleting.set(null);
-                }, "Key deleted.")
-              }
+              remove={{
+                text: ["Delete %s? Apps that use it lose access at once.", keyName(k())],
+                keep: "Keep key",
+                run: () =>
+                  op.run(
+                    () =>
+                      p.api.v2("/api/v2/api-keys/{key_id}", {
+                        method: "delete",
+                        params: { key_id: k().id },
+                      }),
+                    "Key deleted.",
+                  ),
+              }}
             />
           )}
         </Each>

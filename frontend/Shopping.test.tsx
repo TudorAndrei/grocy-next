@@ -43,11 +43,11 @@ test("in-store checks recover from a failed sync and item edits survive a reject
   await app.waitFor("1 of 1 collected. Tap a product to check it off.");
   await app.press("Finish in-store mode");
   await app.press("Edit Oats");
-  await app.clear("Quantity (packs)");
-  await app.type("Quantity (packs)", "3");
+  await app.clear("Quantity (pack)");
+  await app.type("Quantity (pack)", "3");
   await app.press("Save item");
   await app.waitFor("Quantity was not saved");
-  expect(app.value("Quantity (packs)")).toBe("3");
+  expect(app.value("Quantity (pack)")).toBe("3");
   await app.press("Save item");
   await app.waitFor("Item saved.");
   expect(app.texts()).toContain("3 packs");

@@ -23,7 +23,7 @@ export const nutrients: Nutrient[] = [
   ["salt_g", "Salt", "g"],
 ];
 /** Optional label items, shown only when a value exists. Titles go through t() when drawn. */
-export const extraGroups: { title: string; rows: Nutrient[] }[] = [
+const extraGroups: { title: string; rows: Nutrient[] }[] = [
   {
     title: "Fats",
     rows: [
@@ -81,7 +81,7 @@ export const extraGroups: { title: string; rows: Nutrient[] }[] = [
   },
 ];
 /** The EU allergens, in label order. */
-export const allergenNames: [key: string, label: string][] = [
+const allergenNames: [key: string, label: string][] = [
   ["gluten", "Gluten"],
   ["crustaceans", "Crustaceans"],
   ["eggs", "Eggs"],
@@ -108,6 +108,14 @@ export const status = (value: unknown) =>
 /** The rows of a group that have a value on either side. */
 export const present = (rows: Nutrient[], ...sides: Row[]) =>
   rows.filter(([key]) => sides.some((side) => side[key] != null));
+/** The extra nutrient groups with the rows that have a value on either side; empty groups are left out. */
+export const presentGroups = (...sides: Row[]) =>
+  extraGroups
+    .map((group) => ({ title: group.title, rows: present(group.rows, ...sides) }))
+    .filter((group) => group.rows.length);
+/** The allergens with a status on either side. */
+export const presentAllergens = (...sides: Row[]) =>
+  allergenNames.filter(([key]) => sides.some((side) => side[key] != null));
 /** "12 g"; a dash when there is no value. */
 export const amount = (value: unknown, unit: string) =>
   value == null || value === "" ? "—" : `${value} ${unit}`;
@@ -152,15 +160,9 @@ export function NutritionHistory(p: { api: Api; productId: number }) {
   const record = () => state.data()?.record ?? null;
   const stored = () => (record()?.nutrients ?? {}) as Row;
   const values = () => present(nutrients, stored());
-  const groups = () =>
-    extraGroups
-      .map((group) => ({
-        title: group.title,
-        rows: present(group.rows, stored()),
-      }))
-      .filter((group) => group.rows.length);
+  const groups = () => presentGroups(stored());
   const allergens = () => (record()?.allergens ?? {}) as Row;
-  const allergenRows = () => allergenNames.filter(([key]) => allergens()[key] != null);
+  const allergenRows = () => presentAllergens(allergens());
   return (
     <View class="gap-3">
       <Subheading

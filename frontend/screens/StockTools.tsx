@@ -1,7 +1,7 @@
 import { signal, Text, View } from "nsh";
 import { Api, type Row } from "../api";
 import { remote, operations, LoadState } from "../data";
-import { Action, Choice, Note, Panel, Subheading, Feedback } from "../ui";
+import { Action, Choice, Confirm, Note, Panel, Subheading, Feedback } from "../ui";
 import { findUnit, fullDate, isNever, money, quantity, shortDate } from "../format";
 import { t } from "../i18n";
 import { currency, getRows } from "../queries";
@@ -89,44 +89,31 @@ export function MergeProduct(p: {
             }}
           />
           {confirming() ? (
-            <View class="gap-3">
-              <Text class="text-sm text-foreground">
-                {t(
-                  "Merge %1$s into %2$s? Its stock, history, barcodes and shopping items move to %2$s, and %1$s is deleted. This cannot be undone.",
-                  otherName(),
-                  p.keepName,
-                )}
-              </Text>
-              <View class="flex-row flex-wrap gap-2">
-                <Action
-                  label="Confirm merge"
-                  icon="trash"
-                  danger
-                  disabled={op.busy()}
-                  onPress={() =>
-                    void op
-                      .run(
-                        () =>
-                          p.api.request(`/api/stock/products/${p.keepId}/merge/${other()}`, "POST"),
-                        ["%s merged into %s.", otherName(), p.keepName],
-                      )
-                      .then((ok) => {
-                        if (ok) {
-                          choosing.set(false);
-                          confirming.set(false);
-                          other.set("");
-                        }
-                      })
-                  }
-                />
-                <Action
-                  label="Keep both products"
-                  quiet
-                  disabled={op.busy()}
-                  onPress={() => confirming.set(false)}
-                />
-              </View>
-            </View>
+            <Confirm
+              text={[
+                "Merge %1$s into %2$s? Its stock, history, barcodes and shopping items move to %2$s, and %1$s is deleted. This cannot be undone.",
+                otherName(),
+                p.keepName,
+              ]}
+              keep="Keep both products"
+              confirm="Confirm merge"
+              busy={op.busy()}
+              onKeep={() => confirming.set(false)}
+              onConfirm={() =>
+                void op
+                  .run(
+                    () => p.api.request(`/api/stock/products/${p.keepId}/merge/${other()}`, "POST"),
+                    ["%s merged into %s.", otherName(), p.keepName],
+                  )
+                  .then((ok) => {
+                    if (ok) {
+                      choosing.set(false);
+                      confirming.set(false);
+                      other.set("");
+                    }
+                  })
+              }
+            />
           ) : (
             <View class="flex-row flex-wrap gap-2">
               <Action

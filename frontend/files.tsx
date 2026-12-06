@@ -1,4 +1,4 @@
-import { cleanup, effect, Image, openUrl, Picker, signal, Text, View } from "nsh";
+import { cleanup, effect, Image, openUrl, Picker, signal, Text, View, type JSX } from "nsh";
 import { Api } from "./api";
 import { operations } from "./data";
 import { Action, Confirm, Feedback, Note } from "./ui";
@@ -12,7 +12,7 @@ import { message } from "./errors";
  */
 
 /** Grocy file names travel base64-encoded in the path. */
-export function fileKey(name: string): string {
+function fileKey(name: string): string {
   return btoa(String.fromCharCode(...new TextEncoder().encode(name)));
 }
 /** The address of a file by its encoded name (the form `fileKey` gives). */
@@ -84,7 +84,7 @@ export function preview(api: Api, path: () => string, size: number) {
 }
 
 /** A stored name the server accepts, unique, whose encoded form has no path separator. */
-export function storedName(original: string, type: string, fallback: string): string {
+function storedName(original: string, type: string, fallback: string): string {
   const base =
     original
       .replace(/\.[^.]*$/, "")
@@ -107,7 +107,7 @@ const photoLimits = { maxDimension: 1600, quality: 0.85 };
 const fileLimit = 50 * 1024 * 1024;
 type Picked = { name: string; type: string; body: Blob };
 /** One photo or file from the device; null when the person cancels. */
-export async function pickOne(photo: boolean): Promise<Picked | null> {
+async function pickOne(photo: boolean): Promise<Picked | null> {
   if (photo) {
     const image = (await Picker.pickImages(photoLimits))[0]?.file;
     return image ? { name: image.name, type: image.type, body: image } : null;
@@ -117,12 +117,25 @@ export async function pickOne(photo: boolean): Promise<Picked | null> {
   if (!chosen.file) throw new Error(t("%s is too large to upload.", chosen.name));
   return { name: chosen.name, type: chosen.type, body: chosen.file };
 }
-export function upload(api: Api, path: string, body: Blob) {
-  return api.raw(path, {
+/**
+ * Picks a photo or file from the device and stores it in `group`. Gives the `stored`
+ * name and the `name` the person knows it by; null when the person cancels.
+ */
+export async function uploadPicked(
+  api: Api,
+  group: string,
+  photo: boolean,
+): Promise<{ stored: string; name: string } | null> {
+  const picked = await pickOne(photo);
+  if (!picked) return null;
+  const fallback = photo ? "picture" : "file";
+  const stored = storedName(picked.name || fallback, picked.type, fallback);
+  await api.raw(filePath(group, stored), {
     method: "PUT",
     headers: { "Content-Type": "application/octet-stream" },
-    body,
+    body: picked.body,
   });
+  return { stored, name: picked.name || stored };
 }
 /** Deletes a file no record names any more. A leftover file is harmless, so a failure is ignored. */
 export async function deleteUnused(api: Api, path: string) {
@@ -154,7 +167,6 @@ function fileSlot(p: {
   const op = operations(),
     file = signal(p.file ? String(p.file) : ""),
     removing = signal(false);
-  const fallback = p.photo ? "picture" : "file";
   const set = (name: string) => {
     file.set(name);
     removing.set(false);
@@ -164,13 +176,11 @@ function fileSlot(p: {
   const replace = () =>
     op.run(
       async () => {
-        const picked = await pickOne(p.photo);
-        if (!picked) return "";
-        const name = storedName(picked.name || fallback, picked.type, fallback);
-        await upload(p.api, filePath(p.group, name), picked.body);
-        await p.link(name);
+        const uploaded = await uploadPicked(p.api, p.group, p.photo);
+        if (!uploaded) return "";
+        await p.link(uploaded.stored);
         const previous = file();
-        set(name);
+        set(uploaded.stored);
         if (previous) await deleteUnused(p.api, filePath(p.group, previous));
         return p.saved;
       },
@@ -229,26 +239,54 @@ export function Picture(p: {
       {picture.error() ? (
         <Note error>{t("The picture could not be loaded. %s", picture.error())}</Note>
       ) : null}
+      <SlotActions
+        slot={slot}
+        labels={{
+          add: "Add picture",
+          replace: "Replace picture",
+          remove: "Remove picture",
+          ask: ["Remove the picture of %s? This cannot be undone.", p.name],
+          keep: "Keep picture",
+          confirm: "Confirm removal",
+        }}
+      />
+    </View>
+  );
+}
+
+/**
+ * A file slot's add or replace and remove actions (after any `before` actions), the
+ * removal question in their place while it is asked, and the outcome.
+ */
+function SlotActions(p: {
+  slot: ReturnType<typeof fileSlot>;
+  labels: { add: Msg; replace: Msg; remove: Msg; ask: Msg; keep: Msg; confirm: Msg };
+  before?: JSX.Element;
+}) {
+  const slot = p.slot;
+  return (
+    <View class="gap-3">
       {slot.removing() ? (
         <Confirm
-          text={["Remove the picture of %s? This cannot be undone.", p.name]}
-          keep="Keep picture"
-          confirm="Confirm removal"
+          text={p.labels.ask}
+          keep={p.labels.keep}
+          confirm={p.labels.confirm}
           busy={slot.op.busy()}
           onKeep={() => slot.removing.set(false)}
           onConfirm={() => void slot.remove()}
         />
       ) : (
         <View class="flex-row flex-wrap gap-2">
+          {p.before}
           <Action
-            label={slot.file() ? "Replace picture" : "Add picture"}
+            label={slot.file() ? p.labels.replace : p.labels.add}
             icon={slot.file() ? "pencil" : "plus"}
             disabled={slot.op.busy()}
             onPress={() => void slot.replace()}
           />
           {slot.file() ? (
             <Action
-              label="Remove picture"
+              label={p.labels.remove}
               icon="trash"
               quiet
               disabled={slot.op.busy()}
@@ -298,38 +336,22 @@ export function Manual(p: {
       ) : (
         <Note>{t("No manual yet.")}</Note>
       )}
-      {slot.removing() ? (
-        <Confirm
-          text={["Remove the manual of %s? This cannot be undone.", p.name]}
-          keep="Keep manual"
-          confirm="Confirm manual removal"
-          busy={slot.op.busy()}
-          onKeep={() => slot.removing.set(false)}
-          onConfirm={() => void slot.remove()}
-        />
-      ) : (
-        <View class="flex-row flex-wrap gap-2">
-          {slot.file() ? (
+      <SlotActions
+        slot={slot}
+        labels={{
+          add: "Add manual",
+          replace: "Replace manual",
+          remove: "Remove manual",
+          ask: ["Remove the manual of %s? This cannot be undone.", p.name],
+          keep: "Keep manual",
+          confirm: "Confirm manual removal",
+        }}
+        before={
+          slot.file() ? (
             <Action label="Open manual" disabled={slot.op.busy()} onPress={() => void show()} />
-          ) : null}
-          <Action
-            label={slot.file() ? "Replace manual" : "Add manual"}
-            icon={slot.file() ? "pencil" : "plus"}
-            disabled={slot.op.busy()}
-            onPress={() => void slot.replace()}
-          />
-          {slot.file() ? (
-            <Action
-              label="Remove manual"
-              icon="trash"
-              quiet
-              disabled={slot.op.busy()}
-              onPress={() => slot.removing.set(true)}
-            />
-          ) : null}
-        </View>
-      )}
-      <Feedback error={slot.op.error()} success={slot.op.success()} />
+          ) : null
+        }
+      />
     </View>
   );
 }

@@ -5,25 +5,10 @@ import { plain } from "../format";
 import { remote, operations, LoadState } from "../data";
 import { Manual } from "../files";
 import { RichText, hasMarkup } from "../rich";
-import {
-  Action,
-  Choice,
-  DateField,
-  Empty,
-  Field,
-  Icon,
-  Note,
-  Panel,
-  Search,
-  Subheading,
-  Toggle,
-  ItemRow,
-  focusRing,
-  wide,
-  Feedback,
-} from "../ui";
+import { Choice, DateField, Field, Icon, Note, Toggle, ItemRow, focusRing, wide } from "../ui";
 import { raw, t, tn } from "../i18n";
-import { routes, getRows } from "../queries";
+import { routes, getRows, userName } from "../queries";
+import { RecordList } from "../records";
 
 type Option = { value: string; title: string };
 type FieldKind =
@@ -400,9 +385,9 @@ const groups: { title: string; entities: string[] }[] = [
   },
 ];
 const weekdayNames = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
-/** Related tables that Grocy lists from their own route instead of the object store. */
-const ownRoutes: Record<string, string> = { users: routes.users };
-const optionsPath = (table: string) => ownRoutes[table] ?? `/api/objects/${table}`;
+/** A related table's rows; Grocy lists users from their own route instead of the object store. */
+const relatedRows = (api: Api, table: string, abort: AbortSignal) =>
+  table === "users" ? getRows(api, routes.users, abort) : api.list(table, abort);
 
 export function Catalog(p: { api: Api }) {
   const entity = signal("products"),
@@ -418,7 +403,7 @@ export function Catalog(p: { api: Api }) {
         /* Phone: one row names the current type and opens the same list. */
         <View class="gap-2">
           <Button
-            accessibilityLabel="Record type"
+            accessibilityLabel={t("Record type")}
             selected={picking()}
             onPress={() => picking.set(!picking())}
             class={`min-h-12 px-3 flex-row items-center gap-3 rounded-lg border border-input bg-card active:bg-accent ${focusRing}`}
@@ -516,7 +501,7 @@ function FieldControl(p: {
       .filter((r) => p.exclude == null || Number(r.id) !== p.exclude)
       .map((r) => ({
         value: String(r.id),
-        title: String(r.name || r.display_name || r.username || r.id),
+        title: f.relation === "users" ? userName(r) : String(r.name || r.id),
       }));
     return (
       <Choice
@@ -557,7 +542,7 @@ function FieldControl(p: {
         <Each of={p.options}>
           {(u) => (
             <Toggle
-              label={raw(String(u().display_name || u().username || u().id))}
+              label={raw(userName(u()))}
               checked={chosen().includes(String(u().id))}
               onChange={(v) => {
                 const id = String(u().id);
@@ -601,26 +586,23 @@ function FieldControl(p: {
 
 function Records(p: { api: Api; entity: string }) {
   const definition = definitions[p.entity];
-  const state = remote((s) => getRows(p.api, `/api/objects/${p.entity}`, s));
+  const state = remote((s) => p.api.list(p.entity, s));
   const options = remote(async (s) => {
     const tables = [
       ...new Set(definition.fields.map((f) => f.relation).filter((v): v is string => Boolean(v))),
     ];
     const entries = await Promise.all(
-      tables.map(async (name) => [name, await getRows(p.api, optionsPath(name), s)] as const),
+      tables.map(async (name) => [name, await relatedRows(p.api, name, s)] as const),
     );
     return Object.fromEntries(entries);
   });
   const editing = signal(false);
   const draft = signal<Row>({}),
-    id = signal<number | undefined>(undefined),
-    query = signal(""),
-    deleting = signal<number | null>(null);
+    id = signal<number | undefined>(undefined);
   const op = operations(state.refresh);
   function edit(row?: Row) {
     editing.set(true);
     id.set(row ? Number(row.id) : undefined);
-    deleting.set(null);
     draft.set(
       Object.fromEntries(
         definition.fields.map((f) => [
@@ -682,45 +664,49 @@ function Records(p: { api: Api; entity: string }) {
     ]
       .filter(Boolean)
       .join(" · ");
-  const visible = () =>
-    (state.data() ?? []).filter((r) =>
-      [title(r), meta(r)].join(" ").toLowerCase().includes(query().trim().toLowerCase()),
-    );
   return (
-    <View class="gap-4">
-      <View class="gap-3 md:flex-row md:items-center md:justify-between">
-        <Subheading
-          title={definition.title}
-          detail={state.loaded() ? String(state.data()?.length ?? 0) : undefined}
+    <RecordList
+      title={definition.title}
+      of={state}
+      rows={state.data() ?? []}
+      op={op}
+      text={(r) => [title(r), meta(r)].join(" ")}
+      searchLabel="Search records"
+      searchPlaceholder={["Search %s", definition.title.toLowerCase()]}
+      empty={{
+        title: ["No %s yet", definition.title.toLowerCase()],
+        detail: ["Add the first %s and it will be listed here.", definition.one],
+      }}
+      noMatch={(q) => ["Nothing in %s matches “%s”.", definition.title.toLowerCase(), q]}
+      addLabel={["Add %s", definition.one]}
+      onAdd={() => edit()}
+      editor={{
+        open: editing(),
+        title: id() == null ? ["New %s", definition.one] : ["Edit %s", definition.one],
+        saveLabel: "Save record",
+        saveDisabled: options.loading() || Boolean(options.error()),
+        onSave: () => void save(),
+        onClose: () => editing.set(false),
+        children: editor(),
+      }}
+      row={(r) => (
+        <ItemRow
+          title={title(r)}
+          meta={meta(r)}
+          busy={op.busy()}
+          onEdit={() => edit(r)}
+          remove={{
+            text: ["Delete %s? This cannot be undone.", title(r)],
+            keep: "Keep record",
+            run: () => op.run(() => p.api.remove(p.entity, r.id), "Record deleted."),
+          }}
         />
-        <View class="flex-row items-center gap-2">
-          <Search
-            label="Search records"
-            placeholder={["Search %s", definition.title.toLowerCase()]}
-            value={query()}
-            onChange={(v) => query.set(v)}
-          />
-          <Action label={["Add %s", definition.one]} icon="plus" primary onPress={() => edit()} />
-        </View>
-      </View>
-      <Feedback error={op.error()} success={op.success()} />
-      <Panel
-        open={editing()}
-        title={id() == null ? ["New %s", definition.one] : ["Edit %s", definition.one]}
-        onClose={() => editing.set(false)}
-        busy={op.busy()}
-        footer={
-          <View class="gap-2">
-            <Feedback error={op.error()} success="" />
-            <Action
-              label="Save record"
-              primary
-              disabled={op.busy() || options.loading() || Boolean(options.error())}
-              onPress={() => void save()}
-            />
-          </View>
-        }
-      >
+      )}
+    />
+  );
+  function editor() {
+    return (
+      <View class="gap-5">
         <LoadState of={options} />
         <Each of={definition.fields.filter((f) => !f.when || f.when(draft()))}>
           {(f) => (
@@ -755,44 +741,7 @@ function Records(p: { api: Api; entity: string }) {
             )}
           </Each>
         ) : null}
-      </Panel>
-      <LoadState of={state} />
-      {state.loaded() && !state.data()?.length ? (
-        <Empty
-          title={["No %s yet", definition.title.toLowerCase()]}
-          detail={["Add the first %s and it will be listed here.", definition.one]}
-        />
-      ) : state.loaded() && !visible().length ? (
-        <Empty
-          title="No matches"
-          detail={["Nothing in %s matches “%s”.", definition.title.toLowerCase(), query().trim()]}
-        >
-          <Action label="Clear search" quiet onPress={() => query.set("")} />
-        </Empty>
-      ) : null}
-      <View class="border-t border-border">
-        <Each of={state.loaded() ? visible() : []}>
-          {(r) => (
-            <ItemRow
-              title={title(r())}
-              meta={meta(r())}
-              busy={op.busy()}
-              onEdit={() => edit(r())}
-              onDelete={() => deleting.set(Number(r().id))}
-              confirming={deleting() === Number(r().id)}
-              confirmText={["Delete %s? This cannot be undone.", title(r())]}
-              keepLabel="Keep record"
-              onKeep={() => deleting.set(null)}
-              onConfirm={() =>
-                void op.run(async () => {
-                  await p.api.remove(p.entity, r().id);
-                  deleting.set(null);
-                }, "Record deleted.")
-              }
-            />
-          )}
-        </Each>
       </View>
-    </View>
-  );
+    );
+  }
 }

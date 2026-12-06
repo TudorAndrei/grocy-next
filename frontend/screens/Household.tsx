@@ -20,6 +20,7 @@ import {
   Panel,
   Subheading,
   Toggle,
+  UndoNotice,
   focusRing,
   Feedback,
 } from "../ui";
@@ -136,6 +137,9 @@ export function Household(p: { api: Api }) {
   const state = remote((s) => householdItems(p.api, s, completed()));
   const op = operations(state.refresh);
   const labels = printing(p.api);
+  /** Works out who does each chore next; `body` names one chore, or none for all. */
+  const recalculate = (body?: Row) =>
+    p.api.request("/api/chores/executions/calculate-next-assignments", "POST", body);
   const rows = (g: string) =>
     (state.data() ?? [])
       .filter((r) => group(r) === g)
@@ -186,12 +190,7 @@ export function Household(p: { api: Api }) {
             label="Recalculate assignments"
             quiet
             disabled={op.busy()}
-            onPress={() =>
-              void op.run(
-                () => p.api.request("/api/chores/executions/calculate-next-assignments", "POST"),
-                "Assignments recalculated.",
-              )
-            }
+            onPress={() => void op.run(() => recalculate(), "Assignments recalculated.")}
           />
           <Action
             label="Add task"
@@ -209,24 +208,17 @@ export function Household(p: { api: Api }) {
       <Feedback error={op.error()} success={undo() ? "" : op.success()} />
       <Feedback error={labels.error()} success={labels.success()} />
       {undo() ? (
-        <View class="flex-row items-center gap-2 rounded-lg bg-secondary pl-3 pr-1 py-1 min-h-11">
-          <Icon name="check" size={15} tint="foreground" />
-          <Text class="flex-1 min-w-0 text-sm text-foreground">
-            {op.success() || t("Recorded.")}
-          </Text>
-          <Action
-            label="Undo last completion"
-            icon="undo"
-            quiet
-            disabled={op.busy()}
-            onPress={() =>
-              void op.run(async () => {
-                await p.api.request(undo(), "POST");
-                if (op.alive()) undo.set("");
-              }, "Completion undone.")
-            }
-          />
-        </View>
+        <UndoNotice
+          text={op.success() || t("Recorded.")}
+          undoLabel="Undo last completion"
+          busy={op.busy()}
+          onUndo={() =>
+            void op.run(async () => {
+              await p.api.request(undo(), "POST");
+              if (op.alive()) undo.set("");
+            }, "Completion undone.")
+          }
+        />
       ) : null}
       {state.data()?.length ? (
         <View>
@@ -377,10 +369,7 @@ export function Household(p: { api: Api }) {
                   disabled={op.busy()}
                   onPress={() =>
                     void op.run(
-                      () =>
-                        p.api.request("/api/chores/executions/calculate-next-assignments", "POST", {
-                          chore_id: Number(sheet()!.id),
-                        }),
+                      () => recalculate({ chore_id: Number(sheet()!.id) }),
                       "Assignment recalculated.",
                     )
                   }

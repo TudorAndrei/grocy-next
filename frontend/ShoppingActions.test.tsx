@@ -80,7 +80,7 @@ test("an amount comes off a product and the item leaves the list when nothing is
     },
   ]);
   await app.press("Close");
-  expect(app.texts()).toContain("1 packs");
+  expect(app.texts()).toContain("1 pack");
 });
 
 test("clearing checked items asks first and keeps the rest, then the whole list clears", async () => {
@@ -106,7 +106,7 @@ test("clearing checked items asks first and keeps the rest, then the whole list 
   await app.press("Confirm clear checked items");
   await app.waitFor("Checked items cleared.");
   expect(posts).toEqual([{ path: "clear", body: { list_id: 3, done_only: true } }]);
-  expect(app.texts()).toContain("1 litres");
+  expect(app.texts()).toContain("1 litre");
   expect(app.texts()).not.toContain("3 packs");
 
   await app.press("Reduce or clear list");

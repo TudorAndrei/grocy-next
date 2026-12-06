@@ -18,23 +18,32 @@ import {
   focusRing,
   wide,
   Feedback,
+  UndoNotice,
 } from "../ui";
-import { calendarDate, dueDays, dueIn, findUnit, isNever, relativeDays, unitName } from "../format";
+import {
+  calendarDate,
+  dueDays,
+  dueIn,
+  figure,
+  findUnit,
+  isNever,
+  relativeDays,
+  unitName,
+} from "../format";
 import { Nutrition } from "./Nutrition";
 import { Ruler, type RulerItem } from "./Ruler";
 import { barcodeEntry } from "./StockBarcode";
-import { productSheet } from "./StockSheet";
+import { productSheet, type Booked } from "./StockSheet";
 import { LocationContents } from "./StockTools";
 import { t, tn } from "../i18n";
 import {
   belowMin,
   bookStock,
-  dueSoonByDate,
   nutritionProposals,
-  overdueByDate,
   routes,
   getRows,
   inStock,
+  stockFlags,
   stockVolatile,
   undoTransaction,
 } from "../queries";
@@ -55,36 +64,23 @@ const attention = (r: Row) =>
 const statuses: { value: string; title: string; short?: string; test: (r: Row) => boolean }[] = [
   { value: "all", title: "All products", short: "All", test: () => true },
   { value: "attention", title: "Needs attention", test: attention },
-  // The server's volatile lists decide when they have loaded; the dates decide until then.
-  {
-    value: "overdue",
-    title: "Overdue",
-    test: (r) => (r.volatile ? r.volatile.overdue : overdueByDate(r)),
-  },
-  { value: "expired", title: "Expired", test: (r) => Boolean(r.volatile?.expired) },
-  {
-    value: "due",
-    title: "Due soon",
-    test: (r) => (r.volatile ? r.volatile.due : dueSoonByDate(r)),
-  },
-  {
-    value: "low",
-    title: "Below minimum",
-    short: "Below min",
-    test: (r) => (r.volatile ? r.volatile.missing : belowMin(r)),
-  },
+  { value: "overdue", title: "Overdue", test: (r) => r.flags.overdue },
+  { value: "expired", title: "Expired", test: (r) => r.flags.expired },
+  { value: "due", title: "Due soon", test: (r) => r.flags.due },
+  { value: "low", title: "Below minimum", short: "Below min", test: (r) => r.flags.missing },
   { value: "in", title: "In stock", test: inStock },
   { value: "out", title: "Out of stock", test: (r) => !inStock(r) },
 ];
 /** Statuses that earn a segment while they have products in them. */
 const urgent = ["attention", "overdue", "expired", "due", "low"];
+/** Each sort, and how the line under the filters names it. */
 const sorts = [
-  { value: "urgency", title: "Urgency" },
-  { value: "name", title: "Product name" },
-  { value: "due", title: "Best-before date" },
-  { value: "quantity", title: "Stock quantity" },
+  { value: "urgency", title: "Urgency", by: "by urgency" },
+  { value: "name", title: "Product name", by: "by product name" },
+  { value: "due", title: "Best-before date", by: "by best-before date" },
+  { value: "quantity", title: "Stock quantity", by: "by stock quantity" },
 ];
-const sortTitle = (value: string) => sorts.find((s) => s.value === value)?.title.toLowerCase();
+const sortedBy = (value: string) => t(sorts.find((s) => s.value === value)?.by ?? "");
 
 /** The best-before cell of a product in stock: no date, never due, or a date. */
 const bestBefore = (r: Row): { kind: "none" | "never" | "date"; text: string } | null => {
@@ -111,7 +107,11 @@ const phoneDue = (r: Row) => {
 const MinNote = (q: { r: Row }) => (
   <View class="flex-row items-center gap-1.5">
     <Text class="text-xs text-muted-foreground tabular-nums">
-      {t("min %s %s", Number(q.r.min_stock_amount), q.r.unit_label).trim()}
+      {t(
+        "min %s %s",
+        figure(q.r.min_stock_amount),
+        unitName(q.r.stockUnit, Number(q.r.min_stock_amount)),
+      ).trim()}
     </Text>
     <View class="hidden md:flex w-11 h-[3px] rounded-full bg-border overflow-hidden">
       <View
@@ -179,11 +179,9 @@ export function Stock(p: { api: Api }) {
     filtering = signal(false),
     scanner = signal(false),
     review = signal(false);
-  const undo = signal(""),
-    notice = signal(""),
+  const booked = signal<Booked | null>(null),
     op = operations(refreshAll);
   const contents = signal(false);
-  const unit = (id: unknown) => unitName(findUnit(state.data()?.units, id));
   const locationName = (id: unknown) =>
     state.data()?.locations.find((l) => Number(l.id) === Number(id))?.name ?? t("Unknown location");
   /** Every product joined with its stock row, by name. */
@@ -194,26 +192,19 @@ export function Stock(p: { api: Api }) {
     return data.products
       .map((item) => {
         const stock = data.overview.rows.find((r: Row) => Number(r.product_id) === Number(item.id));
-        return {
+        const row: Row = {
           ...item,
           product_id: item.id,
           product_name: item.name,
           amount: 0,
-          unit_label: unit(item.qu_id_stock),
+          stockUnit: findUnit(data.units, item.qu_id_stock),
           ...stock,
-          volatile: list
-            ? {
-                due: list.due.has(Number(item.id)),
-                overdue: list.overdue.has(Number(item.id)),
-                expired: list.expired.has(Number(item.id)),
-                missing: list.missing.has(Number(item.id)),
-              }
-            : undefined,
           locationLabel:
             stock?.location_names?.filter(Boolean).join(", ") ||
             data.locations.find((l) => Number(l.id) === Number(item.location_id))?.name ||
             "",
         };
+        return { ...row, flags: stockFlags(row, list ?? null) };
       })
       .toSorted(byName);
   };
@@ -287,21 +278,16 @@ export function Stock(p: { api: Api }) {
     op,
     data: state.data,
     stockRow: (id) => allRows().find((r) => String(r.product_id) === id),
-    unit,
     locationName,
-    refresh: state.refresh,
-    refreshAll,
-    notice,
-    undo,
+    refresh: refreshAll,
+    onBooked: booked.set,
   });
   const barcode = barcodeEntry({
     api: p.api,
     op,
     products: () => state.data()?.products ?? [],
     refresh: state.refresh,
-    onProduct: sheet.start,
-    onReview: sheet.review,
-    onAdded: (id) => sheet.details({ product_id: id }),
+    sheet,
   });
   async function quick(r: Row) {
     const count = consumeAmount(r);
@@ -309,10 +295,11 @@ export function Stock(p: { api: Api }) {
     const ok = await op.run(async () => {
       transaction = await bookStock(p.api, r.product_id, "consume", count);
     }, "");
-    if (ok) {
-      undo.set(transaction);
-      notice.set(t("Used %s %s of %s.", count, r.unit_label, r.product_name));
-    }
+    if (ok)
+      booked.set({
+        transaction,
+        text: t("Used %s %s of %s.", figure(count), unitName(r.stockUnit, count), r.product_name),
+      });
   }
 
   const row = (r: Row) => {
@@ -348,7 +335,7 @@ export function Stock(p: { api: Api }) {
               <View>
                 {/* Phone: one quantity, read as written ("2 packs"). */}
                 <Text class="md:hidden text-[15px] tabular-nums font-medium text-foreground">
-                  {String(r.amount)}
+                  {figure(r.amount)}
                   <Text class="font-normal text-muted-foreground">
                     {r.unit_label ? ` ${r.unit_label}` : ""}
                   </Text>
@@ -356,7 +343,7 @@ export function Stock(p: { api: Api }) {
                 {/* Desktop: figure in a fixed right-aligned slot, unit after it, so numerals form a true column. */}
                 <View class="hidden md:flex flex-row items-baseline gap-1.5">
                   <Text class="w-14 text-right text-[15px] tabular-nums font-medium text-foreground">
-                    {String(r.amount)}
+                    {figure(r.amount)}
                   </Text>
                   <Text
                     style={{ numberOfLines: 1 }}
@@ -492,31 +479,21 @@ export function Stock(p: { api: Api }) {
       ) : null}
       <LoadState of={state} />
       <Feedback error={op.error()} success={op.success()} />
-      {notice() ? (
-        <View class="flex-row flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-secondary pl-3 pr-1.5 min-h-11 py-1">
-          <Icon name="check" size={15} tint="foreground" />
-          <View class="flex-1 min-w-0">
-            <Text class="text-sm text-foreground">{notice()}</Text>
-          </View>
-          {undo() ? (
-            <Action
-              label="Undo stock change"
-              icon="undo"
-              quiet
-              compact
-              disabled={op.busy()}
-              onPress={() =>
-                void op.run(async () => {
-                  await p.api.request(undoTransaction(undo()), "POST");
-                  if (op.alive()) {
-                    undo.set("");
-                    notice.set("");
-                  }
-                }, "Stock change undone.")
-              }
-            />
-          ) : null}
-        </View>
+      {booked() ? (
+        <UndoNotice
+          text={booked()!.text}
+          undoLabel="Undo stock change"
+          busy={op.busy()}
+          onUndo={
+            booked()!.transaction
+              ? () =>
+                  void op.run(async () => {
+                    await p.api.request(undoTransaction(booked()!.transaction), "POST");
+                    if (op.alive()) booked.set(null);
+                  }, "Stock change undone.")
+              : undefined
+          }
+        />
       ) : null}
       {state.loaded() && !count() ? (
         <Empty title="No products yet" detail="Your stock starts with your first purchase." />
@@ -540,7 +517,7 @@ export function Stock(p: { api: Api }) {
                 </Text>
               ) : null}
               <Button
-                accessibilityLabel="Filter and sort"
+                accessibilityLabel={t("Filter and sort")}
                 onPress={() => filtering.set(true)}
                 class={`shrink-0 min-h-11 md:min-h-8 px-2.5 flex-row gap-1.5 items-center rounded-lg hover:bg-accent active:bg-accent ${focusRing}`}
               >
@@ -553,12 +530,12 @@ export function Stock(p: { api: Api }) {
             {narrowed() || sort() !== "urgency" ? (
               <View class="flex-row flex-wrap items-center gap-x-2 min-h-8">
                 <Text style={{ numberOfLines: 1 }} class="shrink min-w-0 text-[13px] text-ink-soft">
-                  {[narrowedLabel(), sort() !== "urgency" ? `by ${sortTitle(sort())}` : ""]
+                  {[narrowedLabel(), sort() !== "urgency" ? sortedBy(sort()) : ""]
                     .filter(Boolean)
                     .join(" · ")}
                 </Text>
                 <Button
-                  accessibilityLabel="Clear filters"
+                  accessibilityLabel={t("Clear filters")}
                   onPress={() => {
                     filterLocation.set("");
                     filterGroup.set("");

@@ -32,8 +32,8 @@ test("a product sheet shows its price history and merges another product after a
   });
   await app.press("View Oats");
   await app.waitFor("Corner Shop");
-  expect(app.texts()).toContain("2.50 per packs");
-  expect(app.texts()).toContain("2.00 per packs");
+  expect(app.texts()).toContain("2.50 per pack");
+  expect(app.texts()).toContain("2.00 per pack");
 
   await app.press("Merge another product into this one");
   await app.press("Product to merge in");
@@ -46,6 +46,25 @@ test("a product sheet shows its price history and merges another product after a
   await app.press("Confirm merge");
   await app.waitFor("Whole Milk merged into Oats.");
   expect(merges).toEqual(["1/2"]);
+});
+
+test("a product sheet counts its stock and each entry in the unit's singular or plural", async () => {
+  const app = await openSignedIn({
+    network: {
+      ...stockNetwork,
+      [`GET ${server}/api/stock/products/*/entries`]: {
+        body: [
+          { id: 1, product_id: 1, amount: 2, best_before_date: "2999-12-31", location_id: 1 },
+          { id: 2, product_id: 1, amount: 1, best_before_date: "2999-12-31", location_id: 1 },
+        ],
+      },
+    },
+  });
+  await app.press("View Oats");
+  await app.waitFor("2 packs");
+  expect(app.texts()).toContain("1 pack");
+  // The stock row behind the sheet says "3 packs" too; the sheet's total must not be singular.
+  expect(app.texts()).not.toContain("3 pack");
 });
 
 test("a location's contents open as a list that adds up each product", async () => {

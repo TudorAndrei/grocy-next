@@ -1,5 +1,6 @@
 import type { Api, Row } from "./api";
 import { dueIn } from "./format";
+import { t } from "./i18n";
 import { dueSoon } from "./settings";
 
 /*
@@ -88,7 +89,7 @@ export async function householdItems(
       id: r.chore_id,
       kind: "chores",
       date: r.next_estimated_execution_time,
-      place: users.find((u) => u.id === r.next_execution_assigned_to_user_id)?.display_name ?? "",
+      place: userName(users.find((u) => u.id === r.next_execution_assigned_to_user_id)),
     })),
     ...batteries.rows.map((r: Row) => ({
       ...r,
@@ -164,13 +165,41 @@ export const inStock = (r: Row) => Number(r.amount) > 0;
 /** Below its minimum stock amount (a product with a minimum of zero never is). */
 export const belowMin = (r: Row) =>
   Number(r.min_stock_amount) > 0 && Number(r.amount) < Number(r.min_stock_amount);
-/** In stock and past its best-before date, judged by the date alone. */
-export const overdueByDate = (r: Row) => inStock(r) && dueIn(r.best_before_date) < 0;
 /** In stock and due within the due-soon days, judged by the date alone. */
-export function dueSoonByDate(r: Row) {
+function dueSoonByDate(r: Row) {
   const days = dueIn(r.best_before_date);
   return inStock(r) && days >= 0 && days <= dueSoon("stock");
 }
+type Flag = keyof Volatile;
+/**
+ * Whether a product (a row with `product_id`) is due soon, overdue, expired or below
+ * minimum. The server's volatile lists decide when they have loaded; until then the
+ * row's dates and amounts do, and nothing counts as expired.
+ */
+export function stockFlags(r: Row, list: Volatile | null): Record<Flag, boolean> {
+  if (list) {
+    const id = Number(r.product_id);
+    return {
+      due: list.due.has(id),
+      overdue: list.overdue.has(id),
+      expired: list.expired.has(id),
+      missing: list.missing.has(id),
+    };
+  }
+  return {
+    due: dueSoonByDate(r),
+    overdue: inStock(r) && dueIn(r.best_before_date) < 0,
+    expired: false,
+    missing: belowMin(r),
+  };
+}
+/** How many products carry `flag`: the size of the server's list, else counted from `rows`. */
+export const flagCount = (rows: Row[], list: Volatile | null, flag: Flag) =>
+  list ? list[flag].size : rows.filter((r) => stockFlags(r, null)[flag]).length;
+
+/** How a user is named: the display name, else the username, else "User 3"; "" for no user. */
+export const userName = (u?: Row | null) =>
+  u ? String(u.display_name || u.username || t("User %s", u.id)) : "";
 
 /** The signed-in user's id; null when the server does not say, so nothing is marked as yours. */
 export async function currentUserId(api: Api, signal?: AbortSignal): Promise<number | null> {

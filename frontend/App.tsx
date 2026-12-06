@@ -1,8 +1,8 @@
-import { cleanup, effect, lifecycle, mount, signal, Scroll, Text, View } from "nsh";
+import { cleanup, effect, lifecycle, mount, signal, Scroll, Text, View, type JSX } from "nsh";
 import { Button } from "nsh/base";
 import { Api, type Row } from "./api";
 import { onWrite, reloadAll, remote } from "./data";
-import { loadForUser, t, tr, type Msg } from "./i18n";
+import { loadLocalization, t, tr, type Msg } from "./i18n";
 import { loadPrefs } from "./settings";
 import {
   Action,
@@ -35,7 +35,7 @@ import { message } from "./errors";
 import { householdItems, isDone, isDueToday, nutritionProposals, shoppingList } from "./queries";
 import { recall, remember, storageKeys } from "./storage";
 import { shoppingCache } from "./shopping";
-import { primaryPages, type BatchMode, type Page } from "./navigation";
+import { pagesIn, type BatchMode, type Page } from "./navigation";
 function App() {
   const client = signal<Api | null>(null),
     server = signal("http://127.0.0.1:8000"),
@@ -156,9 +156,11 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
       Chores: work.filter(isDueToday).length,
     } as Partial<Record<Page, number>>;
   });
-  const count = (name: Page) => counts.data()?.[name] ?? 0;
+  const count = (name: Page) => (name === "Review" ? pending() : (counts.data()?.[name] ?? 0));
   // The catalog follows the saved language; a failure leaves English.
-  void loadPrefs(p.api).then((settings) => loadForUser(p.api, settings));
+  void loadPrefs(p.api).then(({ locale }) =>
+    loadLocalization(p.api, typeof locale === "string" && locale ? locale : undefined),
+  );
   // Live refresh: the server's change time is cheap to read; reload what is on screen when it moves.
   let changed = "";
   async function watch(reload: boolean) {
@@ -192,6 +194,80 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
     void counts.refresh();
     void proposals.refresh();
   });
+  const screens: Record<Page, () => JSX.Element> = {
+    Overview: () => (
+      <Overview
+        api={p.api}
+        navigate={(name) => page.set(name)}
+        batch={(name) => {
+          batchMode.set(name);
+          page.set("Batch");
+        }}
+      />
+    ),
+    Stock: () => <Stock api={p.api} />,
+    Shopping: () => (
+      <View class="gap-3">
+        <OfflineIndicator api={p.api} />
+        <Shopping api={p.api} />
+      </View>
+    ),
+    Meals: () => <Meals api={p.api} />,
+    Chores: () => <Household api={p.api} />,
+    Batch: () => <Batch api={p.api} initialMode={batchMode()} />,
+    Journal: () => <Journal api={p.api} />,
+    Review: () => (
+      <View class="gap-5">
+        <View class="gap-1">
+          <View class="flex-row items-center min-h-11">
+            <Heading title="Review" detail={pending() ? t("%s pending", pending()) : undefined} />
+          </View>
+          <Note>{t("Changes proposed by assistants wait here until you approve them.")}</Note>
+        </View>
+        <Nutrition api={p.api} />
+      </View>
+    ),
+    Settings: () => (
+      <View class="gap-5">
+        <View class="gap-1">
+          <View class="flex-row justify-between items-center gap-3 min-h-11">
+            <Heading title="Settings" />
+            <Action label="Disconnect" icon="log-out" onPress={p.onDisconnect} />
+          </View>
+          <Note>{t("Connected to %s", p.api.base)}</Note>
+        </View>
+        <Tabs
+          items={["Records", "Custom data", "Users and keys", "Preferences"]}
+          value={settingsTab()}
+          onChange={(v) => settingsTab.set(v)}
+        />
+        <Each of={[settingsTab()]}>
+          {(tab) =>
+            tab() === "Custom data" ? (
+              <CustomData api={p.api} />
+            ) : tab() === "Users and keys" ? (
+              <Access api={p.api} />
+            ) : tab() === "Preferences" ? (
+              <Preferences api={p.api} />
+            ) : (
+              <Catalog api={p.api} />
+            )
+          }
+        </Each>
+        <AppearanceChoice />
+      </View>
+    ),
+  };
+  const railItem = (item: { name: Page; icon: IconName; strong?: boolean }) => (
+    <Nav
+      label={item.name}
+      icon={item.icon}
+      count={count(item.name)}
+      strong={item.strong}
+      selected={page() === item.name}
+      onPress={() => page.set(item.name)}
+    />
+  );
   return (
     <View class="flex-1 md:flex-row bg-background">
       <View class="hidden md:flex md:flex-col w-[232px] shrink-0 bg-rail border-r border-border px-3 pt-5 pb-4 gap-6">
@@ -202,60 +278,28 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
           </Text>
         </View>
         <View class="gap-0.5">
-          <Nav
-            label="Overview"
-            icon="house"
-            selected={page() === "Overview"}
-            onPress={() => page.set("Overview")}
-          />
-          <Each of={primaryPages}>
-            {(item) => (
-              <Nav
-                label={item().name}
-                icon={item().icon}
-                count={count(item().name)}
-                selected={page() === item().name}
-                onPress={() => page.set(item().name)}
-              />
-            )}
+          <Each of={pagesIn((item) => item.place === "home" || item.place === "primary")}>
+            {(item) => railItem(item())}
           </Each>
         </View>
         <View class="gap-1 pt-4 border-t border-border">
-          <Nav
-            label="Batch"
-            icon="scan"
-            selected={page() === "Batch"}
-            onPress={() => page.set("Batch")}
-          />
-          <Text class="px-2.5 text-xs text-muted-foreground">
-            {t("Purchase, consume, open, or count several products.")}
-          </Text>
-          <Nav
-            label="Journal"
-            icon="calendar"
-            selected={page() === "Journal"}
-            onPress={() => page.set("Journal")}
-          />
+          <Each of={pagesIn((item) => item.place === "tool")}>
+            {(item) => (
+              <View class="gap-1">
+                {railItem(item())}
+                {item().hint ? (
+                  <Text class="px-2.5 text-xs text-muted-foreground">{t(item().hint!)}</Text>
+                ) : null}
+              </View>
+            )}
+          </Each>
         </View>
         <View class="flex-1" />
         <View class="gap-0.5">
           <Text style={{ numberOfLines: 1 }} class="px-2.5 pb-2 text-xs text-muted-foreground">
             {p.api.base}
           </Text>
-          <Nav
-            label="Review"
-            icon="inbox"
-            count={pending()}
-            strong
-            selected={page() === "Review"}
-            onPress={() => page.set("Review")}
-          />
-          <Nav
-            label="Settings"
-            icon="settings"
-            selected={page() === "Settings"}
-            onPress={() => page.set("Settings")}
-          />
+          <Each of={pagesIn((item) => item.place === "corner")}>{(item) => railItem(item())}</Each>
         </View>
       </View>
       <View class="flex-1 min-w-0 min-h-0">
@@ -272,110 +316,36 @@ function Workspace(p: { api: Api; onDisconnect: () => void }) {
             </Text>
           </Button>
           <View class="flex-row items-center">
-            <IconButton
-              label="Batch"
-              icon="scan"
-              size={20}
-              tint="foreground"
-              selected={page() === "Batch"}
-              onPress={() => page.set("Batch")}
-            />
-            <IconButton
-              label={pending() ? ["Review, %s pending", pending()] : "Review"}
-              icon="inbox"
-              size={20}
-              tint="foreground"
-              count={pending()}
-              selected={page() === "Review"}
-              onPress={() => page.set("Review")}
-            />
-            <IconButton
-              label="Settings"
-              icon="settings"
-              size={20}
-              tint="foreground"
-              selected={page() === "Settings"}
-              onPress={() => page.set("Settings")}
-            />
+            <Each of={pagesIn((item) => Boolean(item.phoneHeader))}>
+              {(item) => (
+                <IconButton
+                  label={
+                    item().countLabel && count(item().name)
+                      ? [item().countLabel!, count(item().name)]
+                      : item().name
+                  }
+                  icon={item().icon}
+                  size={20}
+                  tint="foreground"
+                  count={count(item().name)}
+                  selected={page() === item().name}
+                  onPress={() => page.set(item().name)}
+                />
+              )}
+            </Each>
           </View>
         </View>
         <Each of={[page()]}>
-          {() => (
+          {(shown) => (
             <Scroll class="flex-1">
               <View class="w-full max-w-[1120px] self-center px-4 pt-5 pb-8 md:px-10 md:pt-8 md:pb-12 gap-6">
-                {page() === "Overview" ? (
-                  <Overview
-                    api={p.api}
-                    navigate={(name) => page.set(name)}
-                    batch={(name) => {
-                      batchMode.set(name);
-                      page.set("Batch");
-                    }}
-                  />
-                ) : null}
-                {page() === "Batch" ? <Batch api={p.api} initialMode={batchMode()} /> : null}
-                {page() === "Stock" ? <Stock api={p.api} /> : null}
-                {page() === "Shopping" ? (
-                  <View class="gap-3">
-                    <OfflineIndicator api={p.api} />
-                    <Shopping api={p.api} />
-                  </View>
-                ) : null}
-                {page() === "Meals" ? <Meals api={p.api} /> : null}
-                {page() === "Chores" ? <Household api={p.api} /> : null}
-                {page() === "Journal" ? <Journal api={p.api} /> : null}
-                {page() === "Review" ? (
-                  <View class="gap-5">
-                    <View class="gap-1">
-                      <View class="flex-row items-center min-h-11">
-                        <Heading
-                          title="Review"
-                          detail={pending() ? t("%s pending", pending()) : undefined}
-                        />
-                      </View>
-                      <Note>
-                        {t("Changes proposed by assistants wait here until you approve them.")}
-                      </Note>
-                    </View>
-                    <Nutrition api={p.api} />
-                  </View>
-                ) : null}
-                {page() === "Settings" ? (
-                  <View class="gap-5">
-                    <View class="gap-1">
-                      <View class="flex-row justify-between items-center gap-3 min-h-11">
-                        <Heading title="Settings" />
-                        <Action label="Disconnect" icon="log-out" onPress={p.onDisconnect} />
-                      </View>
-                      <Note>{t("Connected to %s", p.api.base)}</Note>
-                    </View>
-                    <Tabs
-                      items={["Records", "Custom data", "Users and keys", "Preferences"]}
-                      value={settingsTab()}
-                      onChange={(v) => settingsTab.set(v)}
-                    />
-                    <Each of={[settingsTab()]}>
-                      {(tab) =>
-                        tab() === "Custom data" ? (
-                          <CustomData api={p.api} />
-                        ) : tab() === "Users and keys" ? (
-                          <Access api={p.api} />
-                        ) : tab() === "Preferences" ? (
-                          <Preferences api={p.api} />
-                        ) : (
-                          <Catalog api={p.api} />
-                        )
-                      }
-                    </Each>
-                    <AppearanceChoice />
-                  </View>
-                ) : null}
+                {screens[shown()]()}
               </View>
             </Scroll>
           )}
         </Each>
         <View class="md:hidden flex-row bg-background border-t border-border pb-[env(safe-area-inset-bottom)]">
-          <Each of={primaryPages}>
+          <Each of={pagesIn((item) => item.place === "primary")}>
             {(item) => (
               <View class="flex-1">
                 <Tab
