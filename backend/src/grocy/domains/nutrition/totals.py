@@ -31,7 +31,7 @@ from grocy.domains.nutrition.schemas import (
     BasisUnit,
 )
 from grocy.domains.nutrition.service import NutritionService
-from grocy.domains.recipes.service import RecipesService
+from grocy.domains.recipes import ingredients as recipe_ingredients
 from grocy.domains.units.service import UnitsService
 
 MAX_MEAL_PLAN_DAYS = 366
@@ -159,7 +159,6 @@ class NutritionTotalsService:
         self.session = session
         self.nutrition = NutritionService(session)
         self.units = UnitsService(session)
-        self.recipes = RecipesService(session)
         self._unit_ids: dict[BasisUnit, int | None] = {}
 
     async def _basis_unit_id(self, unit: BasisUnit) -> int | None:
@@ -297,8 +296,10 @@ class NutritionTotalsService:
         )
 
     async def _recipe_totals(self, recipe_id: int, servings: Decimal | None) -> RecipeNutrition:
-        recipe = await self.recipes.get(recipe_id)
-        target, positions = await self.recipes.scaled_ingredients(recipe, servings)
+        recipe = await recipe_ingredients.load_recipe(self.session, recipe_id)
+        target, positions = await recipe_ingredients.scaled_ingredients(
+            self.session, recipe, servings
+        )
         ingredients = [
             await self.ingredient(pos["product_id"], pos["amount"], pos["qu_id"])
             for pos in positions

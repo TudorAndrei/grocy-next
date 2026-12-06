@@ -15,12 +15,12 @@ from grocy.core.actor import Actor
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.core.php_values import empty
 from grocy.db import rows as db
-from grocy.db.models.mealplan import MealPlanEntry
-from grocy.db.models.recipes import Recipe, RecipeNesting, RecipePosition
+from grocy.db.models.recipes import Recipe, RecipePosition
 from grocy.db.models.shopping import ShoppingListItem
 from grocy.db.types import database_time
 from grocy.domains.products.service import ProductsService
-from grocy.domains.recipes.shadow import SHADOW_RECIPE_TYPE, shadow_meal_id
+from grocy.domains.recipes import ingredients
+from grocy.domains.recipes.shadow import SHADOW_RECIPE_TYPE, shadow_meal
 from grocy.domains.shopping import restock
 from grocy.domains.shopping.service import (
     DEFAULT_SHOPPING_LIST_ID,
@@ -48,6 +48,14 @@ def _without_code(error: GrocyError) -> GrocyError:
 
 
 class RecipesService:
+    """Recipe writes, consumption and fulfillment.
+
+    Two fulfillment forms exist on purpose. The Grocy routes read the
+    recipes_pos_resolved and recipes_resolved views, which use the recipe's saved
+    desired_servings. The v2 API and MCP compute any requested servings without saving
+    them, and a round-up position cannot be scaled from the view's amounts.
+    """
+
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
         self.products = ProductsService(session)
@@ -55,11 +63,7 @@ class RecipesService:
         self.shopping = ShoppingService(session)
 
     async def get(self, recipe_id: int) -> Recipe:
-        stmt = select(Recipe).options(selectinload(Recipe.positions)).where(Recipe.id == recipe_id)
-        recipe = (await self.session.execute(stmt)).scalars().first()
-        if recipe is None:
-            raise NotFoundError(f"Recipe {recipe_id} not found")
-        return recipe
+        return await ingredients.load_recipe(self.session, recipe_id)
 
     async def create(
         self,
@@ -126,7 +130,7 @@ class RecipesService:
         servings: Decimal | None = None,
     ) -> dict:
         recipe = await self.get(recipe_id)
-        positions = await self._stock_positions(recipe, self._scale(recipe, servings))
+        positions = await self._stock_positions(recipe, ingredients.scale(recipe, servings))
         return await self._fulfillment(recipe_id, positions, servings)
 
     async def _fulfillment(
@@ -175,7 +179,7 @@ class RecipesService:
         Each ingredient's entry in `bookings` is its transaction up to that ingredient.
         """
         recipe = await self.get(recipe_id)
-        positions = await self._stock_positions(recipe, self._scale(recipe, servings))
+        positions = await self._stock_positions(recipe, ingredients.scale(recipe, servings))
         status = await self._fulfillment(recipe_id, positions, servings)
         stock = StockBookings(self.session)
         transaction_id = uuid.uuid4().hex
@@ -198,11 +202,14 @@ class RecipesService:
         source = recipe
         produced = servings if servings is not None else recipe.desired_servings
         if recipe.type == SHADOW_RECIPE_TYPE:
-            meal = await self.session.get(MealPlanEntry, int(shadow_meal_id(recipe.name)))
-            if meal is None or meal.recipe_id is None:
+            meal = await shadow_meal(self.session, recipe.name)
+            if meal is None or meal["recipe_id"] is None:
                 raise NotFoundError("Meal plan recipe not found")
-            source = await self.get(meal.recipe_id)
-            produced = servings if servings is not None else meal.recipe_servings or Decimal("1")
+            source = await self.get(meal["recipe_id"])
+            if servings is not None:
+                produced = servings
+            else:
+                produced = _decimal(meal["recipe_servings"]) or Decimal("1")
         if source.product_id:
             await stock.purchase(
                 actor,
@@ -251,13 +258,8 @@ class RecipesService:
         source = recipe
         amount = recipe["desired_servings"]
         if recipe["type"] == SHADOW_RECIPE_TYPE:
-            meal = (
-                await db.rows(
-                    self.session,
-                    "SELECT * FROM meal_plan WHERE id=:id",
-                    {"id": shadow_meal_id(recipe["name"])},
-                )
-            )[0]
+            meal = await shadow_meal(self.session, recipe["name"])
+            assert meal is not None, "Grocy's meal plan triggers keep the shadow recipe's entry"
             source = await self._recipe_row(meal["recipe_id"])
             amount = meal["recipe_servings"]
         if empty(source["product_id"]):
@@ -363,7 +365,7 @@ class RecipesService:
 
     async def _stock_positions(self, recipe: Recipe, scale: Decimal) -> list[dict]:
         grouped: dict[int, dict] = {}
-        for pos in await self._expanded_positions(recipe, scale):
+        for pos in await ingredients.expanded_positions(self.session, recipe, scale):
             product = await self.products.get(pos["product_id"])
             rounded = (
                 pos["amount"].to_integral_value(rounding=ROUND_CEILING)
@@ -421,7 +423,9 @@ class RecipesService:
     ) -> dict:
         recipe = await self.get(recipe_id)
         await self.shopping.ensure_list(shopping_list_id)
-        positions = await self._expanded_positions(recipe, self._scale(recipe, servings))
+        positions = await ingredients.expanded_positions(
+            self.session, recipe, ingredients.scale(recipe, servings)
+        )
         planned: dict[int, Decimal] = {}
         for item in await self.session.scalars(select(ShoppingListItem)):
             if item.product_id is not None:
@@ -572,64 +576,3 @@ class RecipesService:
                 for pos in recipe.positions
             ],
         }
-
-    def _scale(self, recipe: Recipe, servings: Decimal | None) -> Decimal:
-        target = servings if servings is not None else Decimal(recipe.desired_servings)
-        if target <= 0 or recipe.base_servings <= 0:
-            raise GrocyError("Servings must be positive", code="invalid_amount")
-        base = Decimal(recipe.base_servings)
-        return target / base
-
-    async def scaled_ingredients(
-        self, recipe: Recipe, servings: Decimal | None = None
-    ) -> tuple[Decimal, list[dict]]:
-        """Return the target servings and every ingredient, nested recipes included."""
-        target = servings if servings is not None else Decimal(recipe.desired_servings)
-        return target, await self._expanded_positions(recipe, self._scale(recipe, servings))
-
-    async def _expanded_positions(self, recipe: Recipe, scale: Decimal) -> list[dict]:
-        positions: list[dict] = []
-        await self._collect_positions(recipe, scale, positions, stack=set())
-        return positions
-
-    async def _collect_positions(
-        self,
-        recipe: Recipe,
-        scale: Decimal,
-        out: list[dict],
-        *,
-        stack: set[int],
-    ) -> None:
-        if recipe.id in stack:
-            raise GrocyError("recipe nesting cycle detected", code="recipe_cycle")
-        stack.add(recipe.id)
-        for pos in recipe.positions:
-            out.append(
-                {
-                    "product_id": pos.product_id,
-                    "amount": Decimal(pos.amount) * scale,
-                    "qu_id": pos.qu_id,
-                    "round_up": bool(pos.round_up),
-                    "price_factor": Decimal(pos.price_factor),
-                    "only_check_single_unit_in_stock": pos.only_check_single_unit_in_stock,
-                    "not_check_stock_fulfillment": bool(
-                        pos.not_check_stock_fulfillment or recipe.not_check_stock_fulfillment
-                    ),
-                }
-            )
-        nestings = (
-            (
-                await self.session.execute(
-                    select(RecipeNesting).where(RecipeNesting.recipe_id == recipe.id)
-                )
-            )
-            .scalars()
-            .all()
-        )
-        for nesting in nestings:
-            child = await self.get(nesting.includes_recipe_id)
-            child_scale = scale * (
-                Decimal(nesting.servings) / (Decimal(child.base_servings) or Decimal("1"))
-            )
-            await self._collect_positions(child, child_scale, out, stack=stack)
-        stack.remove(recipe.id)
