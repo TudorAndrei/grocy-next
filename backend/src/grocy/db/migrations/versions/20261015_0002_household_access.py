@@ -2,6 +2,8 @@
 
 from alembic import op
 
+from grocy.db.migrations.pinned import project_models
+
 revision = "20261015_0002"
 down_revision = "20261014_0001"
 branch_labels = None
@@ -9,16 +11,9 @@ depends_on = None
 
 
 def upgrade() -> None:
-    from grocy.db.models.equipment import Equipment
-    from grocy.db.models.users import UserPermission
-
-    Equipment.metadata.tables["equipment"].create(op.get_bind(), checkfirst=True)
-    UserPermission.metadata.tables["user_permissions"].create(op.get_bind(), checkfirst=True)
-    op.execute(
-        "INSERT INTO user_permissions (user_id, permission_id) "
-        "SELECT id, 1 FROM users WHERE NOT EXISTS "
-        "(SELECT 1 FROM user_permissions WHERE user_id = users.id)"
-    )
+    project_models.create_missing_tables(op.get_bind(), ["equipment"])
+    project_models.create_missing_tables(op.get_bind(), ["user_permissions"])
+    project_models.grant_admin_to_users_without_permissions(op.get_bind())
 
 
 def downgrade() -> None:

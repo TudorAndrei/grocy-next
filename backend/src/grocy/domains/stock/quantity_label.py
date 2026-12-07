@@ -6,8 +6,8 @@ import re
 from functools import lru_cache
 from typing import Any
 
-from grocy.compatibility.php import empty
 from grocy.compatibility.sprintf import sprintf_number
+from grocy.core.php_values import empty
 
 
 class _QuantityCount(int):

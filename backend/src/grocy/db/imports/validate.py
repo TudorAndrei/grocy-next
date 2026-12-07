@@ -55,12 +55,9 @@ def validate_grocy_sqlite(path: str | Path) -> ImportValidationResult:
         if "products" in tables:
             result.product_count = int(conn.execute("SELECT COUNT(*) FROM products").fetchone()[0])
         if "migrations" in tables:
-            try:
-                version = conn.execute("SELECT MAX(migration) FROM migrations").fetchone()
-                if version and version[0] is not None:
-                    result.grocy_version = str(version[0])
-            except sqlite3.Error:
-                pass
+            version = conn.execute("SELECT MAX(migration) FROM migrations").fetchone()
+            if version and version[0] is not None:
+                result.grocy_version = str(version[0])
         result.ok = not result.errors
         return result
     except sqlite3.Error as exc:

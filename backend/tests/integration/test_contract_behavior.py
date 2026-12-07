@@ -221,12 +221,6 @@ def test_calculated_due_status_uses_each_users_settings(client: TestClient, api_
         for user in client.get("/api/users", headers=api_headers).json()
         if user["username"] == "Due status user"
     )
-    assert (
-        client.put(
-            f"/api/users/{user_id}/permissions", headers=api_headers, json={"permission_ids": [1]}
-        ).status_code
-        == 204
-    )
     key = client.post("/api/v2/api-keys", headers=api_headers, json={"user_id": user_id}).json()[
         "api_key"
     ]

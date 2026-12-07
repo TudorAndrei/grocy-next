@@ -10,9 +10,9 @@ database itself waits for SQLite's own write lock until it times out.
 """
 
 import asyncio
+import fcntl
 import logging
 import os
-import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -22,14 +22,9 @@ from sqlalchemy import event
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import Session, SessionTransaction
 
-try:
-    import fcntl
-except ImportError:  # Windows has no flock; the release Linux runtime does.
-    fcntl = None
-
-AUTHENTICATION_WRITE = {"grocy_authentication_write": True}
+_AUTHENTICATION_OPTION = "grocy_authentication_write"
+AUTHENTICATION_WRITE = {_AUTHENTICATION_OPTION: True}
 _STATE = "grocy_change_signal"
-_local_locks: dict[Path, threading.Lock] = {}
 _engines: WeakKeyDictionary[Engine, tuple[Path, float]] = WeakKeyDictionary()
 
 
@@ -38,9 +33,9 @@ def lock_path(database: Path) -> Path:
     return database.with_name(database.name + ".changes.lock")
 
 
-def _fingerprint(path: Path) -> tuple[int, int] | None:
+def _wal_fingerprint(database: Path) -> tuple[int, int] | None:
     try:
-        stat = path.stat()
+        stat = Path(str(database) + "-wal").stat()
         return stat.st_mtime_ns, stat.st_size
     except FileNotFoundError:
         return None
@@ -63,7 +58,6 @@ class _Changes:
     discarded: int = 0
     savepoints: dict[SessionTransaction, tuple[int, int, int]] = field(default_factory=dict)
     descriptor: int | None = None
-    local_lock: threading.Lock | None = None
     previous: os.stat_result | None = None
     wal: tuple[int, int] | None = None
 
@@ -79,9 +73,6 @@ class _Changes:
         if self.descriptor is not None:
             os.close(self.descriptor)  # Closing also releases flock, including error paths.
             self.descriptor = None
-        if self.local_lock is not None:
-            self.local_lock.release()
-            self.local_lock = None
 
 
 class ChangeTrackedSession(Session):
@@ -91,23 +82,17 @@ class ChangeTrackedSession(Session):
 async def _acquire(changes: _Changes) -> None:
     try:
         async with asyncio.timeout(changes.timeout):
-            if fcntl is not None:
-                changes.descriptor = os.open(lock_path(changes.path), os.O_RDWR | os.O_CREAT, 0o666)
-                while True:
-                    try:
-                        fcntl.flock(changes.descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                        break
-                    except BlockingIOError:
-                        await asyncio.sleep(0.005)
-            else:
-                lock = _local_locks.setdefault(changes.path, threading.Lock())
-                while not lock.acquire(blocking=False):
+            changes.descriptor = os.open(lock_path(changes.path), os.O_RDWR | os.O_CREAT, 0o666)
+            while True:
+                try:
+                    fcntl.flock(changes.descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
                     await asyncio.sleep(0.005)
-                changes.local_lock = lock
         # SQL already owns SQLite's writer lock. A previous writer's publication
         # has now finished, so auth cannot restore an earlier business timestamp.
         changes.previous = changes.path.stat()
-        changes.wal = _fingerprint(Path(str(changes.path) + "-wal"))
+        changes.wal = _wal_fingerprint(changes.path)
     except BaseException:
         changes.release()
         raise
@@ -122,10 +107,6 @@ def _prepare(changes: _Changes) -> None:
 
 def install_change_signal(engine: Engine, path: Path, timeout: float) -> None:
     _engines[engine] = path, timeout
-    if fcntl is None:
-        logging.getLogger(__name__).warning(
-            "Cross-process database change locking is unavailable; use one application worker"
-        )
 
     @event.listens_for(engine, "before_cursor_execute")
     def before_statement(connection, _cursor, statement, _parameters, context, _many):
@@ -141,7 +122,7 @@ def install_change_signal(engine: Engine, path: Path, timeout: float) -> None:
     @event.listens_for(engine, "after_cursor_execute")
     def after_statement(connection, _cursor, _statement, _parameters, context, _many):
         changes = connection.info.get(_STATE)
-        if changes is not None and context.execution_options.get("grocy_authentication_write"):
+        if changes is not None and context.execution_options.get(_AUTHENTICATION_OPTION):
             changes.authentication += changes.count - context.grocy_changes_before
 
 
@@ -191,7 +172,7 @@ def _committed(session: Session) -> None:
     try:
         physical_change = (
             path.stat().st_mtime_ns != changes.previous.st_mtime_ns
-            or _fingerprint(Path(str(path) + "-wal")) != changes.wal
+            or _wal_fingerprint(path) != changes.wal
         )
         if changes.business and physical_change:
             os.utime(path, None)

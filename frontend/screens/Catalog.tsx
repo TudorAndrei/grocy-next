@@ -1,23 +1,14 @@
-import { signal, Text, View, windowSize } from "nsh";
+import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { Api, plain, type Row } from "../api";
-import { remote, operations, Feedback, LoadState } from "../data";
-import { Manual } from "./Media";
+import { Api, type Row } from "../api";
+import { plain } from "../format";
+import { remote, operations, LoadState } from "../data";
+import { Manual } from "../files";
 import { RichText, hasMarkup } from "../rich";
-import {
-  Action,
-  Choice,
-  DateField,
-  Empty,
-  Field,
-  Icon,
-  Note,
-  Panel,
-  Search,
-  Subheading,
-  Toggle,
-} from "../ui";
-import { t } from "../i18n";
+import { Choice, DateField, Field, Icon, Note, Toggle, ItemRow, focusRing, wide } from "../ui";
+import { raw, t, tn } from "../i18n";
+import { routes, getRows, userName } from "../queries";
+import { RecordList } from "../records";
 
 type Option = { value: string; title: string };
 type FieldKind =
@@ -44,11 +35,19 @@ type FieldDef = {
   /** The field shows only while this holds for the draft; hidden fields are cleared on save. */
   when?: (draft: Row) => boolean;
 };
+/** The name of a related record by its table and id; "" until the related tables load. */
+type Related = (table: string, value: unknown) => string;
 type Definition = {
   title: string;
   /** Singular, lower case: "Add location", "New location". */
   one: string;
+  /** Plural, lower case: "No locations yet", "Search locations". */
+  many: string;
   fields: FieldDef[];
+  /** A row's title when its own name does not say enough. */
+  rowTitle?: (r: Row, related: Related) => string;
+  /** What tells this type's rows apart, before the shared active and description parts. */
+  rowMeta?: (r: Row, related: Related) => unknown[];
 };
 const text = (key: string, label: string, required = false, initial?: string): FieldDef => ({
   key,
@@ -139,6 +138,12 @@ const definitions: Record<string, Definition> = {
   products: {
     title: "Products",
     one: "product",
+    many: "products",
+    rowMeta: (r, related) => [
+      related("locations", r.location_id),
+      related("quantity_units", r.qu_id_stock),
+      related("product_groups", r.product_group_id),
+    ],
     fields: [
       section("Basics", text("name", "Product name", true)),
       note("description", "Description"),
@@ -178,6 +183,8 @@ const definitions: Record<string, Definition> = {
   locations: {
     title: "Locations",
     one: "location",
+    many: "locations",
+    rowMeta: (r) => [Number(r.is_freezer) === 1 ? t("Freezer") : ""],
     fields: [
       text("name", "Location name", true),
       note("description", "Description"),
@@ -188,11 +195,23 @@ const definitions: Record<string, Definition> = {
   quantity_units: {
     title: "Quantity units",
     one: "quantity unit",
+    many: "quantity units",
+    rowMeta: (r) => [r.name_plural ? t("Plural %s", r.name_plural) : ""],
     fields: [text("name", "Singular name", true), text("name_plural", "Plural name", true)],
   },
   quantity_unit_conversions: {
     title: "Unit conversions",
     one: "unit conversion",
+    many: "unit conversions",
+    rowTitle: (r, related) => {
+      const from = related("quantity_units", r.from_qu_id),
+        to = related("quantity_units", r.to_qu_id);
+      return from && to ? t("%s to %s", from, to) : "";
+    },
+    rowMeta: (r, related) => [
+      `× ${r.factor}`,
+      related("products", r.product_id) || t("All products"),
+    ],
     fields: [
       relation("from_qu_id", "From unit", "quantity_units", true),
       relation("to_qu_id", "To unit", "quantity_units", true),
@@ -203,16 +222,20 @@ const definitions: Record<string, Definition> = {
   product_groups: {
     title: "Product groups",
     one: "product group",
+    many: "product groups",
     fields: [text("name", "Group name", true), note("description", "Description")],
   },
   shopping_locations: {
     title: "Stores",
     one: "store",
+    many: "stores",
     fields: [text("name", "Store name", true), note("description", "Description")],
   },
   product_barcodes: {
     title: "Barcodes",
     one: "barcode",
+    many: "barcodes",
+    rowMeta: (r, related) => [related("products", r.product_id)],
     fields: [
       relation("product_id", "Product", "products", true),
       text("barcode", "Barcode", true),
@@ -223,6 +246,7 @@ const definitions: Record<string, Definition> = {
   recipes: {
     title: "Recipes",
     one: "recipe",
+    many: "recipes",
     fields: [
       text("name", "Recipe name", true),
       choice("type", "Type", recipeTypes, "normal"),
@@ -235,6 +259,12 @@ const definitions: Record<string, Definition> = {
   recipes_pos: {
     title: "Recipe ingredients",
     one: "recipe ingredient",
+    many: "recipe ingredients",
+    rowTitle: (r, related) => related("products", r.product_id) || t("Ingredient %s", r.id),
+    rowMeta: (r, related) => [
+      [r.amount, related("quantity_units", r.qu_id)].filter(Boolean).join(" "),
+      related("recipes", r.recipe_id),
+    ],
     fields: [
       relation("recipe_id", "Recipe", "recipes", true),
       relation("product_id", "Product", "products", true),
@@ -247,6 +277,13 @@ const definitions: Record<string, Definition> = {
   recipes_nestings: {
     title: "Included recipes",
     one: "included recipe",
+    many: "included recipes",
+    rowTitle: (r, related) =>
+      related("recipes", r.includes_recipe_id) || t("Included recipe %s", r.id),
+    rowMeta: (r, related) => [
+      t("In %s", related("recipes", r.recipe_id) || t("recipe")),
+      r.servings ? tn("%s serving", "%s servings", Number(r.servings), r.servings) : "",
+    ],
     fields: [
       relation("recipe_id", "Recipe", "recipes", true),
       relation("includes_recipe_id", "Included recipe", "recipes", true),
@@ -256,11 +293,14 @@ const definitions: Record<string, Definition> = {
   shopping_lists: {
     title: "Shopping lists",
     one: "shopping list",
+    many: "shopping lists",
     fields: [text("name", "List name", true), note("description", "Notes")],
   },
   meal_plan_sections: {
     title: "Meal plan sections",
     one: "meal plan section",
+    many: "meal plan sections",
+    rowMeta: (r) => [r.time_info],
     fields: [
       text("name", "Section name", true),
       number("sort_number", "Sort number", "0"),
@@ -270,6 +310,7 @@ const definitions: Record<string, Definition> = {
   tasks: {
     title: "Tasks",
     one: "task",
+    many: "tasks",
     fields: [
       text("name", "Task name", true),
       note("description", "Description"),
@@ -282,11 +323,13 @@ const definitions: Record<string, Definition> = {
   task_categories: {
     title: "Task categories",
     one: "task category",
+    many: "task categories",
     fields: [text("name", "Category name", true), note("description", "Description")],
   },
   chores: {
     title: "Chores",
     one: "chore",
+    many: "chores",
     fields: [
       section("Basics", text("name", "Chore name", true)),
       note("description", "Description"),
@@ -314,6 +357,8 @@ const definitions: Record<string, Definition> = {
   batteries: {
     title: "Batteries",
     one: "battery",
+    many: "batteries",
+    rowMeta: (r) => [r.used_in],
     fields: [
       text("name", "Battery name", true),
       note("description", "Description"),
@@ -325,6 +370,7 @@ const definitions: Record<string, Definition> = {
   equipment: {
     title: "Equipment",
     one: "equipment",
+    many: "equipment",
     fields: [text("name", "Equipment name", true), note("description", "Description")],
   },
 };
@@ -358,11 +404,10 @@ const groups: { title: string; entities: string[] }[] = [
   },
 ];
 const weekdayNames = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
-/** Some record types list their related rows from a dedicated route. */
-const optionsPath = (table: string) => (table === "users" ? "/api/users" : `/api/objects/${table}`);
-const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
+/** A related table's rows; Grocy lists users from their own route instead of the object store. */
+const relatedRows = (api: Api, table: string, abort: AbortSignal) =>
+  table === "users" ? getRows(api, routes.users, abort) : api.list(table, abort);
 
-const wide = () => windowSize().width >= 768;
 export function Catalog(p: { api: Api }) {
   const entity = signal("products"),
     picking = signal(false);
@@ -377,14 +422,14 @@ export function Catalog(p: { api: Api }) {
         /* Phone: one row names the current type and opens the same list. */
         <View class="gap-2">
           <Button
-            accessibilityLabel="Record type"
+            accessibilityLabel={t("Record type")}
             selected={picking()}
             onPress={() => picking.set(!picking())}
             class={`min-h-12 px-3 flex-row items-center gap-3 rounded-lg border border-input bg-card active:bg-accent ${focusRing}`}
           >
             <Text class="text-[13px] text-muted-foreground">{t("Record type")}</Text>
             <Text class="flex-1 text-[15px] font-medium text-foreground">
-              {definitions[entity()].title}
+              {t(definitions[entity()].title)}
             </Text>
             <Icon name={picking() ? "chevron-down" : "chevron-right"} size={15} />
           </Button>
@@ -420,7 +465,7 @@ function TypeList(p: {
       <Each of={groups}>
         {(g) => (
           <View class="gap-0.5 px-1 md:px-0">
-            <Text class="px-2.5 pb-1 text-[13px] text-muted-foreground">{g().title}</Text>
+            <Text class="px-2.5 pb-1 text-[13px] text-muted-foreground">{t(g().title)}</Text>
             <Each of={g().entities}>
               {(e) => (
                 <Button
@@ -431,7 +476,7 @@ function TypeList(p: {
                   <Text
                     class={`text-[15px] md:text-sm ${p.value === e() ? "font-medium text-foreground" : "text-ink-soft"}`}
                   >
-                    {definitions[e()].title}
+                    {t(definitions[e()].title)}
                   </Text>
                   {p.checked && p.value === e() ? (
                     <Icon name="check" size={15} tint="foreground" />
@@ -443,25 +488,6 @@ function TypeList(p: {
         )}
       </Each>
     </View>
-  );
-}
-
-/** A square icon button for quiet row actions; 44pt on phones. */
-function RowAction(p: {
-  icon: "pencil" | "trash";
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <Button
-      accessibilityLabel={t(p.label)}
-      disabled={p.disabled}
-      onPress={p.onPress}
-      class={`w-11 h-11 md:w-8 md:h-8 rounded-md items-center justify-center hover:bg-accent active:bg-accent ${focusRing} disabled:opacity-40`}
-    >
-      <Icon name={p.icon} size={15} />
-    </Button>
   );
 }
 
@@ -494,7 +520,7 @@ function FieldControl(p: {
       .filter((r) => p.exclude == null || Number(r.id) !== p.exclude)
       .map((r) => ({
         value: String(r.id),
-        title: String(r.name || r.display_name || r.username || r.id),
+        title: f.relation === "users" ? userName(r) : String(r.name || r.id),
       }));
     return (
       <Choice
@@ -535,7 +561,7 @@ function FieldControl(p: {
         <Each of={p.options}>
           {(u) => (
             <Toggle
-              label={String(u().display_name || u().username || u().id)}
+              label={raw(userName(u()))}
               checked={chosen().includes(String(u().id))}
               onChange={(v) => {
                 const id = String(u().id);
@@ -570,7 +596,7 @@ function FieldControl(p: {
       {f.kind === "multiline" && hasMarkup(p.value) ? (
         <View class="gap-1">
           <Text class="text-[13px] text-muted-foreground">{t("Formatted preview")}</Text>
-          <RichText html={p.value} label={t("%s preview", f.label)} />
+          <RichText html={p.value} label={["%s preview", f.label]} />
         </View>
       ) : null}
     </View>
@@ -579,31 +605,23 @@ function FieldControl(p: {
 
 function Records(p: { api: Api; entity: string }) {
   const definition = definitions[p.entity];
-  const state = remote((s) =>
-    p.api.request<Row[]>(`/api/objects/${p.entity}`, "GET", undefined, s),
-  );
+  const state = remote((s) => p.api.list(p.entity, s));
   const options = remote(async (s) => {
     const tables = [
       ...new Set(definition.fields.map((f) => f.relation).filter((v): v is string => Boolean(v))),
     ];
     const entries = await Promise.all(
-      tables.map(
-        async (name) =>
-          [name, await p.api.request<Row[]>(optionsPath(name), "GET", undefined, s)] as const,
-      ),
+      tables.map(async (name) => [name, await relatedRows(p.api, name, s)] as const),
     );
     return Object.fromEntries(entries);
   });
   const editing = signal(false);
   const draft = signal<Row>({}),
-    id = signal<number | undefined>(undefined),
-    query = signal(""),
-    deleting = signal<number | null>(null);
+    id = signal<number | undefined>(undefined);
   const op = operations(state.refresh);
   function edit(row?: Row) {
     editing.set(true);
     id.set(row ? Number(row.id) : undefined);
-    deleting.set(null);
     draft.set(
       Object.fromEntries(
         definition.fields.map((f) => [
@@ -651,93 +669,64 @@ function Records(p: { api: Api; entity: string }) {
     value == null || value === ""
       ? ""
       : (options.data()?.[table]?.find((r) => String(r.id) === String(value))?.name ?? "");
-  const title = (r: Row): string => {
-    if (p.entity === "quantity_unit_conversions") {
-      const from = related("quantity_units", r.from_qu_id),
-        to = related("quantity_units", r.to_qu_id);
-      if (from && to) return t("%s to %s", from, to);
-    }
-    if (p.entity === "recipes_pos")
-      return related("products", r.product_id) || t("Ingredient %s", r.id);
-    if (p.entity === "recipes_nestings")
-      return related("recipes", r.includes_recipe_id) || t("Included recipe %s", r.id);
-    return (
-      r.name ||
-      r.barcode ||
-      (r.product_id ? t("Product %s", r.product_id) : `${t(definition.title)} ${r.id}`)
-    );
-  };
+  const title = (r: Row): string =>
+    definition.rowTitle?.(r, related) ||
+    r.name ||
+    r.barcode ||
+    (r.product_id ? t("Product %s", r.product_id) : t("Record %s", r.id));
   /** One muted line of what tells records apart, from their own fields. */
-  const meta = (r: Row): string => {
-    const parts: string[] = [];
-    if (p.entity === "products")
-      parts.push(
-        related("locations", r.location_id),
-        related("quantity_units", r.qu_id_stock),
-        related("product_groups", r.product_group_id),
-      );
-    if (p.entity === "locations" && Number(r.is_freezer) === 1) parts.push(t("Freezer"));
-    if (p.entity === "meal_plan_sections" && r.time_info) parts.push(String(r.time_info));
-    if (r.active != null && Number(r.active) === 0) parts.push(t("Inactive"));
-    if (p.entity === "quantity_units" && r.name_plural) parts.push(t("Plural %s", r.name_plural));
-    if (p.entity === "quantity_unit_conversions")
-      parts.push(`× ${r.factor}`, related("products", r.product_id) || t("All products"));
-    if (p.entity === "product_barcodes") parts.push(related("products", r.product_id));
-    if (p.entity === "recipes_pos")
-      parts.push(
-        [r.amount, related("quantity_units", r.qu_id)].filter(Boolean).join(" "),
-        related("recipes", r.recipe_id),
-      );
-    if (p.entity === "recipes_nestings")
-      parts.push(
-        `In ${related("recipes", r.recipe_id) || "recipe"}`,
-        r.servings ? t("%s servings", r.servings) : "",
-      );
-    if (p.entity === "batteries" && r.used_in) parts.push(String(r.used_in));
-    if (r.description) parts.push(plain(r.description));
-    return parts.filter(Boolean).join(" · ");
-  };
-  const visible = () =>
-    (state.data() ?? []).filter((r) =>
-      [title(r), meta(r)].join(" ").toLowerCase().includes(query().trim().toLowerCase()),
-    );
-  const loaded = () => !state.loading() && !state.error();
+  const meta = (r: Row): string =>
+    [
+      ...(definition.rowMeta?.(r, related) ?? []),
+      r.active != null && Number(r.active) === 0 ? t("Inactive") : "",
+      r.description ? plain(r.description) : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
   return (
-    <View class="gap-4">
-      <View class="gap-3 md:flex-row md:items-center md:justify-between">
-        <Subheading
-          title={definition.title}
-          detail={loaded() ? String(state.data()?.length ?? 0) : undefined}
+    <RecordList
+      title={definition.title}
+      of={state}
+      rows={state.data() ?? []}
+      op={op}
+      text={(r) => [title(r), meta(r)].join(" ")}
+      searchLabel="Search records"
+      searchPlaceholder={["Search %s", t(definition.many)]}
+      empty={{
+        title: ["No %s yet", t(definition.many)],
+        detail: ["Add the first %s and it will be listed here.", t(definition.one)],
+      }}
+      noMatch={(q) => ["Nothing in %s matches “%s”.", t(definition.many), q]}
+      addLabel={["Add %s", t(definition.one)]}
+      onAdd={() => edit()}
+      editor={{
+        open: editing(),
+        title: id() == null ? ["New %s", t(definition.one)] : ["Edit %s", t(definition.one)],
+        saveLabel: "Save record",
+        saveDisabled: options.loading() || Boolean(options.error()),
+        onSave: () => void save(),
+        onClose: () => editing.set(false),
+        children: editor(),
+      }}
+      row={(r) => (
+        <ItemRow
+          title={title(r)}
+          meta={meta(r)}
+          busy={op.busy()}
+          onEdit={() => edit(r)}
+          remove={{
+            text: ["Delete %s? This cannot be undone.", title(r)],
+            keep: "Keep record",
+            run: () => op.run(() => p.api.remove(p.entity, r.id), "Record deleted."),
+          }}
         />
-        <View class="flex-row items-center gap-2">
-          <Search
-            label="Search records"
-            placeholder={t("Search %s", definition.title.toLowerCase())}
-            value={query()}
-            onChange={(v) => query.set(v)}
-          />
-          <Action label={t("Add %s", definition.one)} icon="plus" primary onPress={() => edit()} />
-        </View>
-      </View>
-      <Feedback error={op.error()} success={op.success()} />
-      <Panel
-        open={editing()}
-        title={id() == null ? t("New %s", definition.one) : t("Edit %s", definition.one)}
-        onClose={() => editing.set(false)}
-        busy={op.busy()}
-        footer={
-          <View class="gap-2">
-            <Feedback error={op.error()} success="" />
-            <Action
-              label="Save record"
-              primary
-              disabled={op.busy() || options.loading() || Boolean(options.error())}
-              onPress={() => void save()}
-            />
-          </View>
-        }
-      >
-        <LoadState loading={options.loading()} error={options.error()} retry={options.refresh} />
+      )}
+    />
+  );
+  function editor() {
+    return (
+      <View class="gap-5">
+        <LoadState of={options} />
         <Each of={definition.fields.filter((f) => !f.when || f.when(draft()))}>
           {(f) => (
             <View class="gap-3">
@@ -771,86 +760,7 @@ function Records(p: { api: Api; entity: string }) {
             )}
           </Each>
         ) : null}
-      </Panel>
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
-      {loaded() && !state.data()?.length ? (
-        <Empty
-          title={t("No %s yet", definition.title.toLowerCase())}
-          detail={t("Add the first %s and it will be listed here.", definition.one)}
-        />
-      ) : loaded() && !visible().length ? (
-        <Empty
-          title="No matches"
-          detail={t("Nothing in %s matches “%s”.", definition.title.toLowerCase(), query().trim())}
-        >
-          <Action label="Clear search" quiet onPress={() => query.set("")} />
-        </Empty>
-      ) : null}
-      <View class="border-t border-border">
-        <Each of={loaded() ? visible() : []}>
-          {(r) => (
-            <View class="border-b border-border">
-              <View class="flex-row items-center gap-3 min-h-[60px] md:min-h-[52px] py-2 md:pl-3">
-                <View class="flex-1 min-w-0 gap-0.5 md:flex-row md:items-center md:gap-6">
-                  <Text
-                    style={{ numberOfLines: 1 }}
-                    class="text-[15px] md:text-sm font-medium text-foreground md:w-2/5 md:shrink-0"
-                  >
-                    {title(r())}
-                  </Text>
-                  {meta(r()) ? (
-                    <Text
-                      style={{ numberOfLines: 1 }}
-                      class="text-[13px] text-muted-foreground tabular-nums min-w-0 md:flex-1"
-                    >
-                      {meta(r())}
-                    </Text>
-                  ) : null}
-                </View>
-                <View class="flex-row items-center md:gap-0.5">
-                  <RowAction
-                    icon="pencil"
-                    label={t("Edit %s", title(r()))}
-                    disabled={op.busy()}
-                    onPress={() => edit(r())}
-                  />
-                  <RowAction
-                    icon="trash"
-                    label={t("Delete %s", title(r()))}
-                    disabled={op.busy()}
-                    onPress={() => deleting.set(Number(r().id))}
-                  />
-                </View>
-              </View>
-              {deleting() === Number(r().id) ? (
-                <View class="mb-3 md:mx-3 rounded-lg bg-danger-soft px-3 py-2.5 gap-2 md:flex-row md:items-center md:justify-between">
-                  <View class="flex-row items-center gap-2 flex-1 min-w-0">
-                    <Icon name="alert" size={15} tint="destructive" />
-                    <Text role="alert" class="text-sm text-foreground flex-1">
-                      {t("Delete %s? This cannot be undone.", title(r()))}
-                    </Text>
-                  </View>
-                  <View class="flex-row gap-2 justify-end">
-                    <Action label="Keep record" quiet onPress={() => deleting.set(null)} />
-                    <Action
-                      label="Confirm delete"
-                      danger
-                      icon="trash"
-                      disabled={op.busy()}
-                      onPress={() =>
-                        void op.run(async () => {
-                          await p.api.request(`/api/objects/${p.entity}/${r().id}`, "DELETE");
-                          deleting.set(null);
-                        }, "Record deleted.")
-                      }
-                    />
-                  </View>
-                </View>
-              ) : null}
-            </View>
-          )}
-        </Each>
       </View>
-    </View>
-  );
+    );
+  }
 }

@@ -1,40 +1,31 @@
-import { colorScheme, setColorScheme, signal, Storage } from "nsh";
+import { setColorScheme, signal } from "nsh";
+import { recall, remember, storageKeys } from "./storage";
 import { Segments } from "./ui";
 
 /* Light, Dark or System. The tokens live in theme.json (`light` and `dark`). */
-export type Appearance = "System" | "Light" | "Dark";
-const key = "grocy.appearance";
+type Appearance = "System" | "Light" | "Dark";
 const choices: Appearance[] = ["System", "Light", "Dark"];
-export const appearance = signal<Appearance>("System");
+const appearance = signal<Appearance>("System");
 
 /** Maps a stored value to a choice; unknown values mean System. */
-export function readAppearance(value: string | null): Appearance {
+function readAppearance(value: string | null): Appearance {
   return choices.find((c) => c.toLowerCase() === value) ?? "System";
 }
 
-/** Applies a choice at once and remembers it on this device. */
-export function chooseAppearance(choice: Appearance) {
+function apply(choice: Appearance) {
   appearance.set(choice);
   setColorScheme(choice === "System" ? "system" : choice === "Dark" ? "dark" : "light");
-  void Storage.setItem(key, choice.toLowerCase()).catch(() => {});
+}
+/** Applies a choice at once and remembers it on this device. */
+function chooseAppearance(choice: Appearance) {
+  apply(choice);
+  void remember(storageKeys.appearance, choice.toLowerCase());
 }
 
-let restored = false;
-/** Reads the saved choice once; call it when the app starts. */
+/** Applies the saved choice; call it when the app starts. */
 export function restoreAppearance() {
-  if (restored) return;
-  restored = true;
-  void Storage.getItem(key)
-    .then((value) => {
-      const choice = readAppearance(value);
-      appearance.set(choice);
-      setColorScheme(choice === "System" ? "system" : choice === "Dark" ? "dark" : "light");
-    })
-    .catch(() => {});
+  void recall(storageKeys.appearance).then((value) => apply(readAppearance(value)));
 }
-
-/** The scheme in use now, for screens that need to know (`"light"` or `"dark"`). */
-export const activeScheme = colorScheme;
 
 /** A Light / Dark / System control for Settings. */
 export function AppearanceChoice() {

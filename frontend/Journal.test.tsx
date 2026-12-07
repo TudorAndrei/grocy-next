@@ -1,16 +1,13 @@
-import { expect, open, test, type App } from "nsh/test";
-import { network, server } from "./test-fixtures";
+import { expect, test } from "nsh/test";
+import { network, openSignedIn, server } from "./test-fixtures";
 
-const entry = "./App.tsx";
-/** Connect with the development key and open the Journal destination (desktop width). */
-async function start(stubs: Record<string, unknown>): Promise<App> {
-  const app = await open(entry, { network: { ...network, ...stubs } as never, width: 1280 });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
-  await app.press("Journal");
-  return app;
-}
+/** Connects and opens the Journal destination (desktop width). */
+const start = (stubs: Record<string, unknown>) =>
+  openSignedIn({
+    network: { ...network, ...stubs } as never,
+    width: 1280,
+    screen: "Journal",
+  });
 const booking = (id: number, patch: Record<string, unknown>): Record<string, unknown> => ({
   id,
   product_id: 1,

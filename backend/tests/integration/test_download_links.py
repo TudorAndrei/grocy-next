@@ -6,7 +6,6 @@ import time
 import pytest
 
 from grocy.core import download_links
-from grocy.core.config import get_settings
 
 PATH = "/api/v2/products/1/grocycode?download=true"
 
@@ -79,8 +78,8 @@ def test_signed_path_outside_allowlist_is_rejected(client):
     assert client.get(f"/api/stock?download_token={token}").status_code == 401
 
 
-def test_file_and_calendar_links(client, api_headers, tmp_path, monkeypatch):
-    monkeypatch.setattr(get_settings(), "files_root", tmp_path / "files")
+def test_file_and_calendar_links(client, api_headers, tmp_path, configure):
+    configure(files_root=tmp_path / "files")
     name = base64.b64encode(b"manual.txt").decode()
     path = f"/api/files/userfiles/{name}"
     put = client.put(path, headers=api_headers, content=b"Manual")
@@ -96,14 +95,12 @@ def test_unknown_signer_is_rejected(client):
     assert client.get(f"{PATH}&download_token={token}").status_code == 401
 
 
-def test_user_without_permission_cannot_get_a_link(client, user_headers, monkeypatch):
-    headers = user_headers([])
-
-    def deny(request, user_id=None):
-        return "STOCK"
-
-    monkeypatch.setattr("grocy.api.v2.download_links.request_permission", deny)
-    assert issue(client, headers).status_code in {401, 403}
+def test_a_link_needs_the_permission_of_the_linked_path(client, user_headers):
+    # Permission ids: STOCK 7, CHORE_TRACK_EXECUTION 24, MASTER_DATA_EDIT 30 (the link route).
+    denied = issue(client, user_headers([24, 30]))
+    assert denied.status_code == 403, denied.text
+    granted = issue(client, user_headers([7, 30]))
+    assert granted.status_code == 200, granted.text
 
 
 def test_header_auth_is_unaffected(client, api_headers):

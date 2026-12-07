@@ -4,7 +4,6 @@ import json
 import math
 import re
 import sys
-from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from types import FrameType
@@ -13,15 +12,13 @@ from typing import Any
 from fastapi import Request, Response
 
 from grocy.compatibility.sanitizer import clean
-from grocy.core.actor import Actor
+from grocy.core.actor import Actor, PermissionDenied
 from grocy.core.errors import GrocyError
-from grocy.core.time import server_timezone
+from grocy.core.php_values import NUMBER, WHITESPACE, is_numeric, truthy
 
 INT_MIN = -(2**63)
 INT_MAX = 2**63 - 1
-_WHITESPACE = " \t\n\r\v\f"
 _FILTER_WHITESPACE = " \t\r\v\n"
-_NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 _INTEGER = re.compile(r"[+-]?[0-9]+")
 _FILTER_INTEGER = re.compile(r"[+-]?(?:0|[1-9][0-9]*)")
 _DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")
@@ -75,6 +72,28 @@ def argument_error(
     return _argument_error(function, position, name, expected, value, sys._getframe(1))
 
 
+def reject_quoted_array(value: Any) -> None:
+    """PDO::quote takes only strings; LessQL quotes an array value without checking it."""
+    if isinstance(value, (dict, list)):
+        raise _failure(
+            "PDO::quote(): Argument #1 ($string) must be of type string, array given",
+            500,
+            sys._getframe(1),
+        )
+
+
+def column_index_error(*, caught: bool) -> GrocyError:
+    """PDO's error for more bound values than placeholders.
+
+    caught: the Grocy controller catches it and answers 400 with the message only;
+    otherwise it is an uncaught 500 with a trace.
+    """
+    message = "SQLSTATE[HY000]: General error: 25 column index out of range"
+    if caught:
+        return GrocyError(message, code=None)
+    return _failure(message, 500, sys._getframe(1))
+
+
 def type_name(value: Any) -> str:
     if value is None:
         return "null"
@@ -121,6 +140,25 @@ def pdo_parameter(value: Any) -> str | None:
     return php_string(value)
 
 
+def pdo_text(parameter: str | bytes | None) -> Any:
+    """A bound text value as SQLite receives it from PDO: cut at the first NUL byte."""
+    if isinstance(parameter, bytes):
+        return parameter.split(b"\0", 1)[0]
+    return parameter.split("\0", 1)[0] if parameter is not None else None
+
+
+def pdo_bound(value: Any) -> str | None:
+    """A value as LessQL binds it: a bool as 0 or 1, else a PHP string cut at the first NUL."""
+    if isinstance(value, bool):
+        value = int(value)
+    return pdo_text(pdo_parameter(value))
+
+
+def quote_identifier(name: str) -> str:
+    """LessQL's Database::quoteIdentifier for SQLite."""
+    return ".".join("`" + part.replace("`", "``") + "`" for part in name.split("."))
+
+
 def purified(value: Any) -> Any:
     if isinstance(value, (bool, list, dict)):
         return value
@@ -130,7 +168,7 @@ def purified(value: Any) -> Any:
 
 
 def _numeric_prefix(value: str) -> str | None:
-    match = _NUMBER.match(value.lstrip(_WHITESPACE))
+    match = NUMBER.match(value.lstrip(WHITESPACE))
     return None if match is None else match.group()
 
 
@@ -140,14 +178,6 @@ def _number(text: str) -> int | float:
         if INT_MIN <= number <= INT_MAX:
             return number
     return float(text)
-
-
-def is_numeric(value: Any) -> bool:
-    if isinstance(value, bool):
-        return False
-    if isinstance(value, (int, float)):
-        return True
-    return isinstance(value, str) and _NUMBER.fullmatch(value.strip(_WHITESPACE)) is not None
 
 
 def numeric_value(value: Any) -> int | float:
@@ -212,16 +242,6 @@ def filter_bool(value: Any) -> bool:
     return php_string(value).strip(_FILTER_WHITESPACE).lower() in _TRUE
 
 
-def empty(value: Any) -> bool:
-    if isinstance(value, str):
-        return value in ("", "0")
-    return not value
-
-
-def truthy(value: Any) -> bool:
-    return not empty(value)
-
-
 def loose_equals(left: Any, right: Any) -> bool:
     if left is None or right is None:
         other = right if left is None else left
@@ -230,15 +250,22 @@ def loose_equals(left: Any, right: Any) -> bool:
         return truthy(left) == truthy(right)
     if isinstance(left, str) and isinstance(right, str):
         if is_numeric(left) and is_numeric(right):
-            return _number(left.strip(_WHITESPACE)) == _number(right.strip(_WHITESPACE))
+            return _number(left.strip(WHITESPACE)) == _number(right.strip(WHITESPACE))
         return left == right
     if isinstance(left, (int, float)) and isinstance(right, str):
         left, right = right, left
     if isinstance(left, str) and isinstance(right, (int, float)):
         if is_numeric(left):
-            return _number(left.strip(_WHITESPACE)) == right
+            return _number(left.strip(WHITESPACE)) == right
         return left == php_string(right)
     return left == right
+
+
+def loose_key(value: int | float | str) -> int | float | str:
+    """A dictionary key with the same matches as loose_equals for ids and strings."""
+    if isinstance(value, str) and is_numeric(value):
+        return _number(value.strip(WHITESPACE))
+    return value
 
 
 def identical(left: Any, right: Any) -> bool:
@@ -249,11 +276,12 @@ def find(rows: list[dict[str, Any]], key: str, value: Any) -> dict[str, Any] | N
     return next((row for row in rows if loose_equals(row.get(key), value)), None)
 
 
-def php_round(value: Any) -> float:
+def php_round(value: Any, precision: int = 0) -> float:
     number = float(numeric_value(value))
     if not math.isfinite(number):
         return number
-    rounded = float(Decimal(repr(number)).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+    step = Decimal(1).scaleb(-precision)
+    rounded = float(Decimal(repr(number)).quantize(step, rounding=ROUND_HALF_UP))
     return math.copysign(rounded, number) if rounded == 0 else rounded
 
 
@@ -291,24 +319,27 @@ def is_iso_datetime(value: Any) -> bool:
     return _valid_date(year, month, day) and hour < 24 and minute < 60 and second < 60
 
 
-def php_date() -> str:
-    return datetime.now(server_timezone()).strftime("%Y-%m-%d %H:%M:%S")
-
-
 def require_permission(actor: Actor, permission: str, *, caught: bool = False) -> None:
-    if actor.is_admin or permission in actor.permissions:
-        return
-    if caught:
-        raise GrocyError(f"Permission missing: {permission}", code=None)
-    raise _failure(f"Permission missing: {permission}", 403, sys._getframe(1))
+    """Actor.require with Grocy's answer: 400 when the controller catches it, else 403."""
+    try:
+        actor.require(permission)
+    except PermissionDenied as denied:
+        if caught:
+            raise GrocyError(denied.grocy_message, code=None) from None
+        raise _failure(denied.grocy_message, 403, sys._getframe(1)) from None
 
 
 def _reject_constant(name: str) -> Any:
     raise ValueError(name)
 
 
+def has_json_content_type(request: Request) -> bool:
+    """PHP joins repeated Content-Type headers, so only one exact JSON header passes."""
+    return ", ".join(request.headers.getlist("content-type")) == "application/json"
+
+
 async def request_body(request: Request, *, caught: bool = False) -> dict[Any, Any] | None:
-    if ", ".join(request.headers.getlist("content-type")) != "application/json":
+    if not has_json_content_type(request):
         if caught:
             raise GrocyError("Bad Content-Type", code=None)
         raise _failure("Bad Content-Type", 400, sys._getframe(1))

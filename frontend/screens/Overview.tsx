@@ -2,11 +2,13 @@ import { Text, View, type JSX } from "nsh";
 import { Api, type Row } from "../api";
 import { remote, LoadState } from "../data";
 import { dueSoon } from "../settings";
-import { Action, Heading, Note, Subheading, dueDays } from "../ui";
-import { t } from "../i18n";
+import { Action, Heading, Note, Subheading } from "../ui";
+import { t, raw, tn, tr, type Msg } from "../i18n";
+import { flagCount, inStock, routes, stockVolatile } from "../queries";
+import { type BatchMode, type Page } from "../navigation";
 
 /** A large tabular figure over a short muted label; tone only when the figure means trouble. */
-function Figure(p: { value: number; label: string; tone?: "destructive" | "due" }) {
+function Figure(p: { value: number; label: Msg; tone?: "destructive" | "due" }) {
   return (
     <View class="gap-0.5 min-w-[96px]">
       <Text
@@ -14,7 +16,7 @@ function Figure(p: { value: number; label: string; tone?: "destructive" | "due" 
       >
         {String(p.value)}
       </Text>
-      <Text class="text-[13px] text-muted-foreground">{p.label}</Text>
+      <Text class="text-[13px] text-muted-foreground">{tr(p.label)}</Text>
     </View>
   );
 }
@@ -39,52 +41,43 @@ function Section(p: {
 
 export function Overview(p: {
   api: Api;
-  navigate: (page: string) => void;
-  batch: (mode: string) => void;
+  navigate: (page: Page) => void;
+  batch: (mode: BatchMode) => void;
 }) {
   const state = remote(async (s) => {
     const [stock, lists, recipes, volatile] = await Promise.all([
-      p.api.v2("/api/v2/stock/overview", { signal: s }),
-      p.api.v2("/api/v2/shopping-lists", { signal: s }),
-      p.api.request<Row[]>("/api/objects/recipes", "GET", undefined, s),
-      // The server's lists decide the counts; without them the dates on screen do.
-      p.api
-        .request<Row>(`/api/stock/volatile?due_soon_days=${dueSoon("stock")}`, "GET", undefined, s)
-        .catch((e) => {
-          if (s?.aborted) throw e;
-          return null;
-        }),
+      p.api.v2(routes.stockOverview, { signal: s }),
+      p.api.v2(routes.shoppingLists, { signal: s }),
+      p.api.list("recipes", s),
+      stockVolatile(p.api, s),
     ]);
     return { rows: stock.rows as Row[], lists, recipes, volatile };
   });
-  const inStock = () => (state.data()?.rows ?? []).filter((r) => Number(r.amount) > 0);
-  /** Distinct products on one of the server's volatile lists; null when the server gave none. */
-  const listed = (key: string, field = "product_id"): number | null => {
-    const list = state.data()?.volatile?.[key];
-    return Array.isArray(list) ? new Set((list as Row[]).map((r) => r[field])).size : null;
-  };
-  const serverCounts = () => listed("due_products") != null;
-  const overdue = () =>
-    listed("overdue_products") ??
-    inStock().filter((r) => (dueDays(r.best_before_date) ?? 99) < 0).length;
-  const due = () =>
-    listed("due_products") ??
-    inStock().filter((r) => {
-      const days = dueDays(r.best_before_date) ?? 99;
-      return days >= 0 && days <= dueSoon("stock");
-    }).length;
+  const stocked = () => (state.data()?.rows ?? []).filter(inStock);
+  const volatile = () => state.data()?.volatile ?? null;
+  const overdue = () => flagCount(stocked(), volatile(), "overdue");
+  const due = () => flagCount(stocked(), volatile(), "due");
   return (
     <View class="gap-5">
       <View class="gap-1">
         <View class="flex-row items-center min-h-11">
           <Heading
             title="Your household"
-            detail={state.data() ? t("%s products in stock", inStock().length) : undefined}
+            detail={
+              state.data()
+                ? tn(
+                    "%s product in stock",
+                    "%s products in stock",
+                    stocked().length,
+                    stocked().length,
+                  )
+                : undefined
+            }
           />
         </View>
         <Note>{t("A quick look at your groceries and what needs doing.")}</Note>
       </View>
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       {state.data() ? (
         <View class="border-t border-border">
           <Section
@@ -93,32 +86,27 @@ export function Overview(p: {
           >
             <View class="flex-row flex-wrap gap-x-10 gap-y-4">
               <Figure value={overdue()} label="overdue" tone="destructive" />
-              {serverCounts() ? (
-                <Figure
-                  value={listed("expired_products") ?? 0}
-                  label="expired"
-                  tone="destructive"
-                />
+              {volatile() ? (
+                <Figure value={volatile()!.expired.size} label="expired" tone="destructive" />
               ) : null}
               <Figure
                 value={due()}
                 label={
                   dueSoon("stock") === 0
                     ? "due today"
-                    : t(
-                        "due within %s %s",
-                        dueSoon("stock"),
-                        dueSoon("stock") === 1 ? "day" : "days",
+                    : raw(
+                        tn(
+                          "due within %s day",
+                          "due within %s days",
+                          dueSoon("stock"),
+                          dueSoon("stock"),
+                        ),
                       )
                 }
                 tone="due"
               />
-              {serverCounts() ? (
-                <Figure
-                  value={listed("missing_products", "id") ?? 0}
-                  label="below minimum"
-                  tone="due"
-                />
+              {volatile() ? (
+                <Figure value={volatile()!.missing.size} label="below minimum" tone="due" />
               ) : null}
             </View>
             <View class="flex-row flex-wrap gap-2">
@@ -135,10 +123,11 @@ export function Overview(p: {
             }
           >
             <Note>
-              {t(
-                "%s %s for your next trip. Open a list to add items or start in-store mode.",
+              {tn(
+                "%s list for your next trip. Open a list to add items or start in-store mode.",
+                "%s lists for your next trip. Open a list to add items or start in-store mode.",
                 state.data()!.lists.length,
-                state.data()!.lists.length === 1 ? "list" : "lists",
+                state.data()!.lists.length,
               )}
             </Note>
           </Section>

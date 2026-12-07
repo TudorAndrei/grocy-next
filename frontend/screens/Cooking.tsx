@@ -1,9 +1,10 @@
 import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { Api, plain, positive, type Row } from "../api";
-import { remote, operations, Feedback, LoadState } from "../data";
+import { Api, type Row } from "../api";
+import { remote, operations, LoadState } from "../data";
 import { RichText } from "../rich";
-import { Grocycode, Picture, PrintLabel } from "./Media";
+import { Grocycode, Picture } from "../files";
+import { PrintLabel } from "../printing";
 import {
   Action,
   Choice,
@@ -17,49 +18,36 @@ import {
   Search,
   Subheading,
   Tabs,
+  IconButton,
+  focusRing,
+  Feedback,
+} from "../ui";
+import {
   addDays,
   dateISO,
-  type IconName,
-} from "../ui";
-import { formatDate, t, tn } from "../i18n";
-
-const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
+  figure,
+  findUnit,
+  noon,
+  quantity,
+  shortDate,
+  weekday,
+  plain,
+  positive,
+} from "../format";
+import { t, tn, raw } from "../i18n";
+import { getRows } from "../queries";
 
 function monday(day: string) {
-  const date = new Date(day + "T12:00:00");
-  return addDays(day, -((date.getDay() + 6) % 7));
-}
-function at(value: string) {
-  return new Date(value.slice(0, 10) + "T12:00:00");
-}
-function dayMonth(value: string) {
-  return formatDate(at(value), { day: "numeric", month: "short" }, "en-GB");
+  return addDays(day, -((noon(day).getDay() + 6) % 7));
 }
 /** "9–15 Nov", or "30 Nov – 6 Dec" when the week crosses a month. */
 function weekRange(start: string) {
   const end = addDays(start, 6);
   return start.slice(0, 7) === end.slice(0, 7)
-    ? `${at(start).getDate()}–${dayMonth(end)}`
-    : `${dayMonth(start)} – ${dayMonth(end)}`;
+    ? `${noon(start).getDate()}–${shortDate(end)}`
+    : `${shortDate(start)} – ${shortDate(end)}`;
 }
-function count(n: number, one: string, many = one + "s") {
-  const shown = Number(n.toFixed(3));
-  return tn("%s " + one, "%s " + many, n, shown);
-}
-
-/** A quiet square icon button; the label is for assistive tech. */
-function IconButton(p: { icon: IconName; label: string; onPress: () => void; disabled?: boolean }) {
-  return (
-    <Button
-      accessibilityLabel={t(p.label)}
-      onPress={p.onPress}
-      disabled={p.disabled}
-      class={`w-11 h-11 md:w-9 md:h-9 rounded-lg items-center justify-center hover:bg-accent active:bg-accent ${focusRing} disabled:opacity-40`}
-    >
-      <Icon name={p.icon} size={16} />
-    </Button>
-  );
-}
+const servingsText = (n: number) => tn("%s serving", "%s servings", n, figure(n));
 
 const title = (entry: Row) =>
   entry.title || entry.product_details?.product?.name || plain(entry.note_html) || t("Meal");
@@ -87,7 +75,7 @@ export function Meals(p: { api: Api }) {
       p.api.v2("/api/v2/meal-plan/calendar", { search: `?start=${start()}`, signal: s }),
       p.api.v2("/api/v2/recipes/overview", { signal: s }),
       // Without it the list still shows the overview's own counts.
-      p.api.request<Row[]>("/api/recipes/fulfillment", "GET", undefined, s).catch(() => []),
+      getRows(p.api, "/api/recipes/fulfillment", s).catch(() => []),
     ]);
     return { calendar, recipes, fulfillment };
   });
@@ -151,11 +139,9 @@ export function Meals(p: { api: Api }) {
   };
   const events = (value: string): Row[] =>
     state.data()?.calendar.events.filter((r: Row) => r.start === value) ?? [];
-  const unitName = (id: unknown, amount: number) => {
-    const u = (state.data()?.calendar.units ?? []).find((r: Row) => String(r.id) === String(id));
-    if (!u) return "";
-    return String((amount === 1 ? u.name : u.name_plural || u.name) ?? "").toLowerCase();
-  };
+  /** "2 pieces": meal amounts read as running text, so the unit is lower case. */
+  const amountOf = (n: number, unitId: unknown) =>
+    quantity(n, findUnit(state.data()?.calendar.units, unitId)).toLowerCase();
   const sectionName = (entry: Row) =>
     String(
       (state.data()?.calendar.sections ?? []).find(
@@ -166,11 +152,9 @@ export function Meals(p: { api: Api }) {
   // Only show a section column when this week actually uses named sections.
   const hasSections = () => week().some((d) => events(d).some((e) => sectionName(e) !== ""));
   const amount = (entry: Row) => {
-    if (entry.entry?.recipe_id) return count(Number(entry.entry.recipe_servings) || 1, "serving");
-    if (entry.product_details) {
-      const n = Number(entry.entry?.product_amount) || 0;
-      return `${Number(n.toFixed(3))} ${unitName(entry.entry?.product_qu_id, n)}`.trim();
-    }
+    if (entry.entry?.recipe_id) return servingsText(Number(entry.entry.recipe_servings) || 1);
+    if (entry.product_details)
+      return amountOf(Number(entry.entry?.product_amount) || 0, entry.entry?.product_qu_id);
     return t("Note");
   };
   const thisWeek = () => start() === monday(dateISO());
@@ -220,14 +204,9 @@ export function Meals(p: { api: Api }) {
         )}
         <IconButton
           icon="trash"
-          label={t("Remove %s", title(e.entry))}
+          label={["Remove %s", title(e.entry)]}
           disabled={op.busy()}
-          onPress={() =>
-            void op.run(
-              () => p.api.request(`/api/objects/meal_plan/${e.entry.id}`, "DELETE"),
-              "Meal removed.",
-            )
-          }
+          onPress={() => void op.run(() => p.api.remove("meal_plan", e.entry.id), "Meal removed.")}
         />
       </View>
     );
@@ -241,7 +220,7 @@ export function Meals(p: { api: Api }) {
         icon="plus"
         compact
         quiet
-        accessibilityLabel={t("Plan %s", d.value)}
+        accessibilityLabel={["Plan %s", d.value]}
         onPress={() => add(d.value)}
       />
     );
@@ -253,12 +232,12 @@ export function Meals(p: { api: Api }) {
             <Text
               class={`text-[15px] ${today() ? "font-semibold text-foreground" : d.value < dateISO() ? "text-muted-foreground" : "font-medium text-ink-soft"}`}
             >
-              {formatDate(at(d.value), { weekday: "long" }, "en-GB")}
+              {weekday(d.value)}
             </Text>
             <Text
               class={`text-[13px] tabular-nums ${today() ? "text-foreground" : "text-muted-foreground"}`}
             >
-              {dayMonth(d.value)}
+              {shortDate(d.value)}
             </Text>
           </View>
           <View class="md:hidden">{addAction()}</View>
@@ -294,7 +273,7 @@ export function Meals(p: { api: Api }) {
               detail="Recipes you add in Settings appear here, sorted by what you can cook now."
             />
           ) : (
-            <Empty title={t("No recipes match “%s”", query())} detail="Try a shorter name.">
+            <Empty title={["No recipes match “%s”", query()]} detail="Try a shorter name.">
               <Action label="Clear search" quiet onPress={() => query.set("")} />
             </Empty>
           )
@@ -313,7 +292,7 @@ export function Meals(p: { api: Api }) {
                   style={{ numberOfLines: 1 }}
                   class="md:hidden text-[13px] text-muted-foreground"
                 >
-                  {[count(Number(r().desired_servings) || 1, "serving"), products(r())]
+                  {[servingsText(Number(r().desired_servings) || 1), products(r())]
                     .filter(Boolean)
                     .join(" · ")}
                 </Text>
@@ -372,7 +351,7 @@ export function Meals(p: { api: Api }) {
                     </Text>
                   </View>
                   <Text class="text-[15px] tabular-nums text-foreground">
-                    {`${Number(scaled(i()).toFixed(3))} ${unitName(i().qu_id, scaled(i()))}`.trim()}
+                    {amountOf(scaled(i()), i().qu_id)}
                   </Text>
                 </View>
               )}
@@ -398,7 +377,7 @@ export function Meals(p: { api: Api }) {
             tab() === "Week"
               ? weekRange(start())
               : state.data()
-                ? count(recipeTotal(), "recipe")
+                ? tn("%s recipe", "%s recipes", recipeTotal(), recipeTotal())
                 : undefined
           }
         />
@@ -437,11 +416,7 @@ export function Meals(p: { api: Api }) {
           </View>
         )}
       </View>
-      <LoadState
-        loading={state.loading() && !state.data()}
-        error={state.error()}
-        retry={state.refresh}
-      />
+      <LoadState of={state} keep />
       <Feedback error={op.error()} success={op.success()} />
       {!state.data() ? null : tab() === "Week" ? (
         <View class={`border-t border-border ${state.loading() ? "opacity-60" : ""}`}>
@@ -513,7 +488,7 @@ export function Meals(p: { api: Api }) {
       </Panel>
       <Panel
         open={detailOpen()}
-        title={detail()?.cards?.[0]?.name ?? t("Recipe")}
+        title={detail()?.cards?.[0]?.name ? raw(detail()!.cards[0].name) : "Recipe"}
         onClose={() => detailOpen.set(false)}
         busy={op.busy()}
         footer={
@@ -526,7 +501,7 @@ export function Meals(p: { api: Api }) {
               </View>
             ) : (
               <Action
-                label={confirm() ? t("Confirm cooking") : t("Cook")}
+                label={confirm() ? "Confirm cooking" : "Cook"}
                 icon={confirm() ? "check" : "utensils"}
                 primary
                 disabled={op.busy()}
@@ -539,10 +514,15 @@ export function Meals(p: { api: Api }) {
                     .run(
                       () =>
                         meal()
-                          ? p.api.post(`/api/v2/meal-plan/${meal()!.id}/consume`)
-                          : p.api.post(
-                              `/api/v2/recipes/${detail()!.recipe_id}/consume?servings=${positive(cookServings())}`,
-                            ),
+                          ? p.api.v2("/api/v2/meal-plan/{entry_id}/consume", {
+                              method: "post",
+                              params: { entry_id: meal()!.id },
+                            })
+                          : p.api.v2("/api/v2/recipes/{recipe_id}/consume", {
+                              method: "post",
+                              params: { recipe_id: detail()!.recipe_id },
+                              search: `?servings=${positive(cookServings())}`,
+                            }),
                       "Ingredients consumed.",
                     )
                     .then((ok) => {
@@ -558,8 +538,13 @@ export function Meals(p: { api: Api }) {
               onPress={() =>
                 void op.run(
                   () =>
-                    p.api.post(
-                      `/api/v2/recipes/${detail()!.recipe_id}/add-not-fulfilled-products-to-shoppinglist?servings=${positive(cookServings())}`,
+                    p.api.v2(
+                      "/api/v2/recipes/{recipe_id}/add-not-fulfilled-products-to-shoppinglist",
+                      {
+                        method: "post",
+                        params: { recipe_id: detail()!.recipe_id },
+                        search: `?servings=${positive(cookServings())}`,
+                      },
                     ),
                   "Missing ingredients added to shopping.",
                 )
@@ -580,8 +565,8 @@ export function Meals(p: { api: Api }) {
                 file={detail()?.cards?.[0]?.picture_file_name}
                 onChange={() => void state.refresh()}
               />
-              <PrintLabel api={p.api} path={`/api/recipes/${id()}/printlabel`} quiet />
-              <Grocycode api={p.api} path={`/api/v2/recipes/${id()}/grocycode`} />
+              <PrintLabel api={p.api} kind="recipes" id={id()} quiet />
+              <Grocycode api={p.api} kind="recipes" id={id()} />
               <Action
                 label="Copy recipe"
                 icon="plus"
@@ -590,7 +575,7 @@ export function Meals(p: { api: Api }) {
                 onPress={() =>
                   void op
                     .run(async () => {
-                      await p.api.post(`/api/recipes/${id()}/copy`);
+                      await p.api.request(`/api/recipes/${id()}/copy`, "POST");
                     }, "Recipe copied.")
                     .then((ok) => {
                       if (ok) {
@@ -627,12 +612,8 @@ export function Meals(p: { api: Api }) {
           <Note>
             {t(
               "Planned for %s · %s",
-              formatDate(
-                at(meal()!.start),
-                { weekday: "long", day: "numeric", month: "short" },
-                "en-GB",
-              ),
-              count(Number(cookServings()) || 1, "serving"),
+              weekday(meal()!.start, true),
+              servingsText(Number(cookServings()) || 1),
             )}
           </Note>
         )}

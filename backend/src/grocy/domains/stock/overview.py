@@ -4,14 +4,15 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.compatibility.php import find, loose_equals, php_string, truthy
+from grocy.compatibility.php import php_string
 from grocy.compatibility.sanitizer import render_html
-from grocy.core.config import get_settings
-from grocy.db.compatibility_views import configure_compatibility_queries
+from grocy.core.php_values import truthy
+from grocy.domains.custom_data import service as custom_data
+from grocy.domains.products import lookups
 from grocy.domains.stock.journal import JournalChoice
 from grocy.domains.stock.quantity_label import catalog_quantity_label, quantity_label
-from grocy.domains.system.service import localization
-from grocy.domains.users.service import UsersService
+from grocy.domains.system.localization import localization
+from grocy.domains.users import settings as user_settings
 
 
 class OverviewRow(BaseModel):
@@ -39,37 +40,25 @@ class OverviewView(BaseModel):
 
 
 async def overview_view(session: AsyncSession, user_id: int, locale: str) -> OverviewView:
-    await configure_compatibility_queries(session)
-    show_all = await UsersService(session).setting(
-        user_id, "stock_overview_show_all_out_of_stock_products"
+    show_all = await user_settings.setting(
+        session, user_id, "stock_overview_show_all_out_of_stock_products"
     )
     where = "1=1" if truthy(show_all) else "is_in_stock_or_below_min_stock=1"
     result = await session.execute(
         text(f"SELECT * FROM uihelper_stock_current_overview WHERE {where}")
     )
     rows = [dict(row) for row in result.mappings()]
-    catalog = localization(locale, get_settings().mode)
+    catalog = localization(locale)
     units = (
         (await session.execute(text("SELECT * FROM quantity_units WHERE active=1")))
         .mappings()
         .all()
     )
     by_name = {unit["name"]: unit for unit in units}
-    value_rows = await session.execute(
-        text(
-            "SELECT * FROM userfield_values_resolved WHERE entity='products' "
-            "ORDER BY name COLLATE NOCASE"
-        )
-    )
-    values = [dict(value) for value in value_rows.mappings()]
-    field_names = list(
-        await session.scalars(
-            text(
-                "SELECT name FROM userfields WHERE entity='products' "
-                "ORDER BY sort_number,name COLLATE NOCASE"
-            )
-        )
-    )
+    values = await custom_data.values_by_object(session, "products")
+    field_names = [
+        field["name"] for field in await custom_data.fields(session, "products", columns="name")
+    ]
     for row in rows:
         row["number_text"] = {
             key: php_string(value)
@@ -100,20 +89,10 @@ async def overview_view(session: AsyncSession, user_id: int, locale: str) -> Ove
             else ""
         )
         row["product_description"] = render_html(row["product_description"] or "")
-        product_values = [
-            value for value in values if loose_equals(value["object_id"], row["product_id"])
-        ]
-        row["product_values"] = {
-            name: value["value"]
-            for name in field_names
-            if (value := find(product_values, "name", name)) is not None
-        }
+        row["product_values"] = values.for_fields(row["product_id"], field_names)
 
-    async def choices(table: str) -> list[JournalChoice]:
-        result = await session.execute(
-            text(f"SELECT id,name FROM {table} WHERE active=1 ORDER BY name COLLATE NOCASE")
-        )
-        return [JournalChoice(**row) for row in result.mappings()]
+    async def choices(table: lookups.ChoiceTable) -> list[JournalChoice]:
+        return [JournalChoice(**row) for row in await lookups.active_choices(session, table)]
 
     locations = await choices("locations")
     names = {location.id: location.name for location in locations}
@@ -131,8 +110,10 @@ async def overview_view(session: AsyncSession, user_id: int, locale: str) -> Ove
         locations=locations,
         product_groups=await choices("product_groups"),
         show_shopping_icon=truthy(
-            await UsersService(session).setting(
-                user_id, "show_icon_on_stock_overview_page_when_product_is_on_shopping_list"
+            await user_settings.setting(
+                session,
+                user_id,
+                "show_icon_on_stock_overview_page_when_product_is_on_shopping_list",
             )
         ),
     )

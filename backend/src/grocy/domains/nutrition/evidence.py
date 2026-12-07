@@ -5,6 +5,8 @@ from __future__ import annotations
 import io
 import re
 import uuid
+from collections.abc import Iterable
+from functools import partial
 from pathlib import Path
 
 from sqlalchemy import delete, select, update
@@ -12,7 +14,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from grocy.core.actor import Actor
-from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.db.models.nutrition import (
     NutritionEvidence,
@@ -20,6 +21,8 @@ from grocy.db.models.nutrition import (
     NutritionRevision,
     ProductNutrition,
 )
+from grocy.db.transaction_effects import on_commit, on_rollback
+from grocy.domains.files.storage import NUTRITION_GROUP, group_directory
 from grocy.domains.nutrition.schemas import (
     NutritionEvidenceView,
     NutritionProposeRequest,
@@ -27,13 +30,12 @@ from grocy.domains.nutrition.schemas import (
     SourceType,
 )
 
-EVIDENCE_GROUP = "nutrition"
 _IMAGE_EXTENSIONS = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp", "GIF": ".gif"}
 _STORED_NAME = re.compile(r"^[A-Za-z0-9_-]+\.[A-Za-z0-9]+$")
 
 
 def evidence_directory() -> Path:
-    return get_settings().active_files_root() / EVIDENCE_GROUP
+    return group_directory(NUTRITION_GROUP)
 
 
 def stored_file_path(photo_path: str | None) -> Path | None:
@@ -41,7 +43,7 @@ def stored_file_path(photo_path: str | None) -> Path | None:
     if not photo_path:
         return None
     group, _, name = photo_path.partition("/")
-    if group != EVIDENCE_GROUP or _STORED_NAME.fullmatch(name) is None:
+    if group != NUTRITION_GROUP or _STORED_NAME.fullmatch(name) is None:
         return None
     directory = evidence_directory().resolve()
     path = (directory / name).resolve()
@@ -73,15 +75,24 @@ def _write_file(path: Path, data: bytes) -> None:
     path.write_bytes(data)
 
 
+async def delete_unreferenced_files(
+    session: AsyncSession, photo_paths: Iterable[str | None]
+) -> None:
+    """Delete stored files that no evidence row names, after the transaction commits."""
+    for photo_path in {photo_path for photo_path in photo_paths if photo_path}:
+        path = stored_file_path(photo_path)
+        if path is None:
+            continue
+        shared = await session.scalar(
+            select(NutritionEvidence.id).where(NutritionEvidence.photo_path == photo_path).limit(1)
+        )
+        if shared is None:
+            on_commit(session, partial(path.unlink, missing_ok=True))
+
+
 class EvidenceService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
-
-    @staticmethod
-    def file_url(product_id: int, evidence_id: int, photo_path: str | None) -> str | None:
-        if stored_file_path(photo_path) is None:
-            return None
-        return f"/api/v2/products/{product_id}/nutrition/evidence/{evidence_id}/file"
 
     def _view(self, row: NutritionEvidence, nutrition: ProductNutrition) -> NutritionEvidenceView:
         return NutritionEvidenceView(
@@ -92,7 +103,7 @@ class EvidenceService:
             source_type=row.source_type,
             photo_path=row.photo_path,
             external_url=row.external_url,
-            file_url=self.file_url(nutrition.product_id, row.id, row.photo_path),
+            file_url=None,
             barcode=row.barcode,
             notes=row.notes,
             contributor_id=row.contributor_id,
@@ -138,36 +149,6 @@ class EvidenceService:
         source = NutritionProposeRequest.model_validate_json(row.payload_json).source
         return [source] if source.photo_path or source.external_url else []
 
-    async def attach(
-        self,
-        actor: Actor,
-        product_id: int,
-        *,
-        source_type: str,
-        photo_path: str | None = None,
-        external_url: str | None = None,
-        barcode: str | None = None,
-        notes: str | None = None,
-    ) -> NutritionEvidenceView | None:
-        """Attach evidence to the current nutrition revision; None means no record exists."""
-        row = await self._current_row(product_id, barcode)
-        if row is None:
-            return None
-        evidence = NutritionEvidence(
-            nutrition_id=row.id,
-            revision=row.revision,
-            source_type=source_type,
-            photo_path=photo_path,
-            external_url=external_url,
-            barcode=barcode,
-            notes=notes,
-            contributor_id=actor.user_id,
-        )
-        self.session.add(evidence)
-        await self.session.commit()
-        await self.session.refresh(evidence)
-        return self._view(evidence, row)
-
     async def attach_reference(
         self,
         actor: Actor,
@@ -199,7 +180,7 @@ class EvidenceService:
                 status_code=422,
                 code="invalid_evidence",
             )
-        return await self._attach_or_fail(
+        return await self._attach(
             actor,
             product_id,
             source_type=source_type,
@@ -227,39 +208,50 @@ class EvidenceService:
         extension = await run_in_threadpool(_detect_extension, data)
         name = f"{uuid.uuid4().hex}{extension}"
         path = evidence_directory() / name
+        on_rollback(self.session, partial(path.unlink, missing_ok=True))
         await run_in_threadpool(_write_file, path, data)
-        try:
-            return await self._attach_or_fail(
-                actor,
-                product_id,
-                source_type=source_type,
-                photo_path=f"{EVIDENCE_GROUP}/{name}",
-                barcode=barcode,
-                notes=notes,
-            )
-        except Exception:
-            path.unlink(missing_ok=True)
-            raise
+        return await self._attach(
+            actor,
+            product_id,
+            source_type=source_type,
+            photo_path=f"{NUTRITION_GROUP}/{name}",
+            barcode=barcode,
+            notes=notes,
+        )
 
-    async def _attach_or_fail(
+    async def _attach(
         self,
         actor: Actor,
         product_id: int,
-        **values: str | None,
+        *,
+        source_type: str,
+        photo_path: str | None = None,
+        external_url: str | None = None,
+        barcode: str | None = None,
+        notes: str | None = None,
     ) -> NutritionEvidenceView:
-        view = await self.attach(
-            actor,
-            product_id,
-            source_type=values.pop("source_type") or SourceType.PACKAGING_LABEL.value,
-            **values,
-        )
-        if view is None:
+        """Attach evidence to the current nutrition revision."""
+        row = await self._current_row(product_id, barcode)
+        if row is None:
             from grocy.db.models.catalog import Product
 
             if await self.session.get(Product, product_id) is None:
                 raise NotFoundError(f"Product {product_id} not found")
             raise NotFoundError(f"No nutrition record for product {product_id}")
-        return view
+        evidence = NutritionEvidence(
+            nutrition_id=row.id,
+            revision=row.revision,
+            source_type=source_type,
+            photo_path=photo_path,
+            external_url=external_url,
+            barcode=barcode,
+            notes=notes,
+            contributor_id=actor.user_id,
+        )
+        self.session.add(evidence)
+        await self.session.flush()
+        await self.session.refresh(evidence)
+        return self._view(evidence, row)
 
     @staticmethod
     def _check_source_type(source_type: str) -> None:
@@ -305,12 +297,5 @@ class EvidenceService:
         await self.session.execute(
             delete(NutritionEvidence).where(NutritionEvidence.id == evidence_id)
         )
-        await self.session.commit()
-        path = stored_file_path(photo_path)
-        if path is None:
-            return
-        shared = await self.session.scalar(
-            select(NutritionEvidence.id).where(NutritionEvidence.photo_path == photo_path).limit(1)
-        )
-        if shared is None:
-            path.unlink(missing_ok=True)
+        await self.session.flush()
+        await delete_unreferenced_files(self.session, [photo_path])

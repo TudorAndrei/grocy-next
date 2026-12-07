@@ -1,27 +1,13 @@
 import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { type Row } from "../api";
+import { focusInset } from "../ui";
 import { dueSoon } from "../settings";
-import { addDays, dateISO, shortDate } from "../ui";
-import { t, tn } from "../i18n";
+import { addDays, dateISO, dueLevel, relativeDays, shortDate } from "../format";
+import { t, tr, type Msg } from "../i18n";
 
 /** A dated, in-stock product placed on the freshness ruler. */
 export type RulerItem = { id: string; name: string; days: number; row: Row };
-
-/** "in 2 days", "3 days ago", "today", "in 2 months". */
-export function relativeDays(days: number): string {
-  if (days === 0) return t("today");
-  if (days === 1) return t("tomorrow");
-  if (days === -1) return t("yesterday");
-  const a = Math.abs(days);
-  const span =
-    a < 45
-      ? tn("%s day", "%s days", a, a)
-      : a < 730
-        ? tn("%s month", "%s months", Math.round(a / 30.4), Math.round(a / 30.4))
-        : tn("%s year", "%s years", Math.round(a / 365), Math.round(a / 365));
-  return days < 0 ? t("%s ago", span) : t("in %s", span);
-}
 
 const LANE = 22; // height of one label row
 const AXIS = 22; // room under the axis for the date labels
@@ -70,8 +56,10 @@ function place(items: RulerItem[], span: number, width: number): Placed[] {
  * product hangs from its best-before day; overdue ones sit in a pale red zone
  * left of today, later ones collapse into a dashed zone at the right edge.
  */
-const tone = (days: number) =>
-  days < 0 ? "destructive" : days <= dueSoon("stock") ? "due" : "foreground";
+const tones = { overdue: "destructive", soon: "due", later: "foreground" } as const;
+const tone = (days: number) => tones[dueLevel(days, dueSoon("stock")) ?? "later"];
+/** Overdue or due soon: the marks drawn in the due colour. */
+const near = (days: number) => dueLevel(days, dueSoon("stock")) !== "later";
 export function Ruler(p: {
   items: RulerItem[];
   span: number;
@@ -107,7 +95,11 @@ export function Ruler(p: {
   const area = () => Math.max(lanes() * LANE + 16, later().length ? (p.compact ? 52 : 92) : 44);
   const weeks = () => Array.from({ length: Math.floor(p.span / 7) }, (_, i) => (i + 1) * 7);
   const ticks = () => Array.from({ length: p.span + 1 }, (_, i) => i);
-  const label = (item: RulerItem) => t("%s, best before %s", item.name, relativeDays(item.days));
+  const label = (item: RulerItem): Msg => [
+    "%s, best before %s",
+    item.name,
+    relativeDays(item.days),
+  ];
   return (
     <View
       accessibilityLabel={t("Best-before dates over the next %s days", p.span)}
@@ -125,9 +117,7 @@ export function Ruler(p: {
         )}
       </View>
       <View class="relative flex-row" style={{ height: area() + AXIS }}>
-        {/* the axis spans the whole track */}
         <View class="absolute left-0 right-0 h-px bg-input" style={{ bottom: AXIS }} />
-        {/* overdue zone, left of today */}
         <View class="relative" style={{ width: pastWidth() }}>
           {overdue().length ? (
             <View
@@ -179,7 +169,6 @@ export function Ruler(p: {
             )}
           </Each>
         </View>
-        {/* the window: today to today + span */}
         <View
           class={`relative flex-1 min-w-0 ${later().length ? "" : "mr-5"}`}
           onLayout={({ bounds }) => measured.set(bounds.size.width)}
@@ -216,7 +205,7 @@ export function Ruler(p: {
           <Each of={markers()} key={(m: Placed) => m.id}>
             {(m) => (
               <View
-                class={`absolute w-px ${m().days <= dueSoon("stock") ? "bg-due-mark/50" : "bg-input"}`}
+                class={`absolute w-px ${near(m().days) ? "bg-due-mark/50" : "bg-input"}`}
                 style={{
                   left: `${m().pct}%`,
                   top: m().lane * LANE + 18,
@@ -228,7 +217,7 @@ export function Ruler(p: {
           <Each of={markers()} key={(m: Placed) => m.id}>
             {(m) => (
               <View
-                class={`absolute w-[7px] h-[7px] -translate-x-1/2 rounded-full ring-2 ring-card ${m().days <= dueSoon("stock") ? "bg-due-mark" : "bg-foreground"}`}
+                class={`absolute w-[7px] h-[7px] -translate-x-1/2 rounded-full ring-2 ring-card ${near(m().days) ? "bg-due-mark" : "bg-foreground"}`}
                 style={{ left: `${m().pct}%`, bottom: AXIS - 3 }}
               />
             )}
@@ -250,7 +239,6 @@ export function Ruler(p: {
             )}
           </Each>
         </View>
-        {/* everything dated beyond the window */}
         {later().length ? (
           <View
             class={`ml-3 border-l border-dashed border-input justify-end gap-0.5 pb-1.5 ${p.compact ? "w-12 pl-2 items-end" : "w-36 pl-3.5"}`}
@@ -287,7 +275,7 @@ export function Ruler(p: {
 
 /** A product name hanging from the ruler; pressing it opens the product. */
 function Marker(p: {
-  label: string;
+  label: Msg;
   name: string;
   tone: "destructive" | "due" | "foreground";
   flip?: boolean;
@@ -306,9 +294,9 @@ function Marker(p: {
   }[p.tone];
   return (
     <Button
-      accessibilityLabel={t(p.label)}
+      accessibilityLabel={tr(p.label)}
       onPress={p.onPress}
-      class={`absolute h-[18px] items-center gap-1.5 rounded-[3px] hover:bg-accent focus:outline-2 focus:outline-ring ${p.flip ? "flex-row-reverse" : "flex-row"}`}
+      class={`absolute h-[18px] items-center gap-1.5 rounded-[3px] hover:bg-accent ${focusInset} ${p.flip ? "flex-row-reverse" : "flex-row"}`}
       style={p.style}
     >
       <View class={`w-px h-2.5 ${tick}`} />

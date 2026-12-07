@@ -1,12 +1,10 @@
 """Run each compatibility request in PHP's HTTP SAPI with a private SQL channel."""
 
 import asyncio
-import base64
 import json
 import os
 import secrets
 import socket
-from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,8 +14,15 @@ import httpx
 from starlette.requests import ClientDisconnect
 from starlette.types import Receive, Scope, Send
 
-from grocy.compatibility.purifier import InputPurifier
-from grocy.compatibility.values import decode_value, encode_value
+from grocy.compatibility.php_worker import (
+    ControlChannel,
+    StatementExecutor,
+    action_fields,
+    drain_stderr,
+    encode_headers,
+    runtime_version,
+    stop_process,
+)
 from grocy.core.errors import GrocyError
 from grocy.core.time import server_timezone
 
@@ -41,19 +46,24 @@ class NativeHttpRequests:
         await asyncio.gather(*(runtime.close() for runtime in list(self.active)))
 
 
-class NativeHttpRuntime(InputPurifier):
+class NativeHttpRuntime:
+    """One request in PHP's built-in HTTP server, with a control socket for its SQL."""
+
     def __init__(self, owner: NativeHttpRequests, scope: Scope, receive: Receive, send: Send):
-        super().__init__(owner.executable, user_id=None, datapath=owner.datapath)
         self.owner, self.scope, self.receive, self.send = owner, scope, receive, send
+        self.executable = owner.executable
+        self.php_version = ""
+        self._lock = asyncio.Lock()
+        self._process: asyncio.subprocess.Process | None = None
+        self._stderr: asyncio.Task[None] | None = None
+        self._channel = ControlChannel("PHP HTTP worker", self._send_line, self._read)
         self._directory: TemporaryDirectory[str] | None = None
         self._reader: asyncio.StreamReader | None = None
         self._writer: asyncio.StreamWriter | None = None
         self._client: httpx.AsyncClient | None = None
         self._pump: asyncio.Task[None] | None = None
-        self._function_lock = asyncio.Lock()
         self._closing = False
         self.sent = False
-        self._function_sequence = 0
         self._control_buffer = bytearray()
 
     async def _upload(self, path: Path):
@@ -133,7 +143,7 @@ class NativeHttpRuntime(InputPurifier):
             stderr=asyncio.subprocess.PIPE,
             env=environment,
         )
-        self._stderr = asyncio.create_task(self._drain_stderr(self._process))
+        self._stderr = asyncio.create_task(drain_stderr(self._process))
         try:
             async with asyncio.timeout(10):
                 while True:
@@ -186,10 +196,7 @@ class NativeHttpRuntime(InputPurifier):
                     raise NativeHttpTerminal()
                 channel, _address = accept.result()
                 self._reader, self._writer = await asyncio.open_connection(sock=channel)
-                hello = await self._read()
-                if not hello.get("ready") or hello.get("version") != "4.18.0":
-                    raise RuntimeError(hello.get("error", "The PHP HTTP worker did not initialize"))
-                self.php_version = hello["php_version"]
+                self.php_version = runtime_version(await self._read(), "PHP HTTP worker")
         finally:
             listener.close()
 
@@ -207,9 +214,9 @@ class NativeHttpRuntime(InputPurifier):
                 raise NativeHttpTerminal()
             self._control_buffer.extend(chunk)
 
-    async def _write(self, value: dict[str, Any]) -> None:
+    async def _send_line(self, line: bytes) -> None:
         assert self._writer is not None
-        self._writer.write(json.dumps(value, separators=(",", ":")).encode() + b"\n")
+        self._writer.write(line)
         await self._writer.drain()
 
     async def _request(
@@ -217,25 +224,12 @@ class NativeHttpRuntime(InputPurifier):
         body: bytes,
         fields: dict[str, Any],
         *,
-        execute: Callable[[dict[str, Any]], Awaitable[dict[str, Any]]] | None = None,
+        execute: StatementExecutor | None = None,
     ) -> Any:
         async with self._lock:
             try:
                 await self._start()
-                self._sequence += 1
-                await self._write(
-                    {"id": self._sequence, "json": base64.b64encode(body).decode(), **fields}
-                )
-                while True:
-                    response = await self._read()
-                    if response.get("id") != self._sequence or response.get("ok") is not True:
-                        raise RuntimeError("The PHP HTTP worker rejected a control message")
-                    if "query" not in response:
-                        return response["body"]
-                    if execute is None:
-                        raise RuntimeError("The PHP HTTP worker requested an unexpected SQL query")
-                    result = await execute(response["query"])
-                    await self._write({"id": self._sequence, "resume": result})
+                return await self._channel.exchange(self._channel.message(body, fields), execute)
             except (
                 OSError,
                 RuntimeError,
@@ -248,7 +242,44 @@ class NativeHttpRuntime(InputPurifier):
                     failure = self._pump.exception()
                     if isinstance(failure, ClientDisconnect):
                         raise failure from error
-                raise GrocyError("Input purifier is unavailable", status_code=503) from error
+                raise GrocyError("The PHP HTTP worker is unavailable", status_code=503) from error
+
+    async def native_action(
+        self,
+        *,
+        route: str,
+        object_id: str,
+        user_id: int,
+        method: str,
+        body: bytes,
+        content_type: str | None,
+        query_string: bytes,
+        uri: str,
+        headers: list[tuple[bytes, bytes]],
+        default_permissions: list[str],
+        datapath: Path,
+        configuration: dict[str, Any],
+        execute: StatementExecutor,
+        arguments: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        """Run an action in this request's worker, which already holds the request context."""
+        return await self._request(
+            body,
+            action_fields(
+                route=route,
+                object_id=object_id,
+                user_id=user_id,
+                method=method,
+                content_type=content_type,
+                query_string=query_string,
+                uri=uri,
+                headers=headers,
+                default_permissions=default_permissions,
+                configuration=configuration,
+                arguments=arguments,
+            ),
+            execute=execute,
+        )
 
     async def request_context(self, **arguments: Any) -> dict[str, Any]:
         headers = arguments.pop("headers")
@@ -258,34 +289,11 @@ class NativeHttpRuntime(InputPurifier):
             {
                 "operation": "context",
                 **arguments,
-                "headers": [
-                    [base64.b64encode(name).decode(), base64.b64encode(value).decode()]
-                    for name, value in headers
-                ],
+                "headers": encode_headers(headers),
                 "client": self.scope.get("client"),
             },
             execute=execute,
         )
-
-    async def sqlite_function(self, name: str, arguments: tuple) -> dict[str, Any]:
-        async with self._function_lock:
-            self._function_sequence += 1
-            identity = -self._function_sequence
-            await self._write(
-                {
-                    "id": identity,
-                    "operation": "sqlite_function",
-                    "name": name,
-                    "arguments": [encode_value(value) for value in arguments],
-                }
-            )
-            response = await self._read()
-            if response.get("id") != identity or response.get("ok") is not True:
-                raise RuntimeError("The PHP SQL function reply is invalid")
-            result = response["body"]
-            if "value" in result:
-                result["value"] = decode_value(result["value"])
-            return result
 
     async def emit(self, status: int, headers: list[tuple[bytes, bytes]], body: bytes) -> None:
         await self._request(
@@ -293,11 +301,9 @@ class NativeHttpRuntime(InputPurifier):
             {
                 "operation": "http_emit",
                 "status": status,
-                "headers": [
-                    [base64.b64encode(name).decode(), base64.b64encode(value).decode()]
-                    for name, value in headers
-                    if name.lower() != b"content-length"
-                ],
+                "headers": encode_headers(
+                    (name, value) for name, value in headers if name.lower() != b"content-length"
+                ),
             },
         )
 
@@ -320,7 +326,9 @@ class NativeHttpRuntime(InputPurifier):
                 await self._writer.wait_closed()
         if self._client is not None:
             await self._client.aclose()
-        await super()._stop()
+        process, self._process = self._process, None
+        stderr, self._stderr = self._stderr, None
+        await stop_process(process, stderr)
         if self._directory is not None:
             self._directory.cleanup()
         self.owner.active.discard(self)

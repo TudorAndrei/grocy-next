@@ -1,5 +1,18 @@
 from dataclasses import dataclass
 
+from grocy.core.errors import GrocyError
+
+
+class PermissionDenied(GrocyError):
+    def __init__(self, permission: str) -> None:
+        super().__init__("Permission denied", status_code=403, code="forbidden")
+        self.permission = permission
+
+    @property
+    def grocy_message(self) -> str:
+        """The text of Grocy's PermissionMissingException."""
+        return f"Permission missing: {self.permission}"
+
 
 @dataclass(frozen=True, slots=True)
 class Actor:
@@ -10,7 +23,6 @@ class Actor:
     permissions: frozenset[str] = frozenset()
 
     def require(self, permission: str) -> None:
-        from grocy.core.errors import GrocyError
-
+        """Pass for an empty permission, an administrator, or a granted permission."""
         if permission and not self.is_admin and permission not in self.permissions:
-            raise GrocyError("Permission denied", status_code=403, code="forbidden")
+            raise PermissionDenied(permission)

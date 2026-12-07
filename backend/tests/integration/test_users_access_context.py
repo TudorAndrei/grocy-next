@@ -4,14 +4,14 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from grocy.core.config import clear_settings_cache, get_settings
+from grocy.core.config import clear_settings_cache
 from grocy.db.session import get_session_factory, reset_engine
 from grocy.main import create_app
 
 
 @pytest.fixture
-def reader(client, api_headers, monkeypatch):
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+def reader(client, api_headers, configure):
+    configure(default_permissions=[])
     response = client.post(
         "/api/users",
         headers=api_headers,
@@ -243,7 +243,7 @@ def test_selected_user_fields_use_canonical_text_identity_while_overview_retains
     [("production", True), ("dev", False), ("demo", False), ("prerelease", False)],
 )
 def test_user_context_authentication_flags_match_native_password_branches(
-    api_headers, monkeypatch, app_mode, managed
+    api_headers, monkeypatch, configure, app_mode, managed
 ):
     monkeypatch.setenv("GROCY_MODE", app_mode)
     clear_settings_cache()
@@ -255,12 +255,12 @@ def test_user_context_authentication_flags_match_native_password_branches(
             ("ldap", False, managed, False),
             ("reverse-proxy", False, managed, False),
             ("default", True, False, True),
-            ("default", "false", False, True),
+            # Grocy reads any other text as true, as PHP does.
+            ("default", "off", False, True),
             ("ldap", True, False, True),
-            ("reverse-proxy", "false", False, True),
+            ("reverse-proxy", "off", False, True),
         ]:
-            monkeypatch.setattr(get_settings(), "auth_mode", auth_mode)
-            monkeypatch.setattr(get_settings(), "disable_auth", disabled)
+            configure(auth_mode=auth_mode, disable_auth=disabled)
             response = client.get("/api/v2/users/1/form-context", headers=api_headers)
             assert response.status_code == 200, response.text
             context = response.json()

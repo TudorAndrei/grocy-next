@@ -1,7 +1,6 @@
 import pytest
 from sqlalchemy import text
 
-from grocy.core.config import get_settings
 from grocy.db.session import get_session_factory
 
 
@@ -90,7 +89,7 @@ def test_mealplan_section_context_keeps_reserved_selection_and_native_sql_sort(
 
 
 def test_mealplan_section_presentation_is_authenticated_without_changing_native_write_grants(
-    sections, api_headers, monkeypatch
+    sections, api_headers, configure
 ):
     client = sections
     paths = [
@@ -100,7 +99,7 @@ def test_mealplan_section_presentation_is_authenticated_without_changing_native_
     ]
     for path in paths:
         assert client.get(path).status_code == 401
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     client.post(
         "/api/users", headers=api_headers, json={"username": "Section reader", "password": ""}
     ).raise_for_status()

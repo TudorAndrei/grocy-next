@@ -1,13 +1,9 @@
-import ast
-import json
-import os
 import platform
 import re
 import sqlite3
 from collections.abc import Iterable
 from copy import deepcopy
 from datetime import UTC, datetime
-from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -15,131 +11,21 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from grocy import __version__
-from grocy.compatibility import client_defaults
-from grocy.compatibility.php import INT_MAX, INT_MIN, empty, numeric_value, php_error, php_string
+from grocy.compatibility.php import INT_MAX, INT_MIN, php_error
+from grocy.core.client_defaults import client_defaults
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError
 from grocy.core.time import server_timezone
 from grocy.core.urls import construct_url
-
-_CORE = Path(__file__).parents[2] / "_vendor" / "grocy-core"
-
-
-@lru_cache
-def openapi_specification() -> dict[str, Any]:
-    return json.loads((_CORE / "grocy.openapi.json").read_text())
-
-
-def _po_messages(path: Path) -> tuple[dict[str, dict[str, list[str]]], str | None]:
-    messages: dict[str, dict[str, list[str]]] = {}
-    plural_forms = None
-    entry: dict[str, str] = {}
-    active = ""
-
-    def save() -> None:
-        nonlocal plural_forms
-        key = entry.get("msgid")
-        if key == "":
-            header = entry.get("msgstr", "")
-            match = re.search(r"^Plural-Forms: (.+)$", header, re.MULTILINE)
-            if match:
-                plural_forms = match[1]
-        elif key is not None:
-            singular = entry.get("msgstr", entry.get("msgstr[0]", ""))
-            plurals = [
-                entry[name] for name in entry if name.startswith("msgstr[") and name != "msgstr[0]"
-            ]
-            messages.setdefault(entry.get("msgctxt", ""), {})[key] = (
-                [singular, *plurals] if any(plurals) else [singular]
-            )
-        entry.clear()
-
-    for line in [*path.read_text().splitlines(), ""]:
-        line = line.strip()
-        if not line:
-            save()
-            active = ""
-        elif line.startswith('"') and active:
-            entry[active] += ast.literal_eval(line)
-        elif not line.startswith("#"):
-            match = re.fullmatch(r'(msgid|msgstr(?:\[\d+\])?|msgctxt|msgid_plural)\s+(".*")', line)
-            if match:
-                active = match[1]
-                entry[active] = ast.literal_eval(match[2])
-    return messages, plural_forms
-
-
-@lru_cache
-def available_locales() -> tuple[str, ...]:
-    return tuple(
-        sorted(
-            folder.name
-            for folder in (_CORE / "localization").iterdir()
-            if folder.is_dir() and re.fullmatch(r"[A-Za-z0-9_@-]+", folder.name)
-        )
-    )
-
-
-@lru_cache
-def localization(locale: str, mode: str) -> dict[str, Any]:
-    defaults = client_defaults()["localization"]
-    folder = _CORE / "localization" / locale
-    if re.fullmatch(r"[A-Za-z0-9_@-]+", locale) is None or not folder.is_dir():
-        return defaults
-    messages: dict[str, dict[str, list[str]]] = {}
-    plural_forms = None
-    files = [
-        "strings",
-        "chore_assignment_types",
-        "component_translations",
-        "stock_transaction_types",
-        "chore_period_types",
-        "userfield_types",
-        "permissions",
-        "locales",
-    ]
-    if mode != "production":
-        files.append("demo_data")
-    for name in files:
-        path = folder / f"{name}.po"
-        if path.is_file():
-            translated, forms = _po_messages(path)
-            for context, values in translated.items():
-                messages.setdefault(context, {}).update(values)
-            plural_forms = forms or plural_forms
-    count = re.search(r"nplurals\s*=\s*([0-9]+)", plural_forms or "")
-    if count:
-        size = int(count[1])
-        for values in messages.values():
-            for key, translations in values.items():
-                if len(translations) > 1:
-                    values[key] = [*translations, *([""] * size)][:size]
-    return {"domain": defaults["domain"], "plural-forms": plural_forms, "messages": messages}
+from grocy.domains.custom_data import service as custom_data
+from grocy.vendor import (
+    openapi_specification,
+)
 
 
 class SystemService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
-
-    async def locale(self, user_id: int | None, accept_language: str) -> str:
-        available = {".", "..", *os.listdir(_CORE / "localization")}
-        setting = None
-        if user_id is not None:
-            setting = await self.session.scalar(
-                text("SELECT value FROM user_settings WHERE user_id=:user AND key='locale'"),
-                {"user": user_id},
-            )
-        if not empty(setting) and php_string(setting) in available:
-            return php_string(setting)
-        preferences: dict[str, float] = {}
-        for element in accept_language.split(","):
-            parts = element.split(";q=")
-            preferences[parts[0]] = float(numeric_value(parts[1])) if len(parts) > 1 else 1.0
-        for name, _quality in sorted(preferences.items(), key=lambda item: -item[1]):
-            for candidate in (name, name[:5], name[:2]):
-                if candidate in available:
-                    return candidate
-        return get_settings().default_locale
 
     async def specification(self, base: str) -> dict[str, Any]:
         spec = deepcopy(openapi_specification())
@@ -150,9 +36,6 @@ class SystemService:
         spec["servers"][0]["url"] = construct_url(base, "/api")
         schemas = spec["components"]["schemas"]
         exposed = schemas["ExposedEntity"]["enum"]
-        names = await self.session.scalars(
-            text("SELECT name FROM userentities ORDER BY name COLLATE NOCASE")
-        )
 
         def enum(name: str, values: Iterable[str]) -> list[str]:
             result = deepcopy(schemas["StringEnumTemplate"])
@@ -161,8 +44,7 @@ class SystemService:
             return result["enum"]
 
         including = enum(
-            "ExposedEntity_IncludingUserEntities",
-            [*exposed, *("userentity-" + php_string(name) for name in names), "users"],
+            "ExposedEntity_IncludingUserEntities", await custom_data.entities(self.session)
         )
         no_edit = schemas["ExposedEntityNoEdit"]["enum"]
         enum(
@@ -232,7 +114,7 @@ class SystemService:
             "BASE_PATH": settings.base_path,
             "DISABLE_URL_REWRITING": settings.disable_url_rewriting,
             "DEFAULT_PERMISSIONS": settings.default_permissions,
-            "AUTH_CLASS": settings.auth_class_name(),
+            "AUTH_CLASS": settings.auth_mode.middleware,
             "DISABLE_AUTH": settings.disable_auth,
             "REVERSE_PROXY_AUTH_HEADER": settings.reverse_proxy_auth_header,
             "REVERSE_PROXY_AUTH_USE_ENV": settings.reverse_proxy_auth_use_env,
@@ -274,14 +156,3 @@ class SystemService:
             "timestamp": timestamp,
             "offset": seconds,
         }
-
-    def log_missing_localization(self, value: Any) -> None:
-        if not isinstance(value, str):
-            raise GrocyError("Missing localization text", code=None)
-        if value:
-            path = get_settings().datapath / "missing-localization.json"
-            path.parent.mkdir(parents=True, exist_ok=True)
-            values = json.loads(path.read_text()) if path.is_file() else []
-            if value not in values:
-                values.append(value)
-                path.write_text(json.dumps(values, ensure_ascii=False))

@@ -3,7 +3,6 @@
 import pytest
 from sqlalchemy import text
 
-from grocy.core.config import get_settings
 from grocy.db.session import get_session_factory
 
 
@@ -32,11 +31,9 @@ from grocy.db.session import get_session_factory
     ],
 )
 def test_login_context_is_anonymous_with_canonical_targets_and_cookie_presence(
-    client, api_headers, monkeypatch, prefix, base_url, rewriting, headers, canonical
+    client, api_headers, configure, prefix, base_url, rewriting, headers, canonical
 ):
-    monkeypatch.setattr(get_settings(), "base_path", prefix)
-    monkeypatch.setattr(get_settings(), "base_url", base_url)
-    monkeypatch.setattr(get_settings(), "disable_url_rewriting", rewriting)
+    configure(base_path=prefix, base_url=base_url, disable_url_rewriting=rewriting)
     path = prefix + "/api/v2/system/login-context?login_url=https://ignored.invalid/"
     expected = {
         "login_url": canonical + "/login",
@@ -52,7 +49,7 @@ def test_login_context_is_anonymous_with_canonical_targets_and_cookie_presence(
 
 
 def test_public_login_catalog_ignores_credentials_and_imported_negative_user_preferences(
-    client, api_headers, monkeypatch
+    client, api_headers, configure
 ):
     async def imported_user():
         async with get_session_factory()() as session:
@@ -73,7 +70,7 @@ def test_public_login_catalog_ignores_credentials_and_imported_negative_user_pre
     key_response = client.post("/api/v2/api-keys", headers=api_headers, json={"user_id": -1})
     key_response.raise_for_status()
     imported_headers = {"GROCY-API-KEY": key_response.json()["api_key"]}
-    monkeypatch.setattr(get_settings(), "default_locale", "en")
+    configure(default_locale="en")
     for credentials in [{}, api_headers, imported_headers]:
         catalog = client.get(
             "/api/v2/localization", headers={**credentials, "Accept-Language": "fr"}

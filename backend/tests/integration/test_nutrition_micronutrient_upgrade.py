@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from grocy.domains.nutrition.schemas import EXTENDED_NUTRIENT_FIELDS
+from grocy.db.models.nutrition import EXTENDED_NUTRIENT_FIELDS
 
 NEW_COLUMNS = ("iron_mg", "vitamin_d_ug", "sodium_mg", "iodine_ug", "allergens_json")
 

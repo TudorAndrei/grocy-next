@@ -3,15 +3,29 @@
 from __future__ import annotations
 
 from starlette.requests import Request
-from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from grocy.core.errors import GrocyError
+from grocy.api.auth import authenticate_request
+from grocy.core.config import get_settings
+from grocy.core.errors import GrocyError, error_response
+from grocy.core.request_context import set_actor
+from grocy.core.routing import MCP_PATH
 from grocy.db.session import get_session_factory
-from grocy.mcp.server import authenticate_http, create_mcp_server
+from grocy.mcp.server import create_mcp_server
 
-MCP_HTTP_PATH = "/api/v2/mcp"
+
+def _bearer_as_key(scope: Scope) -> Scope:
+    """Accept an Authorization bearer token as the API key when the key header is empty."""
+    name = get_settings().api_key_header.lower().encode()
+    headers = scope["headers"]
+    if any(key == name and value for key, value in headers):
+        return scope
+    scheme, _, token = Request(scope).headers.get("Authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        return scope
+    kept = [(key, value) for key, value in headers if key != name]
+    return {**scope, "headers": [*kept, (name, token.strip().encode("latin-1"))]}
 
 
 class McpAuthGate:
@@ -27,13 +41,14 @@ class McpAuthGate:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http":
+            scope = _bearer_as_key(scope)
             request = Request(scope)
             try:
                 async with get_session_factory()() as session:
-                    request.state.grocy_actor = await authenticate_http(request, session)
+                    set_actor(request, await authenticate_request(request, session))
             except GrocyError as error:
-                response = JSONResponse(
-                    {"error_message": error.message, "error_code": error.code},
+                response = error_response(
+                    error,
                     status_code=401 if error.status_code in {401, 403} else error.status_code,
                     headers={"WWW-Authenticate": "Bearer"},
                 )
@@ -50,7 +65,7 @@ class _TrailingSlash:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         inner = dict(scope)
-        inner["root_path"] = scope.get("root_path", "") + MCP_HTTP_PATH
+        inner["root_path"] = scope.get("root_path", "") + MCP_PATH
         inner["path"] = scope["path"].rstrip("/") + "/"
         await self.app(inner, receive, send)
 
@@ -67,6 +82,6 @@ def create_mcp_http_app():
 def mcp_http_routes(mcp_app) -> list[Mount | Route]:
     gate = McpAuthGate(mcp_app)
     return [
-        Route(MCP_HTTP_PATH, _TrailingSlash(gate)),
-        Mount(MCP_HTTP_PATH, app=gate),
+        Route(MCP_PATH, _TrailingSlash(gate)),
+        Mount(MCP_PATH, app=gate),
     ]

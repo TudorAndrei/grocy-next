@@ -1,18 +1,54 @@
 """Add micronutrient columns and allergen statuses to nutrition records.
 
-A database that the initial migration created from the current models already has
-these columns, so each column is added only when it is missing.
+A database that revision 0001 created already has these columns, so each column is
+added only when it is missing.
 """
 
 import sqlalchemy as sa
 from alembic import op
 
-from grocy.domains.nutrition.schemas import EXTENDED_NUTRIENT_FIELDS
-
 revision = "20261111_0027"
 down_revision = "20261029_0026"
 branch_labels = None
 depends_on = None
+
+EXTENDED_NUTRIENT_FIELDS = (
+    "monounsaturated_fat_g",
+    "polyunsaturated_fat_g",
+    "trans_fat_g",
+    "cholesterol_mg",
+    "sodium_mg",
+    "polyols_g",
+    "starch_g",
+    "added_sugars_g",
+    "vitamin_a_ug",
+    "vitamin_d_ug",
+    "vitamin_e_mg",
+    "vitamin_k_ug",
+    "vitamin_c_mg",
+    "thiamin_mg",
+    "riboflavin_mg",
+    "niacin_mg",
+    "vitamin_b6_mg",
+    "folate_ug",
+    "vitamin_b12_ug",
+    "biotin_ug",
+    "pantothenic_acid_mg",
+    "potassium_mg",
+    "chloride_mg",
+    "calcium_mg",
+    "phosphorus_mg",
+    "magnesium_mg",
+    "iron_mg",
+    "zinc_mg",
+    "copper_mg",
+    "manganese_mg",
+    "fluoride_mg",
+    "selenium_ug",
+    "chromium_ug",
+    "molybdenum_ug",
+    "iodine_ug",
+)
 
 
 def _columns(table: str) -> set[str] | None:

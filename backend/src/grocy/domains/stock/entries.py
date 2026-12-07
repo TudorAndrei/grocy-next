@@ -1,13 +1,15 @@
 """Stock entry rows and active lookup lists used by the legacy page."""
 
+from typing import Any
+
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.compatibility.php import loose_equals
 from grocy.core.errors import NotFoundError
-from grocy.db.compatibility_views import configure_compatibility_queries
-from grocy.domains.catalog.objects import GenericObjectsService
+from grocy.db import rows as db
+from grocy.domains.custom_data import service as custom_data
+from grocy.domains.products import lookups
 from grocy.domains.stock.journal import JournalChoice
 
 
@@ -47,11 +49,15 @@ class EntriesView(BaseModel):
     stores: list[JournalChoice]
 
 
+async def stock_entry_row(session: AsyncSession, entry_id: str) -> dict[str, Any] | None:
+    """The raw `stock` row; the id is bound as text like the Grocy controllers bind it."""
+    return await db.row(session, "SELECT * FROM `stock` WHERE `id` = ?", (entry_id,))
+
+
 async def entry_editor(session: AsyncSession, entry_id: int | str) -> dict:
     # StockEntryEditForm passes its route argument straight to LessQL/PDO. Keep
     # raw aliases such as "02" and "2e0" for SQLite's column-affinity comparison;
     # the typed modern route still supplies an int.
-    await configure_compatibility_queries(session)
     result = await session.execute(
         text(
             "SELECT s.*,p.name AS product_name,q.name AS qu_name FROM stock s "
@@ -64,28 +70,16 @@ async def entry_editor(session: AsyncSession, entry_id: int | str) -> dict:
     if entry is None:
         raise NotFoundError(f"Stock entry {entry_id} not found")
 
-    async def rows(sql: str) -> list[dict]:
-        result = await session.execute(text(sql))
-        return [dict(row) for row in result.mappings()]
-
     return {
         "entry": dict(entry),
-        "locations": await rows(
-            "SELECT id,name FROM locations WHERE active=1 ORDER BY name COLLATE NOCASE"
-        ),
-        "stores": await rows(
-            "SELECT id,name FROM shopping_locations WHERE active=1 ORDER BY name COLLATE NOCASE"
-        ),
-        "fields": await rows(
-            "SELECT id,name,caption,type,input_required,default_value,config "
-            "FROM userfields WHERE entity='stock' ORDER BY sort_number,name COLLATE NOCASE"
-        ),
-        "values": await GenericObjectsService(session).get_userfields("stock", entry["stock_id"]),
+        "locations": await lookups.active_choices(session, "locations"),
+        "stores": await lookups.active_choices(session, "shopping_locations"),
+        "fields": await custom_data.fields(session, "stock", columns=custom_data.EDITOR_COLUMNS),
+        "values": await custom_data.values(session, "stock", entry["stock_id"]),
     }
 
 
 async def entries_view(session: AsyncSession) -> EntriesView:
-    await configure_compatibility_queries(session)
     # The template resolves display names against active lists. An inactive
     # reference keeps its stock row but has no display name or filter choice.
     result = await session.execute(
@@ -107,35 +101,14 @@ async def entries_view(session: AsyncSession) -> EntriesView:
         )
     )
     rows = [EntryRow(**row) for row in result.mappings()]
-    values = (
-        (
-            await session.execute(
-                text(
-                    "SELECT entity,object_id,name,value FROM userfield_values_resolved "
-                    "WHERE entity IN ('products','stock')"
-                )
-            )
-        )
-        .mappings()
-        .all()
-    )
+    product_values = await custom_data.values_by_object(session, "products")
+    stock_values = await custom_data.values_by_object(session, "stock")
     for row in rows:
-        row.product_values = {
-            value["name"]: value["value"]
-            for value in values
-            if value["entity"] == "products" and loose_equals(value["object_id"], row.product_id)
-        }
-        row.stock_values = {
-            value["name"]: value["value"]
-            for value in values
-            if value["entity"] == "stock" and loose_equals(value["object_id"], row.stock_id)
-        }
+        row.product_values = product_values.saved(row.product_id)
+        row.stock_values = stock_values.saved(row.stock_id)
 
-    async def choices(table: str) -> list[JournalChoice]:
-        result = await session.execute(
-            text(f"SELECT id,name FROM {table} WHERE active=1 ORDER BY name COLLATE NOCASE")
-        )
-        return [JournalChoice(**row) for row in result.mappings()]
+    async def choices(table: lookups.ChoiceTable) -> list[JournalChoice]:
+        return [JournalChoice(**row) for row in await lookups.active_choices(session, table)]
 
     return EntriesView(
         rows=rows,

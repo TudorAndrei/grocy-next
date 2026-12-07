@@ -5,29 +5,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from grocy.mcp.server import TOOL_CATALOG, TOOL_PERMISSIONS
-
-NEW_TOOLS = {
-    "inventory_transfer",
-    "inventory_open",
-    "inventory_set_amount",
-    "stock_undo",
-    "chores_list",
-    "chore_execute",
-    "tasks_list",
-    "task_complete",
-    "batteries_list",
-    "battery_charge",
-    "meal_plan_get",
-    "meal_plan_add",
-    "recipe_consume",
-    "recipe_fulfillment",
-    "recipe_nutrition_totals",
-    "meal_plan_nutrition_totals",
-    "nutrition_proposals_list",
-    "nutrition_proposal_reject",
-    "shopping_lists_list",
-}
+RECIPES, MEALPLAN, STOCK = 9, 23, 7
 
 
 class Tools:
@@ -57,9 +35,9 @@ def _stock(call: Tools, product_id: int = 1) -> float:
     return call("products_get", product_id=product_id)["stock_amount"]
 
 
-def test_catalog_lists_every_new_tool_with_a_permission() -> None:
-    assert set(TOOL_CATALOG) >= NEW_TOOLS
-    assert set(TOOL_CATALOG) == set(TOOL_PERMISSIONS)
+def test_search_tools_find_records_by_name(call: Tools) -> None:
+    assert [row["name"] for row in call("products_search", query="Yogurt")] == ["Greek Yogurt"]
+    assert [row["name"] for row in call("recipes_search", query="Yogurt")] == ["Yogurt Bowl"]
 
 
 def test_inventory_transfer_open_set_amount_and_undo(call: Tools) -> None:
@@ -84,7 +62,7 @@ def test_inventory_transfer_open_set_amount_and_undo(call: Tools) -> None:
     assert call.raw("stock_undo", booking_id=booking["id"]).status_code == 400
 
     purchased = call("inventory_purchase", product_id=1, amount=2)
-    undone = call("stock_undo", transaction_id=purchased["transaction_id"])
+    undone = call("stock_undo", transaction_id=purchased[0]["transaction_id"])
     assert undone["undone"] is True
     assert _stock(call) == 4
 
@@ -250,11 +228,7 @@ DENIED_CALLS: dict[str, dict[str, Any]] = {
 }
 
 
-def test_every_new_tool_is_covered_by_the_denial_matrix() -> None:
-    assert set(DENIED_CALLS) == NEW_TOOLS
-
-
-@pytest.mark.parametrize("tool", sorted(NEW_TOOLS))
+@pytest.mark.parametrize("tool", sorted(DENIED_CALLS))
 def test_new_tools_deny_a_user_without_the_permission(
     client: TestClient, user_headers, tool: str
 ) -> None:
@@ -262,6 +236,23 @@ def test_new_tools_deny_a_user_without_the_permission(
     response = Tools(client, headers).raw(tool, **DENIED_CALLS[tool])
     assert response.status_code == 403, response.text
     assert response.json()["error_code"] == "forbidden"
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "permission"),
+    [
+        ("recipe_nutrition_totals", {"recipe_id": 1}, RECIPES),
+        ("meal_plan_nutrition_totals", {"start": "2030-01-01", "end": "2030-01-02"}, MEALPLAN),
+    ],
+)
+def test_nutrition_totals_tools_need_stock_like_the_http_routes(
+    client: TestClient, user_headers, tool: str, arguments: dict[str, Any], permission: int
+) -> None:
+    without_stock = Tools(client, user_headers([permission])).raw(tool, **arguments)
+    assert without_stock.status_code == 403, without_stock.text
+    assert (
+        Tools(client, user_headers([permission, STOCK])).raw(tool, **arguments).status_code == 200
+    )
 
 
 def test_new_tools_run_as_the_calling_users_granted_permissions(
@@ -294,3 +285,12 @@ def test_nutrition_tools_accept_and_return_micronutrients_and_allergens(call: To
     assert written["allergens"] == {"fish": "free"}
     bad = call.raw("nutrition_upsert", product_id=2, payload={**payload, "allergens": {"x": "y"}})
     assert bad.status_code == 422
+
+
+def test_shopping_list_add_needs_the_list_permission_like_the_http_route(
+    client: TestClient, user_headers
+) -> None:
+    only_add = Tools(client, user_headers([21])).raw("shopping_list_add", product_id=1, amount=1)
+    assert only_add.status_code == 403, only_add.text
+    allowed = Tools(client, user_headers([8])).raw("shopping_list_add", product_id=1, amount=1)
+    assert allowed.status_code == 200, allowed.text

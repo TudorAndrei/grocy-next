@@ -1,66 +1,39 @@
-"""Presentation data for native system pages."""
+"""System pages: about, the login form targets and the language catalogs."""
 
-import json
-from functools import lru_cache
-from pathlib import Path
-from typing import Any
+from fastapi import APIRouter, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
 
-import nh3
-from fastapi import APIRouter, Request
-from pydantic import BaseModel
-
+from grocy.api.auth import AuthenticatedActor
+from grocy.api.locale import request_locale
+from grocy.api.session import DbSession
 from grocy.api.v2.schemas import SqlValue
 from grocy.compatibility.lessql import cookie_parameters
-from grocy.core.auth import AuthenticatedActor
-from grocy.core.deps import DbSession
+from grocy.core.cache_control import LONG_CACHE
+from grocy.core.errors import NotFoundError
+from grocy.core.request_context import cookie_header
 from grocy.core.urls import construct_url, request_base
+from grocy.domains.system.changelog import changelog
+from grocy.domains.system.localization import available_locales, localization, text_direction
 from grocy.domains.system.service import SystemService
+from grocy.domains.users.credentials import SESSION_COOKIE
 
 router = APIRouter(tags=["system"])
-_RESOURCES = Path(__file__).parents[2] / "_vendor" / "grocy-system"
 
 
-@lru_cache
-def changelog() -> dict[str, Any]:
-    data = json.loads((_RESOURCES / "changelog.json").read_text())
-    for item in data["changelog_items"]:
-        item["body_html"] = nh3.clean(
-            item["body_html"],
-            tags={
-                "a",
-                "b",
-                "blockquote",
-                "br",
-                "code",
-                "del",
-                "em",
-                "h1",
-                "h2",
-                "h3",
-                "h4",
-                "h5",
-                "h6",
-                "hr",
-                "img",
-                "li",
-                "ol",
-                "p",
-                "pre",
-                "strong",
-                "table",
-                "tbody",
-                "td",
-                "th",
-                "thead",
-                "tr",
-                "ul",
-            },
-            attributes={"a": {"href", "title"}, "img": {"src", "alt", "title"}},
-            url_schemes={"http", "https"},
-            clean_content_tags={"script", "style"},
-            link_rel="noopener noreferrer",
-        )
-    return data
+class LocalizationCatalog(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    domain: str
+    plural_forms: str | None = Field(alias="plural-forms")
+    # Message context -> message id -> translations, one per plural form.
+    messages: dict[str, dict[str, list[str]]]
+
+
+class WebLocalization(BaseModel):
+    locale: str
+    direction: str
+    languages: list[str]
+    catalog: LocalizationCatalog
 
 
 class SystemInfo(BaseModel):
@@ -113,11 +86,31 @@ async def about(request: Request, _actor: AuthenticatedActor, session: DbSession
 async def login_context(request: Request) -> LoginContext:
     """Public form targets and cookie presence, without credentials or an authenticated actor."""
     base = request_base(request)
-    header = b"; ".join(
-        value for name, value in request.scope["headers"] if name.lower() == b"cookie"
-    )
+    header = cookie_header(request)
     return LoginContext(
         login_url=construct_url(base, "/login"),
         logout_url=construct_url(base, "/logout"),
-        browser_session_supplied="grocy_session" in cookie_parameters(header),
+        browser_session_supplied=SESSION_COOKIE in cookie_parameters(header),
+    )
+
+
+@router.get("/localization")
+async def web_localization(
+    request: Request, response: Response, session: DbSession, locale: str | None = None
+) -> WebLocalization:
+    languages = available_locales()
+    if locale:
+        if locale not in languages:
+            raise NotFoundError("Language not found")
+    else:
+        locale = await request_locale(request, session, None)
+    response.headers["Cache-Control"] = LONG_CACHE
+    response.headers["Vary"] = "Accept-Language"
+    return WebLocalization.model_validate(
+        {
+            "locale": locale,
+            "direction": text_direction(locale),
+            "languages": languages,
+            "catalog": localization(locale),
+        }
     )

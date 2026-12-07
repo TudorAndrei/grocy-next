@@ -1,28 +1,34 @@
 """Rows and filter choices from the pinned stock journal view."""
 
+from collections.abc import Awaitable
+from typing import Any
+
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.compatibility.php import filter_int, loose_equals
-from grocy.db.compatibility_views import configure_compatibility_queries
+from grocy.compatibility.php import filter_int
+from grocy.db import rows as db
+from grocy.domains.custom_data import service as custom_data
+from grocy.domains.products import lookups
+from grocy.domains.stock.types import TransactionType
 
-TRANSACTION_TYPES = [
-    "consume",
-    "inventory-correction",
-    "product-opened",
-    "purchase",
-    "self-production",
-    "stock-edit-new",
-    "stock-edit-old",
-    "transfer_from",
-    "transfer_to",
-]
+TRANSACTION_TYPES = sorted(
+    kind.value for kind in TransactionType if kind is not TransactionType.LEGACY_TRANSFER
+)
 
 
 class JournalChoice(BaseModel):
     id: int
     name: str | None
+
+
+async def _choices(rows: Awaitable[list[dict[str, Any]]]) -> list[JournalChoice]:
+    return [JournalChoice(**row) for row in await rows]
+
+
+async def _users(session: AsyncSession) -> list[dict[str, Any]]:
+    return await db.rows(session, "SELECT id,display_name AS name FROM users_dto")
 
 
 class JournalRow(BaseModel):
@@ -78,7 +84,6 @@ async def journal_summary(
     user_id: str | None,
     transaction_type: str | None,
 ) -> JournalSummaryView:
-    await configure_compatibility_queries(session)
     parameters = {
         key: value
         for key, value in {
@@ -96,14 +101,10 @@ async def journal_summary(
         parameters,
     )
     rows = [JournalSummaryRow(**row) for row in result.mappings()]
-    products = await session.execute(
-        text("SELECT id,name FROM products WHERE active=1 ORDER BY name COLLATE NOCASE")
-    )
-    users = await session.execute(text("SELECT id,display_name AS name FROM users_dto"))
     return JournalSummaryView(
         rows=rows,
-        products=[JournalChoice(**row) for row in products.mappings()],
-        users=[JournalChoice(**row) for row in users.mappings()],
+        products=await _choices(lookups.active_choices(session, "products")),
+        users=await _choices(_users(session)),
         transaction_types=TRANSACTION_TYPES,
     )
 
@@ -111,7 +112,6 @@ async def journal_summary(
 async def journal_view(
     session: AsyncSession, product: str | None, months: str | None
 ) -> JournalView:
-    await configure_compatibility_queries(session)
     # The native controller validates the number, then keeps the original text
     # in SQLite's date modifier (including signs and surrounding whitespace).
     span = months if months is not None and filter_int(months) is not None else "6"
@@ -129,35 +129,16 @@ async def journal_view(
         parameters,
     )
     rows = [JournalRow(**row) for row in result.mappings()]
-    values = (
-        (
-            await session.execute(
-                text(
-                    "SELECT object_id,name,value FROM userfield_values_resolved "
-                    "WHERE entity='stock'"
-                )
-            )
-        )
-        .mappings()
-        .all()
-    )
+    values = await custom_data.values_by_object(session, "stock")
     for row in rows:
-        row.custom_values = {
-            value["name"]: value["value"]
-            for value in values
-            if loose_equals(value["object_id"], row.stock_id)
-        }
-
-    async def choices(statement: str) -> list[JournalChoice]:
-        result = await session.execute(text(statement))
-        return [JournalChoice(**row) for row in result.mappings()]
+        row.custom_values = values.saved(row.stock_id)
 
     return JournalView(
         rows=rows,
-        products=await choices(
-            "SELECT id,name FROM products WHERE active=1 ORDER BY name COLLATE NOCASE"
+        products=await _choices(lookups.active_choices(session, "products")),
+        locations=await _choices(
+            db.rows(session, "SELECT id,name FROM locations ORDER BY name COLLATE NOCASE")
         ),
-        locations=await choices("SELECT id,name FROM locations ORDER BY name COLLATE NOCASE"),
-        users=await choices("SELECT id,display_name AS name FROM users_dto"),
+        users=await _choices(_users(session)),
         transaction_types=TRANSACTION_TYPES,
     )

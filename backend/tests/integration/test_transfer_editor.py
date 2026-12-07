@@ -2,7 +2,6 @@
 
 from sqlalchemy import text
 
-from grocy.core.config import get_settings
 from grocy.db.session import get_session_factory
 
 
@@ -114,10 +113,10 @@ def test_transfer_editor_catalog_keeps_aggregate_stock_inactive_sources_and_save
 
 
 def test_transfer_editor_allows_authenticated_readers_and_reports_their_own_permissions(
-    client, api_headers, monkeypatch
+    client, api_headers, configure
 ):
     assert client.get("/api/v2/user/permissions").status_code == 401
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     client.post(
         "/api/users",
         headers=api_headers,

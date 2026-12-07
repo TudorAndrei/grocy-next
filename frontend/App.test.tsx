@@ -1,10 +1,7 @@
 import { expect, open, test } from "nsh/test";
-import { network, products, server } from "./test-fixtures";
+import { network, openSignedIn, products, server, waitForPanelClosed } from "./test-fixtures";
 test("all products remain findable, never-due dates stay hidden, and disconnect forgets the key", async () => {
-  const app = await open("./App.tsx", { network });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
+  const app = await openSignedIn({ network });
   expect(app.texts().join(" ")).not.toContain("2999-12-31");
   expect(app.texts()).toContain("Pantry");
   await app.type("Search products", "milk");
@@ -35,7 +32,7 @@ test("invalid key gives a recoverable connection error", async () => {
 test("one-tap use can fail, retry and undo", async () => {
   let attempt = 0,
     amount = 3;
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...network,
       [`GET ${server}/api/v2/stock/overview`]: () => ({
@@ -61,13 +58,10 @@ test("one-tap use can fail, retry and undo", async () => {
       },
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Use 1 Oats");
   await app.waitFor("Not enough stock");
   await app.press("Use 1 Oats");
-  await app.waitFor("Used 1 packs of Oats.");
+  await app.waitFor("Used 1 pack of Oats.");
   expect(app.texts()).toContain("2 packs");
   await app.press("Undo stock change");
   await app.waitFor("Stock change undone.");
@@ -76,7 +70,7 @@ test("one-tap use can fail, retry and undo", async () => {
 test("create a product during purchase and preserve the editor after a booking error", async () => {
   let saved = products.slice(),
     attempt = 0;
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...network,
       [`GET ${server}/api/objects/products`]: () => ({ body: saved }),
@@ -90,9 +84,6 @@ test("create a product during purchase and preserve the editor after a booking e
           : { body: [{ transaction_id: "purchase-3" }] },
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Add purchase");
   await app.type("New product name", "Brown rice");
   await app.press("Add to stock");
@@ -108,7 +99,7 @@ test("shopping is list-first and a batch preserves failed purchases", async () =
     { id: 1, product_id: 1, amount: 1, qu_id: 1, done: false },
     { id: 2, product_id: 2, amount: 1, qu_id: 2, done: false },
   ];
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...network,
       [`GET ${server}/api/v2/shopping-lists`]: {
@@ -137,9 +128,6 @@ test("shopping is list-first and a batch preserves failed purchases", async () =
       },
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Shopping");
   await app.waitFor("Whole Milk");
   expect(app.texts()).not.toContain("Product to add");
@@ -154,7 +142,7 @@ test("shopping is list-first and a batch preserves failed purchases", async () =
 });
 test("settings edits retain full text and require confirmation before deletion", async () => {
   let locations = [{ id: 1, name: "Pantry", description: "Dry goods", is_freezer: 0 }];
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...network,
       [`GET ${server}/api/objects/locations`]: () => ({ body: locations }),
@@ -169,9 +157,6 @@ test("settings edits retain full text and require confirmation before deletion",
       },
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Settings");
   await app.press("Record type");
   await app.press("Locations");
@@ -181,7 +166,7 @@ test("settings edits retain full text and require confirmation before deletion",
   await app.type("Location name", "Kitchen pantry");
   expect(app.value("Location name")).toBe("Kitchen pantry");
   await app.press("Save record");
-  await app.waitFor("Record saved.");
+  await waitForPanelClosed(app, "Record saved.");
   await app.press("Delete Kitchen pantry");
   await app.press("Keep record");
   expect(app.texts()).toContain("Kitchen pantry");
@@ -195,7 +180,7 @@ test("planning and cooking a meal updates the week and prevents duplicate cookin
   const day = new Date();
   const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
   let events: any[] = [];
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...network,
       [`GET ${server}/api/v2/recipes/overview`]: {
@@ -235,16 +220,13 @@ test("planning and cooking a meal updates the week and prevents duplicate cookin
       },
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Meals");
   await app.waitFor("Plan a meal");
   await app.press("Plan a meal");
   await app.press("Recipe");
   await app.press("Soup");
   await app.press("Add meal");
-  await app.waitFor("Meal planned.");
+  await waitForPanelClosed(app, "Meal planned.");
   await app.press("Soup");
   await app.waitFor("Cook");
   await app.press("Cook");
@@ -256,7 +238,7 @@ test("planning and cooking a meal updates the week and prevents duplicate cookin
 
 test("household work shares one list and task completion has undo", async () => {
   let done = 0;
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...network,
       [`GET ${server}/api/v2/tasks/overview*`]: () => ({
@@ -288,9 +270,6 @@ test("household work shares one list and task completion has undo", async () => 
       },
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Chores");
   await app.waitFor("Water plants");
   expect(app.texts()).toContain("Clean fridge");

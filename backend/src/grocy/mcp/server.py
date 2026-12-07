@@ -5,82 +5,27 @@ from contextlib import asynccontextmanager
 from functools import lru_cache
 from typing import Any, get_type_hints
 
-from fastapi import Request
 from pydantic import ConfigDict, ValidationError, create_model
 
+from grocy.api.auth import authenticate_request
 from grocy.core.actor import Actor
-from grocy.core.auth import authenticate_key, authenticate_request
 from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, NotFoundError
+from grocy.core.request_context import current_actor
 from grocy.db.session import get_session_factory
+from grocy.db.session_info import begin_write, set_actor_user_id
+from grocy.domains.users.credentials import authenticate_key
+from grocy.lifespan import lifespan
 from grocy.mcp import tools
 
-TOOL_PERMISSIONS = {
-    "products_search": "STOCK",
-    "products_get": "STOCK",
-    "inventory_list": "STOCK",
-    "inventory_purchase": "STOCK_PURCHASE",
-    "inventory_consume": "STOCK_CONSUME",
-    "inventory_transfer": "STOCK_TRANSFER",
-    "inventory_open": "STOCK_OPEN",
-    "inventory_set_amount": "STOCK_INVENTORY",
-    "stock_undo": "STOCK_EDIT",
-    "chores_list": "CHORES",
-    "chore_execute": "CHORE_TRACK_EXECUTION",
-    "tasks_list": "TASKS",
-    "task_complete": "TASKS_MARK_COMPLETED",
-    "batteries_list": "BATTERIES",
-    "battery_charge": "BATTERIES_TRACK_CHARGE_CYCLE",
-    "meal_plan_get": "RECIPES_MEALPLAN",
-    "meal_plan_add": "RECIPES_MEALPLAN",
-    "meal_plan_nutrition_totals": "RECIPES_MEALPLAN",
-    "shopping_lists_list": "SHOPPINGLIST",
-    "shopping_list_get": "SHOPPINGLIST",
-    "shopping_list_add": "SHOPPINGLIST_ITEMS_ADD",
-    "recipes_search": "RECIPES",
-    "recipe_consume": "STOCK_CONSUME",
-    "recipe_fulfillment": "RECIPES",
-    "recipe_nutrition_totals": "RECIPES",
-    "nutrition_get": "STOCK",
-    "nutrition_propose_update": "STOCK",
-    "nutrition_proposals_list": "STOCK",
-    "nutrition_proposal_reject": "MASTER_DATA_EDIT",
-    "nutrition_commit_update": "MASTER_DATA_EDIT",
-    "nutrition_upsert": "MASTER_DATA_EDIT",
-    "nutrition_attach_evidence": "STOCK",
-}
-TOOL_CATALOG = list(TOOL_PERMISSIONS)
-WRITE_TOOLS = frozenset(
-    {
-        "inventory_purchase",
-        "inventory_consume",
-        "inventory_transfer",
-        "inventory_open",
-        "inventory_set_amount",
-        "stock_undo",
-        "chore_execute",
-        "task_complete",
-        "battery_charge",
-        "meal_plan_add",
-        "shopping_list_add",
-        "recipe_consume",
-        "nutrition_propose_update",
-        "nutrition_proposal_reject",
-        "nutrition_commit_update",
-        "nutrition_upsert",
-        "nutrition_attach_evidence",
-    }
-)
+TOOL_CATALOG = list(tools.TOOLS)
 
 
 @lru_cache
 def _arguments_model(name: str):
-    fn = getattr(tools, name)
-    hints = get_type_hints(fn)
     fields: dict[str, Any] = {
-        p.name: (hints[p.name], ... if p.default is inspect.Parameter.empty else p.default)
-        for p in inspect.signature(fn).parameters.values()
-        if p.name not in {"session", "actor"}
+        p.name: (p.annotation, ... if p.default is inspect.Parameter.empty else p.default)
+        for p in _tool_parameters(tools.TOOLS[name].function)
     }
     return create_model(f"{name}Arguments", __config__=ConfigDict(extra="forbid"), **fields)
 
@@ -88,41 +33,36 @@ def _arguments_model(name: str):
 async def dispatch(session, actor: Actor, name: str, arguments: dict[str, Any]) -> Any:
     if not get_settings().mcp_enabled:
         raise GrocyError("MCP is disabled", status_code=503)
-    if name not in TOOL_PERMISSIONS:
+    if (tool := tools.TOOLS.get(name)) is None:
         raise NotFoundError(f"Unknown MCP tool '{name}'")
-    actor.require(TOOL_PERMISSIONS[name])
+    for permission in tool.permissions:
+        actor.require(permission)
     try:
         args = _arguments_model(name).model_validate(arguments).model_dump()
     except ValidationError as exc:
         raise GrocyError(str(exc), status_code=422, code="invalid_arguments") from exc
-    fn = getattr(tools, name)
+    fn = tool.function
     if "actor" in inspect.signature(fn).parameters:
         args["actor"] = actor
     try:
-        if (
-            name in WRITE_TOOLS
-            and get_settings().active_database_url().startswith("sqlite")
-            and not session.info.get("write_lock")
-        ):
-            from sqlalchemy import text
-
-            await session.execute(text("BEGIN IMMEDIATE"))
-        return await fn(session, **args)
+        if not tool.write:
+            return await fn(session, **args)
+        await begin_write(session)
+        result = await fn(session, **args)
+        await session.commit()
+        return result
     except (ValueError, TypeError) as exc:
         raise GrocyError(str(exc), status_code=422, code="invalid_arguments") from exc
 
 
-def _request_key(request: Request) -> str | None:
-    """The key from the GROCY-API-KEY header, or else from an Authorization bearer token."""
-    if key := request.headers.get("GROCY-API-KEY"):
-        return key
-    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
-    return token.strip() or None if scheme.lower() == "bearer" else None
-
-
-async def authenticate_http(request: Request, session) -> Actor:
-    """Resolve the calling actor of one MCP HTTP request, like any other v2 request."""
-    return await authenticate_request(request, session, _request_key(request))
+def _tool_parameters(fn) -> list[inspect.Parameter]:
+    """The parameters that a client gives; dispatch() adds the session and the actor."""
+    hints = get_type_hints(fn)
+    return [
+        p.replace(annotation=hints[p.name])
+        for p in inspect.signature(fn).parameters.values()
+        if p.name not in {"session", "actor"}
+    ]
 
 
 def create_mcp_server(*, http: bool = False):
@@ -137,9 +77,7 @@ def create_mcp_server(*, http: bool = False):
 
     @asynccontextmanager
     async def mcp_lifespan(_server):
-        from grocy.main import lifespan
-
-        async with lifespan(None):
+        async with lifespan():
             yield {}
 
     mcp = FastMCP("grocy-next") if http else FastMCP("grocy-next", lifespan=mcp_lifespan)
@@ -154,20 +92,17 @@ def create_mcp_server(*, http: bool = False):
             return await authenticate_key(
                 session, settings.mcp_api_key or settings.dev_open_api_key
             )
-        if actor := getattr(request.state, "grocy_actor", None):
-            session.info["actor_user_id"] = actor.user_id
+        if actor := current_actor(request):
+            set_actor_user_id(session, actor.user_id)
             return actor
-        return await authenticate_http(request, session)
+        return await authenticate_request(request, session)
 
     def register(name: str) -> None:
-        fn = getattr(tools, name)
-        hints = get_type_hints(fn)
-        parameters = [
-            p.replace(annotation=hints[p.name])
-            for p in inspect.signature(fn).parameters.values()
-            if p.name not in {"session", "actor"}
-        ]
-        signature = inspect.Signature(parameters, return_annotation=hints.get("return", Any))
+        fn = tools.TOOLS[name].function
+        parameters = _tool_parameters(fn)
+        signature = inspect.Signature(
+            parameters, return_annotation=get_type_hints(fn).get("return", Any)
+        )
 
         async def invoke(*args, **kwargs):
             bound = signature.bind(*args, **kwargs)

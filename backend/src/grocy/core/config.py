@@ -1,29 +1,80 @@
 import re
+import secrets
+from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal, Self
+from typing import Any, Self
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
-from grocy.compatibility import client_defaults
+from grocy.core.client_defaults import client_defaults
+from grocy.core.php_values import is_numeric, truthy
+from grocy.vendor import is_locale_folder
+
+# Modes with a demo database per locale.
+DEMO_MODES = frozenset({"demo", "prerelease"})
+# Modes in which Grocy skips authentication.
+OPEN_MODES = DEMO_MODES | {"dev"}
+
+
+class AuthMode(StrEnum):
+    """GROCY_AUTH_MODE: Grocy's AUTH_CLASS, and what each mode lets a client do."""
+
+    DEFAULT = "default"
+    API_KEY = "api-key"
+    SESSION = "session"
+    LDAP = "ldap"
+    REVERSE_PROXY = "reverse-proxy"
+
+    @property
+    def middleware(self) -> str:
+        """The Grocy middleware class of this mode."""
+        names = {
+            AuthMode.DEFAULT: "Default",
+            AuthMode.API_KEY: "ApiKey",
+            AuthMode.SESSION: "Session",
+            AuthMode.LDAP: "Ldap",
+            AuthMode.REVERSE_PROXY: "ReverseProxy",
+        }
+        return "Grocy\\Middleware\\" + names[self] + "AuthMiddleware"
+
+    @property
+    def accepts_api_key(self) -> bool:
+        return self is not AuthMode.SESSION
+
+    @property
+    def needs_api_key(self) -> bool:
+        """Only a key signs in; a failed key is not followed by another credential."""
+        return self is AuthMode.API_KEY
+
+    @property
+    def reads_proxy_user(self) -> bool:
+        return self is AuthMode.REVERSE_PROXY
+
+    @property
+    def uses_directory(self) -> bool:
+        return self is AuthMode.LDAP
+
+    @property
+    def issues_session_cookie(self) -> bool:
+        return self in {AuthMode.SESSION, AuthMode.LDAP}
+
+    @property
+    def has_native_login(self) -> bool:
+        """Grocy's login form implements ProcessLogin for these middlewares only."""
+        return self in {AuthMode.DEFAULT, AuthMode.LDAP}
+
+    @property
+    def manages_users_externally(self) -> bool:
+        return self in {AuthMode.LDAP, AuthMode.REVERSE_PROXY}
 
 
 def _valid_weekday(value: Any, minimum: int) -> bool:
     if value is None or value is False or value == "":
         return True
-    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
-        return False
-    if (
-        isinstance(value, str)
-        and re.fullmatch(
-            r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?",
-            value.strip(" \t\r\n\v\f"),
-        )
-        is None
-    ):
-        return False
-    return minimum <= float(value) <= 6
+    return is_numeric(value) and minimum <= float(value) <= 6
 
 
 class Settings(BaseSettings):
@@ -47,7 +98,7 @@ class Settings(BaseSettings):
     disable_url_rewriting: bool | str = False
     default_permissions: list[str] = ["ADMIN"]
     default_user_settings: dict[str, Any] = {}
-    auth_mode: Literal["default", "api-key", "session", "ldap", "reverse-proxy"] = "default"
+    auth_mode: AuthMode = AuthMode.DEFAULT
     disable_auth: bool | str = False
     reverse_proxy_auth_header: str = "Remote-User"
     reverse_proxy_auth_use_env: bool = False
@@ -74,7 +125,6 @@ class Settings(BaseSettings):
     # Signs download links. Empty means a random key per process; set it for several workers.
     download_link_secret: str = Field(default="", repr=False)
     setup_token: str = ""
-    grocy_baseline: str = "v4.5.0"
     mcp_enabled: bool = True
     mcp_api_key: str = ""
     files_root: Path = Path("data/files")
@@ -120,23 +170,12 @@ class Settings(BaseSettings):
     @model_validator(mode="before")
     @classmethod
     def parse_feature_flag_values(cls, values: Any) -> Any:
+        """Read "true" and "false" in PHP boolean settings, and keep any other text as set."""
         if isinstance(values, dict):
             values = dict(values)
             for name, value in values.items():
-                if (
-                    name.startswith("feature_flag_")
-                    or name
-                    in {
-                        "disable_url_rewriting",
-                        "disable_auth",
-                        "calendar_show_week_of_year",
-                        "label_printer_run_server",
-                        "label_printer_hook_json",
-                        "tprinter_is_network_printer",
-                        "tprinter_print_quantity_name",
-                        "tprinter_print_notes",
-                    }
-                ) and isinstance(value, str):
+                field = cls.model_fields.get(name)
+                if field is not None and field.annotation == bool | str and isinstance(value, str):
                     value = value.rstrip("\r\n")
                     values[name] = {"true": True, "false": False}.get(value.lower(), value)
         return values
@@ -146,11 +185,7 @@ class Settings(BaseSettings):
         modes = ["production", "dev", "demo", "prerelease"]
         if self.mode not in modes:
             raise ValueError(f'Invalid mode "{self.mode}" set, only {", ".join(modes)} allowed')
-        locales = Path(__file__).parents[1] / "_vendor/grocy-core/localization"
-        if (
-            re.fullmatch(r"[A-Za-z0-9_@-]+", self.default_locale) is None
-            or not (locales / self.default_locale).is_dir()
-        ):
+        if not is_locale_folder(self.default_locale):
             raise ValueError(
                 f'Invalid locale "{self.default_locale}" set, '
                 "locale needs to exist in folder localization"
@@ -186,32 +221,30 @@ class Settings(BaseSettings):
                 raise ValueError(f"{name} is not in HH:mm format ({value})")
         return self
 
+    def _demo_suffix(self) -> str | None:
+        if self.mode not in DEMO_MODES:
+            return None
+        return self.default_locale if self.demo_db_suffix is None else self.demo_db_suffix
+
     def active_database_url(self) -> str:
-        if self.mode in {"demo", "prerelease"}:
-            suffix = self.default_locale if self.demo_db_suffix is None else self.demo_db_suffix
+        if (suffix := self._demo_suffix()) is not None:
             path = (self.datapath / f"grocy_{suffix}.db").resolve()
             return "sqlite+aiosqlite:///" + str(path)
         return self.database_url
 
+    def database_file(self) -> Path | None:
+        """The SQLite file of the active database, or None for an in-memory database."""
+        database = make_url(self.active_database_url()).database
+        return Path(database) if database and database != ":memory:" else None
+
     def active_files_root(self) -> Path:
         root = self.files_root
-        if self.mode in {"demo", "prerelease"}:
-            suffix = self.default_locale if self.demo_db_suffix is None else self.demo_db_suffix
+        if (suffix := self._demo_suffix()) is not None:
             root = Path(str(root) + "/" + suffix)
         return root.resolve()
 
     def user_defaults(self) -> dict[str, Any]:
         return {**client_defaults()["user_settings"], **self.default_user_settings}
-
-    def auth_class_name(self) -> str:
-        names = {
-            "default": "Default",
-            "api-key": "ApiKey",
-            "session": "Session",
-            "ldap": "Ldap",
-            "reverse-proxy": "ReverseProxy",
-        }
-        return "Grocy\\Middleware\\" + names[self.auth_mode] + "AuthMiddleware"
 
     def feature_flags(self) -> dict[str, bool | str]:
         flags = {
@@ -229,8 +262,7 @@ class Settings(BaseSettings):
         return flags
 
     def feature_enabled(self, name: str) -> bool:
-        value = self.feature_flags()[f"FEATURE_FLAG_{name.upper()}"]
-        return value is not False and value not in ("", "0")
+        return truthy(self.feature_flags()[f"FEATURE_FLAG_{name.upper()}"])
 
     def thermal_printer_configuration(self) -> dict[str, Any]:
         values = {
@@ -251,13 +283,22 @@ class Settings(BaseSettings):
         return values
 
     def label_printer_runs_on_server(self) -> bool:
-        value = self.label_printer_run_server
-        return value is not False and value not in ("", "0")
+        return truthy(self.label_printer_run_server)
 
 
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+@lru_cache
+def _generated_setup_token() -> str:
+    return secrets.token_urlsafe(16)
+
+
+def setup_token() -> str:
+    """The configured first-user setup token, or one generated per process and logged."""
+    return get_settings().setup_token or _generated_setup_token()
 
 
 def clear_settings_cache() -> None:

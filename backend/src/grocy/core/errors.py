@@ -4,6 +4,10 @@ from typing import Any
 from fastapi import Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from grocy.core.request_context import api_path, is_legacy_page
+from grocy.core.routing import is_legacy_api
+from grocy.core.urls import empty_html, legacy_redirect
+
 
 class GrocyError(Exception):
     def __init__(
@@ -38,33 +42,31 @@ class ConflictError(GrocyError):
 
 async def grocy_error_handler(_request: Request, exc: Exception) -> Response:
     assert isinstance(exc, GrocyError)
-    if _request.scope.get("grocy_legacy_base_path"):
+    if is_legacy_page(_request):
         if isinstance(exc, UnauthorizedError):
-            from grocy.core.urls import construct_url, request_base
-
-            return Response(
-                status_code=302,
-                headers={
-                    "Location": construct_url(request_base(_request), "/login"),
-                    "Content-Type": "text/html; charset=UTF-8",
-                },
-            )
+            return legacy_redirect(_request, "/login")
         if exc.details is not None:
             return HTMLResponse(
                 '<!DOCTYPE html><html lang="en"><head><title>Request failed</title></head>'
                 "<body><h1>Request failed</h1><p>" + escape(exc.message) + "</p></body></html>",
                 status_code=exc.status_code if exc.status_code in {403, 404} else 500,
             )
-    if (
-        isinstance(exc, UnauthorizedError)
-        and _request.url.path.startswith("/api/")
-        and not _request.url.path.startswith("/api/v2/")
-        and _request.url.path != "/api/health"
-    ):
-        return Response(status_code=401, headers={"Content-Type": "text/html; charset=UTF-8"})
+    if isinstance(exc, UnauthorizedError) and is_legacy_api(api_path(_request)):
+        return empty_html(401)
+    return error_response(exc)
+
+
+def error_response(
+    exc: GrocyError, *, status_code: int | None = None, headers: dict[str, str] | None = None
+) -> JSONResponse:
+    """The JSON error envelope of the v2 API."""
     content: dict[str, Any] = {"error_message": exc.message}
     if exc.code is not None:
         content["error_code"] = exc.code
     if exc.details is not None:
         content["error_details"] = exc.details
-    return JSONResponse(status_code=exc.status_code, content=content)
+    return JSONResponse(
+        status_code=exc.status_code if status_code is None else status_code,
+        content=content,
+        headers=headers,
+    )

@@ -9,9 +9,9 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
+from sqlalchemy import text
 from starlette.requests import ClientDisconnect
 
-from grocy.compatibility.generic import NativeStatements
 from grocy.core.config import clear_settings_cache
 from grocy.db.session import get_session_factory
 from grocy.main import create_app
@@ -125,18 +125,18 @@ def test_object_query_validation_keeps_saved_data(client, api_headers, parameter
     assert client.get("/api/user").json()[0]["username"] == "admin"
 
 
-async def test_python_sqlite_callbacks_execute_with_native_statements(client):
+async def test_application_connections_provide_grocy_sql_functions(client):
+    # Grocy's views and the § object filter call these PHP-backed SQLite functions.
     async with get_session_factory()() as session:
-        result = await NativeStatements(session).execute(
-            {
-                "context": {"action": "select", "table": ""},
-                "query": "SELECT regexp('^B[ä]r', 'Bär') AS matched, "
+        result = await session.execute(
+            text(
+                "SELECT regexp('^B[ä]r', 'Bär') AS matched, "
                 "regexp('[', 'Bär') AS invalid, regexp('^$', NULL) AS empty, "
                 "regexp('^B.r$', 'B' || char(10) || 'r') AS newline, "
-                "ceil(1.2) AS positive, ceil(-1.2) AS negative, ceil(NULL) AS zero",
-            }
+                "ceil(1.2) AS positive, ceil(-1.2) AS negative, ceil(NULL) AS zero"
+            )
         )
-    assert result["rows"] == [
+    assert [dict(row) for row in result.mappings()] == [
         {
             "matched": 1,
             "invalid": 0,
@@ -150,12 +150,10 @@ async def test_python_sqlite_callbacks_execute_with_native_statements(client):
 
 
 def test_python_picture_response_preserves_original_and_upload_limit(
-    client, api_headers, tmp_path, monkeypatch
+    client, api_headers, tmp_path, configure
 ):
-    from grocy.core.config import get_settings
-
     client.headers.update(api_headers)
-    monkeypatch.setattr(get_settings(), "files_root", tmp_path / "files")
+    configure(files_root=tmp_path / "files")
     output = BytesIO()
     Image.new("RGB", (100, 50), "red").save(output, "PNG")
     payload = output.getvalue()
@@ -167,19 +165,17 @@ def test_python_picture_response_preserves_original_and_upload_limit(
         assert picture.size == (20, 10)
     assert client.get(path).content == payload
     assert client.put(path, content=b"replacement").status_code == 400
-    monkeypatch.setattr(get_settings(), "max_upload_bytes", 2)
+    configure(max_upload_bytes=2)
     other = "/api/files/userfiles/" + base64.b64encode(b"limited.txt").decode()
     assert client.put(other, content=b"too large").status_code == 413
     assert list((tmp_path / "files" / "userfiles").iterdir()) == []
 
 
 def test_python_file_names_and_picture_cache_follow_grocy_storage(
-    client, api_headers, tmp_path, monkeypatch
+    client, api_headers, tmp_path, configure
 ):
-    from grocy.core.config import get_settings
-
     client.headers.update(api_headers)
-    monkeypatch.setattr(get_settings(), "files_root", tmp_path / "files")
+    configure(files_root=tmp_path / "files")
     for name in (b"manual", b"manual:1.txt"):
         invalid = "/api/files/userfiles/" + base64.b64encode(name).decode()
         assert client.put(invalid, content=b"manual").status_code == 400

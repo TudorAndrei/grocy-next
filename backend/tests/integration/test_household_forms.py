@@ -1,16 +1,15 @@
 import pytest
 from sqlalchemy import text
 
-from grocy.core.config import get_settings
 from grocy.db.session import get_session_factory
 
 
 def test_household_forms_supply_safe_selected_context_to_master_data_editors(
-    client, api_headers, monkeypatch
+    client, api_headers, configure
 ):
     assert client.get("/api/v2/chores/new/editor").status_code == 401
     assert client.get("/api/v2/tasks/form-context").status_code == 401
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     client.post(
         "/api/users",
         headers=api_headers,

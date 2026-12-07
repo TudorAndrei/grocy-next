@@ -12,7 +12,6 @@ import pytest
 from PIL import Image
 from sqlalchemy import text
 
-from grocy.core.config import get_settings
 from grocy.db.session import get_session_factory
 
 NATIVE = json.loads(
@@ -56,11 +55,11 @@ class PaperLabel(HTMLParser):
     ids=["matrix", "linear", "dates-off", "german", "empty-date", "missing-entry", "failed-image"],
 )
 def test_paper_label_matches_native_content_and_embedded_image(
-    client, api_headers, monkeypatch, case
+    client, api_headers, configure, case
 ):
-    settings = get_settings()
-    monkeypatch.setattr(settings, "grocycode_type", case["kind"])
-    monkeypatch.setattr(settings, "feature_flag_stock_best_before_date_tracking", case["tracking"])
+    configure(
+        grocycode_type=case["kind"], feature_flag_stock_best_before_date_tracking=case["tracking"]
+    )
     assert (
         client.put(
             "/api/user/settings/locale", headers=api_headers, json={"value": case["locale"]}

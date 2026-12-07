@@ -1,9 +1,10 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from grocy.db.models.base import Base, TimestampMixin
+from grocy.db.native_columns import native_datetime
 
 
 class User(Base, TimestampMixin):
@@ -25,9 +26,11 @@ class ApiKey(Base, TimestampMixin):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     api_key: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     user_id: Mapped[int] = mapped_column(Integer, nullable=False)
-    last_used: Mapped[datetime | None] = mapped_column(DateTime(timezone=False))
-    expires: Mapped[datetime | None] = mapped_column(DateTime(timezone=False))
-    key_type: Mapped[str] = mapped_column(String(64), nullable=False, default="default")
+    last_used: Mapped[datetime | None] = mapped_column(native_datetime())
+    expires: Mapped[datetime | None] = mapped_column(native_datetime())
+    key_type: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="default", server_default=text("'default'")
+    )
     description: Mapped[str | None] = mapped_column(Text)
 
 

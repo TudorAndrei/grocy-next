@@ -7,20 +7,9 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.compatibility.php import pdo_parameter
+from grocy.compatibility.php import pdo_bound, quote_identifier
 from grocy.core.errors import GrocyError
-from grocy.db.native_schema import SCHEMA
-
-
-def _identifier(name: str) -> str:
-    return '"' + name.replace('"', '""') + '"'
-
-
-def _parameter(value: Any) -> str | None:
-    if isinstance(value, bool):
-        value = int(value)
-    parameter = pdo_parameter(value)
-    return parameter.split("\x00", 1)[0] if parameter is not None else None
+from grocy.db.pinned_schema import SCHEMA
 
 
 @dataclass
@@ -92,19 +81,20 @@ async def save_rows(
             connection = await session.connection()
             if row.data:
                 if row.original_id is None:
-                    names = ",".join(_identifier(name) for name in row.data)
+                    names = ",".join(quote_identifier(name) for name in row.data)
                     placeholders = ",".join("?" for _ in row.data)
+                    table = quote_identifier(row.table)
                     result = await connection.exec_driver_sql(
-                        f"INSERT INTO {_identifier(row.table)} ({names}) VALUES ({placeholders})",
-                        tuple(_parameter(value) for value in row.data.values()),
+                        f"INSERT INTO {table} ({names}) VALUES ({placeholders})",
+                        tuple(pdo_bound(value) for value in row.data.values()),
                     )
                     last_insert_id = str(result.lastrowid)
                     row.data.setdefault("id", result.lastrowid)
                 else:
-                    assignments = ",".join(f"{_identifier(name)}=?" for name in row.data)
+                    assignments = ",".join(f"{quote_identifier(name)}=?" for name in row.data)
                     await connection.exec_driver_sql(
-                        f"UPDATE {_identifier(row.table)} SET {assignments} WHERE id=?",
-                        (*[_parameter(value) for value in row.data.values()], str(row.original_id)),
+                        f"UPDATE {quote_identifier(row.table)} SET {assignments} WHERE id=?",
+                        (*[pdo_bound(value) for value in row.data.values()], str(row.original_id)),
                     )
                 await session.commit()
                 session.expire_all()

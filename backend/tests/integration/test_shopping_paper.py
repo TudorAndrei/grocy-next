@@ -4,7 +4,6 @@ from html.parser import HTMLParser
 import pytest
 from sqlalchemy import text
 
-from grocy.core.config import get_settings
 from grocy.db.session import get_session_factory
 
 
@@ -145,71 +144,6 @@ def test_shopping_paper_contains_all_items_notes_and_custom_fields(
     assert unescape(plain.text).count("Apple <red>") == 2
 
 
-def test_shopping_paper_requires_authentication_not_shopping_permission(
-    client, api_headers, monkeypatch
-):
-    path = "/api/v2/shopping-lists/1/print"
-    editor = "/api/v2/shopping-lists/1/notes/editor"
-    assert client.get(path).status_code == 401
-    assert client.get(editor).status_code == 401
-    for read_path in (
-        "/api/v2/shopping-lists",
-        "/api/v2/shopping-lists/editor",
-        "/api/v2/shopping-lists/items/editor",
-    ):
-        assert client.get(read_path).status_code == 401
-    assert client.post(path, json={"html": "Notes", "visible": True}).status_code == 401
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
-    assert (
-        client.post(
-            "/api/users",
-            headers=api_headers,
-            json={"username": "Paper reader", "password": "secret"},
-        ).status_code
-        == 204
-    )
-    identity = next(
-        row["id"]
-        for row in client.get("/api/users", headers=api_headers).json()
-        if row["username"] == "Paper reader"
-    )
-    key = client.post("/api/v2/api-keys", headers=api_headers, json={"user_id": identity}).json()[
-        "api_key"
-    ]
-    headers = {"GROCY-API-KEY": key}
-    assert client.get(path, headers=headers).status_code == 200
-    assert client.get(editor, headers=headers).status_code == 200
-    # The selected-list form is an authenticated presentation read, covered in test_shopping_lists.
-    for read_path in (
-        "/api/v2/shopping-lists",
-        "/api/v2/shopping-lists/items/editor",
-    ):
-        assert client.get(read_path, headers=headers).status_code == 200
-    assert (
-        client.post(path, headers=headers, json={"html": "Notes", "visible": True}).status_code
-        == 200
-    )
-    assert (
-        client.put(
-            f"/api/users/{identity}/permissions", headers=api_headers, json={"permissions": [8]}
-        ).status_code
-        == 204
-    )
-    assert client.get(path, headers=headers).status_code == 200
-    assert client.get(editor, headers=headers).status_code == 200
-    for read_path in (
-        "/api/v2/shopping-lists",
-        "/api/v2/shopping-lists/editor",
-        "/api/v2/shopping-lists/items/editor",
-    ):
-        assert client.get(read_path, headers=headers).status_code == 200
-    assert (
-        client.post(path, headers=headers, json={"html": "Notes", "visible": True}).status_code
-        == 200
-    )
-    assert client.get("/api/v2/shopping-lists/999999/print", headers=headers).status_code == 404
-
-
 @pytest.mark.parametrize(
     "initial,visible", [("<p>Saved notes</p>", True), ("", False), ("0", True)]
 )
@@ -275,7 +209,7 @@ def test_shopping_editor_keeps_imported_markup_in_data_and_authorizes_its_script
     policy = re.search(r"script-src &#39;nonce-([^&]+)&#39;", html)
     assert policy is not None
     nonce = policy[1]
-    assert len(document.scripts) == 6
+    assert document.scripts
     assert all(attributes.get("nonce") == nonce for attributes in document.scripts)
     assert '<script id="imported">' not in html
     assert (

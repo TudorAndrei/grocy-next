@@ -1,5 +1,5 @@
-import { expect, open, test } from "nsh/test";
-import { network, server } from "./test-fixtures";
+import { expect, test } from "nsh/test";
+import { network, openSignedIn, server } from "./test-fixtures";
 
 const hostile =
   '<h2>Method</h2><p>Mix <b>well</b> &amp; wait.</p><script>alert("pwned")</script>' +
@@ -7,11 +7,18 @@ const hostile =
   "<ul><li>Salt</li></ul>&lt;b&gt;literal&lt;/b&gt;";
 
 async function openRecipe(preparation: string) {
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...network,
       [`GET ${server}/api/v2/recipes/overview`]: {
-        body: [{ id: 1, name: "Soup", desired_servings: 2, missing_products_count: 0 }],
+        body: [
+          {
+            id: 1,
+            name: "Soup",
+            desired_servings: 2,
+            missing_products_count: 0,
+          },
+        ],
       },
       [`GET ${server}/api/recipes/fulfillment`]: { body: [] },
       [`GET ${server}/api/v2/meal-plan/calendar*`]: {
@@ -21,15 +28,17 @@ async function openRecipe(preparation: string) {
         body: {
           recipe_id: 1,
           cards: [
-            { name: "Soup", desired_servings: 2, ingredients: [], preparation_html: preparation },
+            {
+              name: "Soup",
+              desired_servings: 2,
+              ingredients: [],
+              preparation_html: preparation,
+            },
           ],
         },
       },
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Meals");
   await app.press("Recipes");
   await app.press("Soup");

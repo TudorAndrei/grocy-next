@@ -1,15 +1,13 @@
 import pytest
 
-from grocy.core.config import get_settings
-
 
 def test_native_calendar_context_requires_authentication_but_not_calendar_grants(
-    client, api_headers, monkeypatch
+    client, api_headers, configure
 ):
     response = client.get("/api/v2/calendar/context", headers=api_headers)
     assert response.status_code == 200, response.text
     assert client.get("/api/v2/calendar/context").status_code == 401
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     client.post(
         "/api/users", headers=api_headers, json={"username": "Calendar reader", "password": ""}
     ).raise_for_status()
@@ -21,7 +19,7 @@ def test_native_calendar_context_requires_authentication_but_not_calendar_grants
     key = client.post("/api/v2/api-keys", headers=api_headers, json={"user_id": identity}).json()[
         "api_key"
     ]
-    monkeypatch.setattr(get_settings(), "feature_flag_calendar", False)
+    configure(feature_flag_calendar=False)
     response = client.get("/api/v2/calendar/context", headers={"GROCY-API-KEY": key})
     assert response.status_code == 200, response.text
     assert set(response.json()) == {"events", "user_settings", "config", "locale"}
@@ -82,9 +80,9 @@ def calendar_records(client, api_headers):
 
 
 def test_native_calendar_context_projects_all_families_with_actor_colors_and_prefixed_links(
-    client, api_headers, monkeypatch, calendar_records
+    client, api_headers, configure, calendar_records
 ):
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     client.post(
         "/api/users", headers=api_headers, json={"username": "Color reader", "password": ""}
     ).raise_for_status()
@@ -108,9 +106,9 @@ def test_native_calendar_context_projects_all_families_with_actor_colors_and_pre
         client.put(
             f"/api/user/settings/calendar_color_{family}", headers=reader, json={"value": color}
         ).raise_for_status()
-    monkeypatch.setattr(get_settings(), "base_url", "https://calendar.example/pantry")
-    monkeypatch.setattr(get_settings(), "base_path", "/pantry")
-    monkeypatch.setattr(get_settings(), "disable_url_rewriting", True)
+    configure(
+        base_url="https://calendar.example/pantry", base_path="/pantry", disable_url_rewriting=True
+    )
     response = client.get("/pantry/api/v2/calendar/context", headers=reader)
     assert response.status_code == 200, response.text
     body = response.json()
@@ -215,7 +213,7 @@ def test_native_calendar_context_projects_all_families_with_actor_colors_and_pre
 
 
 def test_native_calendar_context_selects_actor_locale_and_preserves_per_family_feature_rules(
-    client, api_headers, monkeypatch, calendar_records
+    client, api_headers, monkeypatch, configure, calendar_records
 ):
     client.put(
         "/api/user/settings/locale", headers=api_headers, json={"value": "de"}
@@ -228,7 +226,7 @@ def test_native_calendar_context_selects_actor_locale_and_preserves_per_family_f
     assert body["locale"] == "de"
     assert body["config"]["LOCALE"] == "de"
     assert "Produkt fällig: Context stock" in {event["title"] for event in body["events"]}
-    monkeypatch.setattr(get_settings(), "feature_flag_stock", False)
+    configure(feature_flag_stock=False)
     stock_off = client.get("/api/v2/calendar/context", headers=api_headers).json()
     # The native stock calendar gate is the due-date flag, independently of STOCK.
     assert any(event["title"] == "Produkt fällig: Context stock" for event in stock_off["events"])
@@ -239,5 +237,5 @@ def test_native_calendar_context_selects_actor_locale_and_preserves_per_family_f
         "batteries",
         "recipes_mealplan",
     ]:
-        monkeypatch.setattr(get_settings(), "feature_flag_" + flag, False)
+        configure(**{"feature_flag_" + flag: False})
     assert client.get("/api/v2/calendar/context", headers=api_headers).json()["events"] == []

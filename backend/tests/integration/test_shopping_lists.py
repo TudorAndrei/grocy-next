@@ -1,7 +1,5 @@
 from base64 import b64encode
 
-from grocy.core.config import get_settings
-
 
 def create(client, headers, entity, body):
     response = client.post(f"/api/objects/{entity}", headers=headers, json=body)
@@ -57,8 +55,52 @@ def test_shopping_display_metadata_keeps_raw_quantity_and_purchase_booking(clien
     )
 
 
+def test_purchase_unit_without_a_conversion_adds_the_same_stock_amount(client, api_headers):
+    stock_unit = create(client, api_headers, "quantity_units", {"name": "Unconverted stock"})
+    purchase_unit = create(client, api_headers, "quantity_units", {"name": "Unconverted pack"})
+    other_unit = create(client, api_headers, "quantity_units", {"name": "Unconverted other"})
+    product = create(
+        client,
+        api_headers,
+        "products",
+        {
+            "name": "Unconverted purchase",
+            "location_id": 1,
+            "qu_id_stock": stock_unit,
+            "qu_id_purchase": purchase_unit,
+        },
+    )
+
+    # Grocy adds a 1:1 purchase conversion for a new product; the user may delete it.
+    conversions = client.get(
+        "/api/objects/quantity_unit_conversions",
+        headers=api_headers,
+        params={"query[]": f"product_id={product}"},
+    ).json()
+    deleted = client.delete(
+        f"/api/objects/quantity_unit_conversions/{conversions[0]['id']}", headers=api_headers
+    )
+    assert deleted.status_code == 204, deleted.text
+    resolved = client.get(
+        "/api/objects/quantity_unit_conversions_resolved",
+        headers=api_headers,
+        params={"query[]": f"product_id={product}"},
+    ).json()
+    assert [(row["from_qu_id"], row["to_qu_id"]) for row in resolved] == [(stock_unit, stock_unit)]
+
+    def add(unit):
+        body = {"product_id": product, "amount": 3, "qu_id": unit}
+        return client.post("/api/v2/shopping-lists/items", headers=api_headers, json=body)
+
+    added = add(purchase_unit)
+    assert added.status_code == 200, added.text
+    item = client.get(f"/api/objects/shopping_list/{added.json()['id']}", headers=api_headers)
+    assert item.json()["amount"] == 3
+    assert add(other_unit).json()["error_code"] == "missing_conversion"
+
+
 def test_native_list_form_context_is_authenticated_without_write_or_domain_grants(
-    client, api_headers, monkeypatch
+    client, api_headers, configure
 ):
     assert client.get("/api/v2/shopping-lists/editor").status_code == 401
     selected = create(client, api_headers, "shopping_lists", {"name": "Reader list"})
@@ -68,7 +110,7 @@ def test_native_list_form_context_is_authenticated_without_write_or_domain_grant
         "userfields",
         {"entity": "shopping_lists", "name": "Delivery", "caption": "Delivery", "type": "date"},
     )
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     client.post(
         "/api/users", headers=api_headers, json={"username": "List reader", "password": ""}
     ).raise_for_status()

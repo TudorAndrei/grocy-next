@@ -1,6 +1,6 @@
 import { signal, Text, View } from "nsh";
-import { Api, positive, type Row } from "../api";
-import { remote, operations, Feedback, LoadState } from "../data";
+import { Api, type Row } from "../api";
+import { remote, operations, LoadState } from "../data";
 import { ScanButton } from "../scanner";
 import {
   Action,
@@ -13,26 +13,27 @@ import {
   Subheading,
   Surface,
   Toggle,
+  Feedback,
 } from "../ui";
 import { t } from "../i18n";
+import { findUnit, positive, quantity, unitName } from "../format";
+import { bookStock, productByBarcode, undoTransaction } from "../queries";
+import { batchModes, type BatchMode } from "../navigation";
 
 type Booking = {
   id: number;
   name: string;
   amount: number;
-  unit: string;
+  unit?: Row;
   operation: string;
   transaction: string;
 };
-const modes: Record<string, string> = {
-  Purchase: "add",
-  Consume: "consume",
-  Open: "open",
-  Inventory: "inventory",
-};
+/** The product's stock unit, or "stock units" when it has none. */
+const unitOrDefault = (row: Row | undefined): Row =>
+  row ?? { name: t("stock units"), name_plural: t("stock units") };
 /** Every submission is an explicit booking; a failed booking leaves its draft intact. */
-export function Batch(p: { api: Api; initialMode?: string }) {
-  const mode = signal(p.initialMode ?? "Purchase"),
+export function Batch(p: { api: Api; initialMode?: BatchMode }) {
+  const mode = signal<BatchMode>(p.initialMode ?? "Purchase"),
     product = signal(""),
     barcode = signal(""),
     amount = signal("1"),
@@ -44,17 +45,15 @@ export function Batch(p: { api: Api; initialMode?: string }) {
     scanProblem = signal("");
   const state = remote(async (s) => {
     const [products, units, locations] = await Promise.all([
-      p.api.request<Row[]>("/api/objects/products", "GET", undefined, s),
-      p.api.request<Row[]>("/api/objects/quantity_units", "GET", undefined, s),
-      p.api.request<Row[]>("/api/objects/locations", "GET", undefined, s),
+      p.api.list("products", s),
+      p.api.list("quantity_units", s),
+      p.api.list("locations", s),
     ]);
     return { products, units, locations };
   });
-  const op = operations(async () => {});
+  const op = operations();
   const selected = () => state.data()?.products.find((r) => String(r.id) === product());
-  const unit = (item: Row) =>
-    state.data()?.units.find((r) => String(r.id) === String(item.qu_id_stock))?.name ??
-    "stock units";
+  const unit = (item: Row) => findUnit(state.data()?.units, item.qu_id_stock);
   function choose(id: string) {
     product.set(id);
     location.set(String(selected()?.location_id ?? ""));
@@ -63,18 +62,19 @@ export function Batch(p: { api: Api; initialMode?: string }) {
   async function findBarcode() {
     if (!barcode().trim() || op.busy()) return;
     lookup.set(true);
-    await op.run(async () => {
-      const result = await p.api.request<Row>(
-        `/api/stock/products/by-barcode/${encodeURIComponent(barcode().trim())}`,
-      );
-      const id = result.product?.id ?? result.id;
-      if (!id || !state.data()?.products.some((r) => String(r.id) === String(id)))
-        throw new Error(t("No matching product. Add its barcode in the product catalog first."));
-      if (op.alive()) {
-        choose(String(id));
-        barcode.set("");
-      }
-    }, "Product found. Review the quantity before booking.");
+    await op.run(
+      async () => {
+        const id = (await productByBarcode(p.api, barcode().trim())).product?.id;
+        if (!id || !state.data()?.products.some((r) => String(r.id) === String(id)))
+          throw new Error(t("No matching product. Add its barcode in the product catalog first."));
+        if (op.alive()) {
+          choose(String(id));
+          barcode.set("");
+        }
+      },
+      "Product found. Review the quantity before booking.",
+      { write: false },
+    );
     if (op.alive()) lookup.set(false);
   }
   async function book() {
@@ -82,25 +82,25 @@ export function Batch(p: { api: Api; initialMode?: string }) {
     await op.run(async () => {
       const item = selected();
       if (!item) throw new Error(t("Choose a product or look up its barcode."));
-      const quantity = positive(amount(), mode() === "Inventory");
+      const count = positive(amount(), mode() === "Inventory");
       const operation = mode();
-      const action = modes[operation];
-      const body: Row = action === "inventory" ? { new_amount: quantity } : { amount: quantity };
+      const action = batchModes[operation];
+      const body: Row = {};
       if (action === "add") {
         if (date()) body.best_before_date = date();
         if (location()) body.location_id = Number(location());
       }
       if (action === "consume") body.spoiled = spoiled();
-      const result = await p.api.post(`/api/stock/products/${item.id}/${action}`, body);
+      const transaction = await bookStock(p.api, item.id, action, count, body);
       if (!op.alive()) return;
       history.set([
         {
           id: Date.now(),
           name: item.name,
-          amount: quantity,
+          amount: count,
           unit: unit(item),
           operation,
-          transaction: result?.[0]?.transaction_id ?? "",
+          transaction,
         },
         ...history(),
       ]);
@@ -126,16 +126,19 @@ export function Batch(p: { api: Api; initialMode?: string }) {
       </View>
       <Segments
         label="Booking type"
-        items={Object.keys(modes).map((name) => ({ value: name, label: name }))}
+        items={(Object.keys(batchModes) as BatchMode[]).map((name) => ({
+          value: name,
+          label: name,
+        }))}
         fixed
         value={mode()}
         onChange={(name) => {
           if (op.busy()) return;
-          mode.set(name);
+          mode.set(name as BatchMode);
           amount.set("1");
         }}
       />
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       <View class="gap-8 md:flex-row md:items-start md:gap-10">
         <View class="md:w-[480px] md:shrink-0">
           <Surface class="p-4 md:p-5 gap-5">
@@ -159,7 +162,7 @@ export function Batch(p: { api: Api; initialMode?: string }) {
                 }}
               />
               <Action
-                label={lookup() ? t("Looking up…") : t("Look up barcode")}
+                label={lookup() ? "Looking up…" : "Look up barcode"}
                 icon="scan"
                 disabled={op.busy() || !barcode().trim() || state.loading()}
                 onPress={() => void findBarcode()}
@@ -178,12 +181,12 @@ export function Batch(p: { api: Api; initialMode?: string }) {
               />
               {selected() ? (
                 <Text class="text-[13px] text-muted-foreground">
-                  {`${selected()!.name} · ${unit(selected()!)}`}
+                  {`${selected()!.name} · ${unitName(unitOrDefault(unit(selected()!)))}`}
                 </Text>
               ) : null}
             </View>
             <Field
-              label={mode() === "Inventory" ? t("Counted quantity") : t("Booking quantity")}
+              label={mode() === "Inventory" ? "Counted quantity" : "Booking quantity"}
               numeric
               value={amount()}
               onChange={(v) => amount.set(v)}
@@ -231,10 +234,10 @@ export function Batch(p: { api: Api; initialMode?: string }) {
               <Action
                 label={
                   op.busy() && !lookup()
-                    ? t("Booking…")
+                    ? "Booking…"
                     : mode() === "Inventory"
-                      ? t("Save count and continue")
-                      : t("%s and continue", mode())
+                      ? "Save count and continue"
+                      : ["%s and continue", mode()]
                 }
                 primary
                 disabled={op.busy() || !product()}
@@ -267,19 +270,19 @@ export function Batch(p: { api: Api; initialMode?: string }) {
                       {entry().name}
                     </Text>
                     <Text class="text-[13px] text-muted-foreground tabular-nums">
-                      {`${t(entry().operation)} · ${entry().amount} ${entry().unit}`}
+                      {`${t(entry().operation)} · ${quantity(entry().amount, unitOrDefault(entry().unit))}`}
                     </Text>
                   </View>
                   {entry().transaction ? (
                     <Action
                       label="Undo"
-                      accessibilityLabel={t("Undo %s", entry().name)}
+                      accessibilityLabel={["Undo %s", entry().name]}
                       icon="undo"
                       quiet
                       disabled={op.busy()}
                       onPress={() =>
                         void op.run(async () => {
-                          await p.api.post(`/api/stock/transactions/${entry().transaction}/undo`);
+                          await p.api.request(undoTransaction(entry().transaction), "POST");
                           if (op.alive()) history.set(history().filter((r) => r.id !== entry().id));
                         }, "Booking undone.")
                       }

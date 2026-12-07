@@ -1,21 +1,22 @@
 import { signal, Text, View } from "nsh";
-import { Api, plain, type Row } from "../api";
-import { remote, operations, Feedback, LoadState } from "../data";
+import { Api, type Row } from "../api";
+import { remote, operations, LoadState } from "../data";
 import {
   Action,
   Choice,
   DateField,
   Empty,
   Heading,
-  Icon,
+  ItemRow,
   Note,
   Segments,
   Subheading,
   Tabs,
-  dateISO,
-  shortDate,
+  Feedback,
 } from "../ui";
-import { dateLocale, t } from "../i18n";
+import { dateISO, money, quantity, shortDate, when, plain } from "../format";
+import { t, raw } from "../i18n";
+import { currency, undoCharge, undoExecution, userName } from "../queries";
 
 /** How many journal rows appear before "Show more". */
 const PAGE = 50;
@@ -27,34 +28,28 @@ const periods = [
   { value: "12", label: "Year" },
   { value: "24", label: "2 years" },
 ];
-const types: Record<string, string> = {
-  purchase: "Purchased",
-  consume: "Consumed",
-  "product-opened": "Opened",
-  transfer_from: "Moved out",
-  transfer_to: "Moved in",
-  "inventory-correction": "Inventory correction",
-  "self-production": "Produced",
-  "stock-edit-new": "Entry edited",
-  "stock-edit-old": "Entry before edit",
+/** Each booking type's name and the label of its undo action. */
+const types: Record<string, { name: string; undo: string }> = {
+  purchase: { name: "Purchased", undo: "Undo purchased %s" },
+  consume: { name: "Consumed", undo: "Undo consumed %s" },
+  "product-opened": { name: "Opened", undo: "Undo opened %s" },
+  transfer_from: { name: "Moved out", undo: "Undo moved out %s" },
+  transfer_to: { name: "Moved in", undo: "Undo moved in %s" },
+  "inventory-correction": { name: "Inventory correction", undo: "Undo inventory correction %s" },
+  "self-production": { name: "Produced", undo: "Undo produced %s" },
+  "stock-edit-new": { name: "Entry edited", undo: "Undo entry edited %s" },
+  "stock-edit-old": { name: "Entry before edit", undo: "Undo entry before edit %s" },
 };
-const typeLabel = (kind: unknown) => t(types[String(kind)] ?? String(kind ?? "Booking"));
+const typeLabel = (kind: unknown) => t(types[String(kind)]?.name ?? String(kind ?? "Booking"));
+const undoLabel = (r: Row) =>
+  t(
+    types[String(r.transaction_type)]?.undo ?? "Undo booking of %s",
+    r.product_name ?? t("this product"),
+  );
 const all = (title: string) => ({ value: "all", title, fixed: true });
 
-/** "1.5 packs", "-2 litres": the figure with the unit it is counted in. */
-function quantity(amount: unknown, one: unknown, many: unknown): string {
-  const n = Number(amount);
-  const figure = Number.isFinite(n) ? String(Number(n.toFixed(4))) : String(amount ?? "");
-  const unit = Math.abs(n) === 1 ? one : (many ?? one);
-  return unit ? `${figure} ${unit}` : figure;
-}
-/** "3 Nov 14:20", or the date alone when only the day is tracked. */
-function when(value: unknown, dateOnly = false): string {
-  const text = String(value ?? "");
-  if (!text) return "";
-  const time = text.slice(11, 16);
-  return dateOnly || !time || time === "00:00" ? shortDate(text) : `${shortDate(text)} ${time}`;
-}
+/** A journal row's amount with the unit names the row carries. */
+const booked = (r: Row) => quantity(r.amount, { name: r.qu_name, name_plural: r.qu_name_plural });
 function query(parameters: Record<string, string>): string {
   const pairs = Object.entries(parameters).filter(([, v]) => v && v !== "all");
   return pairs.length ? `?${pairs.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&")}` : "";
@@ -88,88 +83,12 @@ export function Journal(p: { api: Api }) {
   );
 }
 
-/** One hairline row: what, its details, then the figure and when it happened. */
-function JournalRow(p: {
-  title: string;
-  meta: string;
-  figure?: string;
-  time: string;
-  undone: boolean;
-  undoLabel?: string;
-  confirming: boolean;
-  busy: boolean;
-  onUndo?: () => void;
-  onKeep: () => void;
-  onConfirm: () => void;
-  confirmText: string;
-}) {
-  return (
-    <View class="border-b border-border">
-      <View class="flex-row items-center gap-3 min-h-[60px] md:min-h-[52px] py-2">
-        <View class="flex-1 min-w-0 gap-0.5">
-          <Text
-            style={{ numberOfLines: 1 }}
-            class={`text-[15px] md:text-sm font-medium ${p.undone ? "text-muted-foreground" : "text-foreground"}`}
-          >
-            {p.title}
-          </Text>
-          {p.meta ? (
-            <Text style={{ numberOfLines: 2 }} class="text-[13px] text-muted-foreground">
-              {p.meta}
-            </Text>
-          ) : null}
-        </View>
-        <View class="items-end gap-0.5 shrink-0">
-          {p.figure ? (
-            <Text
-              class={`text-[15px] md:text-sm tabular-nums ${p.undone ? "text-muted-foreground" : "font-medium text-foreground"}`}
-            >
-              {p.figure}
-            </Text>
-          ) : null}
-          <Text class="text-[13px] tabular-nums text-muted-foreground">{p.time}</Text>
-        </View>
-        {p.onUndo ? (
-          <Action
-            label="Undo"
-            icon="undo"
-            compact
-            accessibilityLabel={p.undoLabel}
-            disabled={p.busy}
-            onPress={p.onUndo}
-          />
-        ) : null}
-      </View>
-      {p.confirming ? (
-        <View class="mb-3 rounded-lg bg-danger-soft px-3 py-2.5 gap-2 md:flex-row md:items-center md:justify-between">
-          <View class="flex-row items-center gap-2 flex-1 min-w-0">
-            <Icon name="alert" size={15} tint="destructive" />
-            <Text role="alert" class="text-sm text-foreground flex-1">
-              {p.confirmText}
-            </Text>
-          </View>
-          <View class="flex-row gap-2 justify-end">
-            <Action label="Keep it" quiet onPress={p.onKeep} />
-            <Action
-              label="Confirm undo"
-              danger
-              icon="undo"
-              disabled={p.busy}
-              onPress={p.onConfirm}
-            />
-          </View>
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
 function ShowMore(p: { shown: number; total: number; onPress: () => void }) {
   return p.total > p.shown ? (
     <View class="flex-row items-center justify-between gap-3 pt-1">
       <Note>{t("Showing %s of %s", p.shown, p.total)}</Note>
       <Action
-        label={t("Show %s more", Math.min(PAGE, p.total - p.shown))}
+        label={["Show %s more", Math.min(PAGE, p.total - p.shown)]}
         quiet
         onPress={p.onPress}
       />
@@ -181,8 +100,7 @@ function StockJournal(p: { api: Api }) {
   const months = signal("6"),
     product = signal("all"),
     type = signal("all"),
-    shown = signal(PAGE),
-    confirming = signal<number | null>(null);
+    shown = signal(PAGE);
   const state = remote((s) =>
     p.api.v2("/api/v2/stock/journal", {
       search: query({ months: months(), product: product() }),
@@ -192,14 +110,12 @@ function StockJournal(p: { api: Api }) {
   const op = operations(state.refresh);
   const reload = () => {
     shown.set(PAGE);
-    confirming.set(null);
     void state.refresh();
   };
   const rows = () =>
     ((state.data()?.rows ?? []) as Row[]).filter(
       (r) => type() === "all" || r.transaction_type === type(),
     );
-  const loaded = () => !state.loading() && !state.error();
   const filtered = () => product() !== "all" || type() !== "all";
   return (
     <View class="gap-4">
@@ -251,15 +167,15 @@ function StockJournal(p: { api: Api }) {
         </View>
       </View>
       <Feedback error={op.error()} success={op.success()} />
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
-      {loaded() ? <Subheading title="Stock bookings" detail={String(rows().length)} /> : null}
-      {loaded() && !rows().length ? (
+      <LoadState of={state} />
+      {state.loaded() ? <Subheading title="Stock bookings" detail={String(rows().length)} /> : null}
+      {state.loaded() && !rows().length ? (
         <Empty
-          title={filtered() ? t("No matching bookings") : t("No bookings in this period")}
+          title={filtered() ? "No matching bookings" : "No bookings in this period"}
           detail={
             filtered()
-              ? t("Nothing in this period matches the product and type chosen.")
-              : t("Purchases, use, moves and counts are listed here as they happen.")
+              ? "Nothing in this period matches the product and type chosen."
+              : "Purchases, use, moves and counts are listed here as they happen."
           }
         >
           {filtered() ? (
@@ -276,9 +192,9 @@ function StockJournal(p: { api: Api }) {
         </Empty>
       ) : null}
       <View class="border-t border-border" style={{ display: rows().length ? "flex" : "none" }}>
-        <Each of={loaded() ? rows().slice(0, shown()) : []}>
+        <Each of={state.loaded() ? rows().slice(0, shown()) : []}>
           {(r) => (
-            <JournalRow
+            <ItemRow
               title={r().product_name ?? t("Product %s", r().product_id)}
               meta={[
                 typeLabel(r().transaction_type),
@@ -290,33 +206,32 @@ function StockJournal(p: { api: Api }) {
               ]
                 .filter(Boolean)
                 .join(" · ")}
-              figure={quantity(r().amount, r().qu_name, r().qu_name_plural)}
+              figure={booked(r())}
               time={when(r().row_created_timestamp)}
-              undone={Boolean(Number(r().undone))}
-              undoLabel={t(
-                "Undo %s %s",
-                typeLabel(r().transaction_type).toLowerCase(),
-                r().product_name ?? "",
-              ).trim()}
-              onUndo={Number(r().undone) ? undefined : () => confirming.set(Number(r().id))}
-              confirming={confirming() === Number(r().id)}
+              muted={Boolean(Number(r().undone))}
               busy={op.busy()}
-              onKeep={() => confirming.set(null)}
-              confirmText={t(
-                "Undo this booking of %s? Stock returns to how it was before it, and bookings made with it (such as both sides of a move) are undone too.",
-                r().product_name ?? t("this product"),
-              )}
-              onConfirm={() =>
-                void op.run(async () => {
-                  await p.api.post(`/api/stock/bookings/${r().id}/undo`);
-                  confirming.set(null);
-                }, "Booking undone.")
+              undo={
+                Number(r().undone)
+                  ? undefined
+                  : {
+                      label: raw(undoLabel(r())),
+                      text: [
+                        "Undo this booking of %s? Stock returns to how it was before it, and bookings made with it (such as both sides of a move) are undone too.",
+                        r().product_name ?? t("this product"),
+                      ],
+                      keep: "Keep it",
+                      run: () =>
+                        op.run(
+                          () => p.api.request(`/api/stock/bookings/${r().id}/undo`, "POST"),
+                          "Booking undone.",
+                        ),
+                    }
               }
             />
           )}
         </Each>
       </View>
-      {loaded() ? (
+      {state.loaded() ? (
         <ShowMore
           shown={Math.min(shown(), rows().length)}
           total={rows().length}
@@ -347,7 +262,6 @@ function Summary(p: { api: Api }) {
         String(a.product_name ?? "").localeCompare(String(b.product_name ?? "")) ||
         typeLabel(a.transaction_type).localeCompare(typeLabel(b.transaction_type)),
     );
-  const loaded = () => !state.loading() && !state.error();
   return (
     <View class="gap-4">
       <Note>{t("Total quantity booked for each product, by booking type and person.")}</Note>
@@ -389,15 +303,15 @@ function Summary(p: { api: Api }) {
           />
         </View>
       </View>
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
-      {loaded() && !rows().length ? (
+      <LoadState of={state} />
+      {state.loaded() && !rows().length ? (
         <Empty
           title="Nothing to total yet"
           detail="Totals appear once products have been booked in or out of stock."
         />
       ) : null}
       <View class="border-t border-border" style={{ display: rows().length ? "flex" : "none" }}>
-        <Each of={loaded() ? rows().slice(0, shown()) : []}>
+        <Each of={state.loaded() ? rows().slice(0, shown()) : []}>
           {(r) => (
             <View class="flex-row items-center gap-3 min-h-[60px] md:min-h-[52px] py-2 border-b border-border">
               <View class="flex-1 min-w-0 gap-0.5">
@@ -414,13 +328,13 @@ function Summary(p: { api: Api }) {
                 </Text>
               </View>
               <Text class="text-[15px] md:text-sm font-medium tabular-nums text-foreground">
-                {quantity(r().amount, r().qu_name, r().qu_name_plural)}
+                {booked(r())}
               </Text>
             </View>
           )}
         </Each>
       </View>
-      {loaded() ? (
+      {state.loaded() ? (
         <ShowMore
           shown={Math.min(shown(), rows().length)}
           total={rows().length}
@@ -444,7 +358,7 @@ function Spending(p: { api: Api }) {
     productGroup = signal("all");
   const invalid = () => Boolean(start() && end() && start() > end());
   const state = remote(async (s) => {
-    const [report, config] = await Promise.all([
+    const [report, code] = await Promise.all([
       p.api.v2("/api/v2/stock/reports/spendings", {
         search: query({
           start_date: start(),
@@ -454,25 +368,14 @@ function Spending(p: { api: Api }) {
         }),
         signal: s,
       }),
-      p.api.request<Row>("/api/system/config", "GET", undefined, s).catch(() => ({}) as Row),
+      currency(p.api),
     ]);
-    return { report, currency: String(config.CURRENCY ?? "") };
+    return { report, currency: code };
   });
   const reload = () => {
     if (!invalid()) void state.refresh();
   };
-  const money = (value: number) => {
-    const currency = state.data()?.currency;
-    try {
-      if (currency) return value.toLocaleString(dateLocale(), { style: "currency", currency });
-    } catch {
-      // An unknown currency code falls back to a plain figure.
-    }
-    return value.toLocaleString(dateLocale(), {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    });
-  };
+  const spent = (value: number) => money(value, state.data()?.currency);
   const fallback = () =>
     group() === "store" ? t("No store") : group() === "productgroup" ? t("No group") : t("Product");
   const rows = () =>
@@ -481,7 +384,7 @@ function Spending(p: { api: Api }) {
       .toSorted((a, b) => b.total - a.total);
   const total = () => rows().reduce((sum, r) => sum + r.total, 0);
   const largest = () => Math.max(0, ...rows().map((r) => r.total));
-  const loaded = () => !state.loading() && !state.error() && !invalid();
+  const loaded = () => state.loaded() && !invalid();
   return (
     <View class="gap-4">
       <View class="gap-3">
@@ -539,16 +442,12 @@ function Spending(p: { api: Api }) {
         ) : null}
       </View>
       {invalid() ? <Note error>{t("Choose a start date on or before the end date.")}</Note> : null}
-      <LoadState
-        loading={state.loading() && !invalid()}
-        error={invalid() ? "" : state.error()}
-        retry={state.refresh}
-      />
+      {invalid() ? null : <LoadState of={state} />}
       {loaded() ? (
         <View class="flex-row items-baseline justify-between gap-3">
           <Subheading title="Total spent" detail={`${shortDate(start())} – ${shortDate(end())}`} />
           <Text class="text-[22px] font-semibold tabular-nums text-foreground">
-            {money(total())}
+            {spent(total())}
           </Text>
         </View>
       ) : null}
@@ -580,7 +479,7 @@ function Spending(p: { api: Api }) {
                   ) : null}
                 </View>
                 <Text class="text-[15px] md:text-sm font-medium tabular-nums text-foreground">
-                  {money(r().total)}
+                  {spent(r().total)}
                 </Text>
                 <Text class="w-12 text-right text-[13px] tabular-nums text-muted-foreground">
                   {total() > 0 ? `${Math.round((r().total / total()) * 100)}%` : ""}
@@ -602,14 +501,49 @@ function Spending(p: { api: Api }) {
   );
 }
 
-function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
-  const chore = p.kind === "chore";
-  const months = signal(chore ? "12" : "24"),
+/** What differs between the chore and battery journals. */
+const household = {
+  chore: {
+    route: "/api/v2/chores/journal",
+    months: "12",
+    name: "Chore",
+    numbered: "Chore %s",
+    unnamed: "this chore",
+    all: "All chores",
+    heading: "Completions",
+    empty: "No chores done in this period",
+    emptyDetail: "Each time a chore is done or skipped, it is listed here.",
+    state: (r: Row) => (Number(r.skipped) ? t("Skipped") : t("Done")),
+    undoLabel: "Undo completion of %s",
+    undoText: "Undo this completion of %s? Its next due date is worked out again.",
+    undo: undoExecution,
+    undone: "Completion undone.",
+  },
+  battery: {
+    route: "/api/v2/batteries/journal",
+    months: "24",
+    name: "Battery",
+    numbered: "Battery %s",
+    unnamed: "this battery",
+    all: "All batteries",
+    heading: "Charges",
+    empty: "No charges in this period",
+    emptyDetail: "Each time a battery is charged, it is listed here.",
+    state: () => t("Charged"),
+    undoLabel: "Undo charge of %s",
+    undoText: "Undo this charge of %s? Its next charge date is worked out again.",
+    undo: undoCharge,
+    undone: "Charge undone.",
+  },
+} as const;
+
+function HouseholdJournal(p: { api: Api; kind: keyof typeof household }) {
+  const kind = household[p.kind];
+  const months = signal<string>(kind.months),
     record = signal("all"),
-    shown = signal(PAGE),
-    confirming = signal<number | null>(null);
+    shown = signal(PAGE);
   const state = remote((s) =>
-    p.api.v2(chore ? "/api/v2/chores/journal" : "/api/v2/batteries/journal", {
+    p.api.v2(kind.route, {
       search: query({ months: months(), [p.kind]: record() }),
       signal: s,
     }),
@@ -617,16 +551,12 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
   const op = operations(state.refresh);
   const reload = () => {
     shown.set(PAGE);
-    confirming.set(null);
     void state.refresh();
   };
   const rows = () => (state.data()?.rows ?? []) as Row[];
-  const person = (id: unknown) => {
-    const user = ((state.data()?.users ?? []) as Row[]).find((u) => String(u.id) === String(id));
-    return user ? String(user.display_name || user.username || "") : "";
-  };
-  const loaded = () => !state.loading() && !state.error();
-  const noun = chore ? "chore" : "battery";
+  const person = (id: unknown) =>
+    userName(((state.data()?.users ?? []) as Row[]).find((u) => String(u.id) === String(id)));
+  const named = (name: unknown, id: unknown) => String(name ?? t(kind.numbered, id));
   return (
     <View class="gap-4">
       <View class="gap-3">
@@ -642,13 +572,13 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
         />
         <View class="md:w-64">
           <Choice
-            label={chore ? t("Chore") : t("Battery")}
+            label={kind.name}
             value={record()}
             items={[
-              all(chore ? t("All chores") : t("All batteries")),
+              all(kind.all),
               ...((state.data()?.records ?? []) as Row[]).map((r) => ({
                 value: String(r.id),
-                title: r.name ?? `${noun} ${r.id}`,
+                title: named(r.name, r.id),
               })),
             ]}
             onChange={(v) => {
@@ -659,31 +589,19 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
         </View>
       </View>
       <Feedback error={op.error()} success={op.success()} />
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
-      {loaded() ? (
-        <Subheading
-          title={chore ? t("Completions") : t("Charges")}
-          detail={String(rows().length)}
-        />
-      ) : null}
-      {loaded() && !rows().length ? (
-        <Empty
-          title={chore ? t("No chores done in this period") : t("No charges in this period")}
-          detail={
-            chore
-              ? t("Each time a chore is done or skipped, it is listed here.")
-              : t("Each time a battery is charged, it is listed here.")
-          }
-        />
+      <LoadState of={state} />
+      {state.loaded() ? <Subheading title={kind.heading} detail={String(rows().length)} /> : null}
+      {state.loaded() && !rows().length ? (
+        <Empty title={kind.empty} detail={kind.emptyDetail} />
       ) : null}
       <View class="border-t border-border" style={{ display: rows().length ? "flex" : "none" }}>
-        <Each of={loaded() ? rows().slice(0, shown()) : []}>
+        <Each of={state.loaded() ? rows().slice(0, shown()) : []}>
           {(r) => (
-            <JournalRow
-              title={r().record_name ?? `${chore ? t("Chore") : t("Battery")} ${r().record_id}`}
+            <ItemRow
+              title={named(r().record_name, r().record_id)}
               meta={[
-                chore ? (Number(r().skipped) ? t("Skipped") : t("Done")) : t("Charged"),
-                chore ? person(r().done_by_user_id) : "",
+                kind.state(r()),
+                p.kind === "chore" ? person(r().done_by_user_id) : "",
                 r().scheduled_execution_time
                   ? t(
                       "Scheduled %s",
@@ -695,45 +613,24 @@ function HouseholdJournal(p: { api: Api; kind: "chore" | "battery" }) {
                 .filter(Boolean)
                 .join(" · ")}
               time={when(r().tracked_time, Boolean(Number(r().track_date_only)))}
-              undone={Boolean(Number(r().undone))}
-              undoLabel={
-                chore
-                  ? t("Undo completion of %s", r().record_name ?? noun)
-                  : t("Undo charge of %s", r().record_name ?? noun)
-              }
-              onUndo={Number(r().undone) ? undefined : () => confirming.set(Number(r().id))}
-              confirming={confirming() === Number(r().id)}
+              muted={Boolean(Number(r().undone))}
               busy={op.busy()}
-              onKeep={() => confirming.set(null)}
-              confirmText={
-                chore
-                  ? t(
-                      "Undo this completion of %s? Its next due date is worked out again.",
-                      r().record_name ?? t("this chore"),
-                    )
-                  : t(
-                      "Undo this charge of %s? Its next charge date is worked out again.",
-                      r().record_name ?? t("this battery"),
-                    )
-              }
-              onConfirm={() =>
-                void op.run(
-                  async () => {
-                    await p.api.post(
-                      chore
-                        ? `/api/chores/executions/${r().id}/undo`
-                        : `/api/batteries/charge-cycles/${r().id}/undo`,
-                    );
-                    confirming.set(null);
-                  },
-                  chore ? t("Completion undone.") : t("Charge undone."),
-                )
+              undo={
+                Number(r().undone)
+                  ? undefined
+                  : {
+                      label: [kind.undoLabel, r().record_name ?? t(kind.unnamed)],
+                      text: [kind.undoText, r().record_name ?? t(kind.unnamed)],
+                      keep: "Keep it",
+                      run: () =>
+                        op.run(() => p.api.request(kind.undo(r().id), "POST"), kind.undone),
+                    }
               }
             />
           )}
         </Each>
       </View>
-      {loaded() ? (
+      {state.loaded() ? (
         <ShowMore
           shown={Math.min(shown(), rows().length)}
           total={rows().length}

@@ -1,23 +1,70 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.core.errors import GrocyError, NotFoundError
-from grocy.db.models.catalog import Product, QuantityUnit
+from grocy.core.errors import GrocyError
+from grocy.db import rows as db
+from grocy.db.models.catalog import Product
 from grocy.db.models.units import QuantityUnitConversion
-from grocy.db.types import database_time
+
+_ALL_PRODUCTS = object()
 
 
 class UnitsService:
+    """Unit conversions.
+
+    The cached_* reads return Grocy's stored resolution
+    (cache__quantity_unit_conversions_resolved), which Grocy's pages and printers
+    use. convert() serves the v2 API and MCP with this rule, first match wins:
+
+    1. the same unit: no conversion;
+    2. the live resolved factor of the product (quantity_unit_conversions_resolved);
+    3. the product's purchase and stock units without a conversion: factor 1, as
+       Grocy's products_view reads IFNULL(factor, 1.0);
+    4. a search over the direct conversions of the product and the global ones;
+    5. else a missing_conversion error.
+    """
+
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def list_units(self) -> list[QuantityUnit]:
-        stmt = select(QuantityUnit).order_by(QuantityUnit.name)
-        return list((await self.session.execute(stmt)).scalars().all())
+    async def cached_conversions(
+        self, product_id: object = _ALL_PRODUCTS, *, columns: str = "*"
+    ) -> list[dict]:
+        """Resolved rows: all, of one product, or with product_id None the global rows."""
+        statement = f"SELECT {columns} FROM cache__quantity_unit_conversions_resolved"
+        if product_id is _ALL_PRODUCTS:
+            return await db.rows(self.session, statement)
+        if product_id is None:
+            return await db.rows(self.session, statement + " WHERE product_id IS NULL")
+        return await db.rows(self.session, statement + " WHERE product_id=:id", {"id": product_id})
+
+    async def cached_factor(self, product_id: Any, from_qu_id: Any, to_qu_id: Any) -> Any:
+        """The first resolved factor, bound positionally like Grocy's LessQL query; or None."""
+        return await db.value(
+            self.session,
+            "SELECT factor FROM `cache__quantity_unit_conversions_resolved` "
+            "WHERE (product_id = ? AND from_qu_id = ? AND to_qu_id = ?)",
+            (product_id, from_qu_id, to_qu_id),
+        )
+
+    async def cached_factor_table(self) -> dict[tuple[Any, Any, Any], Any]:
+        """Every resolved factor by (product_id, from_qu_id, to_qu_id), the first row winning."""
+        table: dict[tuple[Any, Any, Any], Any] = {}
+        for row in await self.cached_conversions(columns="product_id,from_qu_id,to_qu_id,factor"):
+            table.setdefault((row["product_id"], row["from_qu_id"], row["to_qu_id"]), row["factor"])
+        return table
+
+    async def cached_factor_or_one(
+        self, product_id: Any, from_qu_id: Any, to_qu_id: Any
+    ) -> Decimal:
+        """Grocy's factor for stock bookings and merges: the cached one, else no conversion."""
+        factor = await self.cached_factor(product_id, from_qu_id, to_qu_id)
+        return Decimal("1") if factor is None else Decimal(str(factor))
 
     async def list_conversions(
         self,
@@ -33,35 +80,6 @@ class UnitsService:
                 )
             )
         return list((await self.session.execute(stmt)).scalars().all())
-
-    async def add_conversion(
-        self,
-        from_qu_id: int,
-        to_qu_id: int,
-        factor: Decimal,
-        *,
-        product_id: int | None = None,
-    ) -> QuantityUnitConversion:
-        if from_qu_id == to_qu_id:
-            raise GrocyError("from and to quantity units must differ", code="invalid_conversion")
-        if factor <= 0:
-            raise GrocyError("conversion factor must be positive", code="invalid_factor")
-        for qu_id in (from_qu_id, to_qu_id):
-            if await self.session.get(QuantityUnit, qu_id) is None:
-                raise NotFoundError(f"Quantity unit {qu_id} not found")
-        if product_id is not None and await self.session.get(Product, product_id) is None:
-            raise NotFoundError(f"Product {product_id} not found")
-        row = QuantityUnitConversion(
-            from_qu_id=from_qu_id,
-            to_qu_id=to_qu_id,
-            factor=factor,
-            product_id=product_id,
-        )
-        self.session.add(row)
-        await self.session.flush()
-        await self.session.commit()
-        await self.session.refresh(row)
-        return row
 
     async def convert(
         self,
@@ -100,15 +118,11 @@ class UnitsService:
             if resolved is not None:
                 return Decimal(str(resolved))
             product = await self.session.get(Product, product_id)
-            if product is not None:
-                if from_qu_id == product.qu_id_purchase and to_qu_id == product.qu_id_stock:
-                    return Decimal(product.qu_factor_purchase_to_stock)
-                if (
-                    from_qu_id == product.qu_id_stock
-                    and to_qu_id == product.qu_id_purchase
-                    and product.qu_factor_purchase_to_stock != 0
-                ):
-                    return Decimal("1") / Decimal(product.qu_factor_purchase_to_stock)
+            if product is not None and {from_qu_id, to_qu_id} == {
+                product.qu_id_purchase,
+                product.qu_id_stock,
+            }:
+                return Decimal("1")
 
         edges = await self._conversion_edges(product_id=product_id)
         visited = {from_qu_id: Decimal("1")}
@@ -141,23 +155,3 @@ class UnitsService:
                     (row.from_qu_id, Decimal("1") / Decimal(row.factor))
                 )
         return edges
-
-    def serialize_unit(self, unit: QuantityUnit) -> dict:
-        return {
-            "id": unit.id,
-            "name": unit.name,
-            "name_plural": unit.name_plural,
-            "description": unit.description,
-            "active": unit.active,
-            "plural_forms": unit.plural_forms,
-            "row_created_timestamp": database_time(unit.row_created_timestamp),
-        }
-
-    def serialize_conversion(self, row: QuantityUnitConversion) -> dict:
-        return {
-            "id": row.id,
-            "from_qu_id": row.from_qu_id,
-            "to_qu_id": row.to_qu_id,
-            "factor": float(row.factor),
-            "product_id": row.product_id,
-        }

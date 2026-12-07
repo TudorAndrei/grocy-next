@@ -59,9 +59,9 @@ def reference_server_options(timezone: str) -> list[str]:
 
 
 def runtime_provenance(php: str, timezone: str) -> dict:
-    from grocy.domains.files.gd import _library
+    from grocy.domains.files.gd import gd_library
 
-    library = _library()
+    library = gd_library()
     if library is None:
         raise ValueError(
             "Python libgd is unavailable. Install libgd3 or expose its library directory "
@@ -297,9 +297,9 @@ def main() -> int:
     result: dict = {"ok": False, "baseline": RELEASE, "dry_run": args.dry_run}
     try:
         ZoneInfo(args.timezone)
-        defaults = json.loads(
-            (ROOT / "backend/src/grocy/compatibility/grocy_4_5_0_client_defaults.json").read_text()
-        )["config"]
+        from grocy.core.client_defaults import client_defaults
+
+        defaults = client_defaults()["config"]
         feature_flags: dict[str, str] = {}
         for item in args.feature_flag:
             name, separator, value = item.partition("=")

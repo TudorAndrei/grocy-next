@@ -7,27 +7,30 @@ import re
 from functools import lru_cache
 from html import escape
 from math import ceil
-from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from fastapi.responses import StreamingResponse
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
-from grocy.compatibility import client_defaults
-from grocy.compatibility.php import empty, loose_equals, numeric_value, php_string, truthy
+from grocy.compatibility.php import loose_equals, numeric_value, php_string
 from grocy.compatibility.sanitizer import render_html
-from grocy.core.config import get_settings
 from grocy.core.errors import GrocyError, NotFoundError
-from grocy.db.compatibility_views import configure_compatibility_queries
-from grocy.domains.files.service import FilesService
-from grocy.domains.print_assets import print_font_styles
-from grocy.domains.shopping.service import ShoppingService, native_list_selection
-from grocy.domains.system.service import localization
+from grocy.core.php_values import empty, truthy
+from grocy.db import rows as db
+from grocy.domains.custom_data import service as custom_data
+from grocy.domains.files import storage
+from grocy.domains.files.mime import content_type
+from grocy.domains.files.storage import GROCY_FILES
+from grocy.domains.printing.assets import print_font_styles
+from grocy.domains.products import lookups
+from grocy.domains.shopping.pages import native_list_selection
+from grocy.domains.shopping.service import ShoppingService
+from grocy.domains.system.localization import translator
+from grocy.domains.users import settings as user_settings
+from grocy.vendor import vendor_path
 
-_ASSETS = Path(__file__).parents[2] / "_vendor" / "shopping-print"
+_ASSETS = vendor_path("shopping-print")
 
 
 @lru_cache
@@ -96,26 +99,21 @@ async def _field_html(field: dict, value: Any, base_url: str) -> str:
             return f'<a href="{escape(link)}" target="_blank">{name}</a>'
         image = link + "?force_serve_as=picture&best_fit_width=32&best_fit_height=32"
         try:
-            response = await FilesService(compatibility=True).get(
+            stored = await storage.read(
+                GROCY_FILES,
                 "userfiles",
                 raw.split("_", 1)[0],
                 picture=True,
                 width="32",
                 height="32",
             )
-            if isinstance(response, StreamingResponse):
-                chunks = [
-                    part.encode() if isinstance(part, str) else bytes(part)
-                    async for part in response.body_iterator
-                ]
-                image = (
-                    "data:"
-                    + response.headers["Content-Type"]
-                    + ";base64,"
-                    + base64.b64encode(b"".join(chunks)).decode()
-                )
+            data = await run_in_threadpool(stored.path.read_bytes)
+            mime = await run_in_threadpool(content_type, stored.path)
         except GrocyError:
+            # Grocy links the thumbnail; an unreadable image keeps that link.
             pass
+        else:
+            image = "data:" + mime + ";base64," + base64.b64encode(data).decode()
         return (
             f'<a href="{escape(link)}?force_serve_as=picture">'
             f'<img src="{escape(image)}" title="{name}" alt="{name}"></a>'
@@ -127,13 +125,9 @@ class ShoppingPaper:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def _rows(self, sql: str, **parameters: Any) -> list[dict]:
-        rows = await self.session.execute(text(sql), parameters)
-        return [dict(row) for row in rows.mappings()]
-
     async def document(
         self,
-        list_id: int,
+        selection: int | bytes,
         user_id: int,
         locale: str,
         *,
@@ -142,63 +136,44 @@ class ShoppingPaper:
         layout: str,
         base_url: str,
         notes: tuple[str, bool] | None = None,
-        native_query: bytes | None = None,
     ) -> str:
-        list_binding: int | str | None = list_id
-        if native_query is None:
-            lists = await self._rows("SELECT * FROM shopping_lists_view WHERE id=:id", id=list_id)
+        """The printable list: a list id, or the raw query string of Grocy's print page."""
+        list_binding: int | str | None
+        if isinstance(selection, int):
+            list_binding = selection
+            lists = await db.rows(
+                self.session, "SELECT * FROM shopping_lists_view WHERE id=:id", {"id": selection}
+            )
             if not lists:
-                raise NotFoundError(f"Shopping list {list_id} not found")
+                raise NotFoundError(f"Shopping list {selection} not found")
             shopping = lists[0]
         else:
-            await configure_compatibility_queries(self.session)
-            selected, list_binding = native_list_selection(native_query)
-            lists = await self._rows(
-                "SELECT * FROM shopping_lists_view ORDER BY name COLLATE NOCASE"
+            selected, list_binding = native_list_selection(selection)
+            lists = await db.rows(
+                self.session, "SELECT * FROM shopping_lists_view ORDER BY name COLLATE NOCASE"
             )
             shopping = next(
                 (row for row in lists if loose_equals(row["id"], selected)),
                 {"name": None, "description": None},
             )
-        stored = await self._rows(
-            "SELECT key,value FROM user_settings WHERE user_id=:id", id=user_id
-        )
-        preferences = {
-            **client_defaults()["user_settings"],
-            **get_settings().default_user_settings,
-            **{row["key"]: row["value"] for row in stored},
-        }
-        catalog = localization(locale, get_settings().mode)["messages"][""]
+        preferences = await user_settings.all_settings(self.session, user_id)
+        tr = translator(locale)
 
-        def tr(value: str) -> str:
-            found = catalog.get(value)
-            return found[0] if found and found[0] else value
-
-        items = await self._rows(
+        items = await db.rows(
+            self.session,
             "SELECT * FROM uihelper_shopping_list WHERE shopping_list_id=:id "
             "ORDER BY product_name COLLATE NOCASE",
-            id=list_binding,
+            {"id": list_binding},
         )
-        units = await self._rows("SELECT * FROM quantity_units")
+        units = await lookups.unit_rows(self.session, by_name=False)
         fields = []
-        values = []
+        values = {}
         if layout == "table":
             for entity in ("shopping_list", "products", "product_groups"):
                 fields.extend(
-                    await self._rows(
-                        "SELECT * FROM userfields WHERE entity=:entity "
-                        "AND show_as_column_in_tables=1 "
-                        "ORDER BY sort_number, name COLLATE NOCASE",
-                        entity=entity,
-                    )
+                    await custom_data.fields(self.session, entity, table_columns_only=True)
                 )
-                values.extend(
-                    await self._rows(
-                        "SELECT * FROM userfield_values_resolved WHERE entity=:entity "
-                        "ORDER BY name COLLATE NOCASE",
-                        entity=entity,
-                    )
-                )
+                values[entity] = await custom_data.values_by_object(self.session, entity)
         factors = await ShoppingService(self.session).display_factors(list_binding)
         rows = []
         for item in items:
@@ -251,16 +226,7 @@ class ShoppingPaper:
                     if field["entity"] == "products"
                     else item["product_group_id"]
                 )
-                value = next(
-                    (
-                        row["value"]
-                        for row in values
-                        if row["entity"] == field["entity"]
-                        and loose_equals(row["object_id"], identity)
-                        and loose_equals(row["name"], field["name"])
-                    ),
-                    None,
-                )
+                value = values[field["entity"]].value(identity, field["name"])
                 cells.append("<td>" + await _field_html(field, value, base_url) + "</td>")
             rows.append("<tr>" + "".join(cells) + "</tr>")
         if layout == "table":

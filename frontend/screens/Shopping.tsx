@@ -1,36 +1,42 @@
 import { network, signal, Text, View } from "nsh";
-import { Api, message, positive, type Row } from "../api";
-import { stale } from "../offline";
-import { remote, operations, Feedback, LoadState } from "../data";
+import { Api, type Row } from "../api";
+import { remote, operations, LoadState } from "../data";
 import {
   Action,
   Choice,
+  Confirm,
   Empty,
   Field,
   Heading,
-  Icon,
   Note,
   Panel,
   Search,
   Segments,
   Subheading,
+  Feedback,
+  UndoNotice,
 } from "../ui";
 import { Item, Progress } from "./ShoppingItem";
-import { PrintList } from "./Media";
-import { t, tn } from "../i18n";
+import { PrintList } from "../printing";
+import { t, tn, raw } from "../i18n";
+import { findUnit, quantity, unitName, positive } from "../format";
+import { message } from "../errors";
+import { isDone, shoppingList, undoTransaction } from "../queries";
+import { addItem, removeItem, saveItem } from "../shopping";
 
-/** "6", "0.5", "1.25": amounts without trailing zeros. */
-function figure(value: unknown): string {
-  const n = Number(value);
-  return Number.isFinite(n) ? String(Math.round(n * 100) / 100) : "";
-}
+/** The actions that add a group of stock products to the list. */
+const bulkAdds = [
+  {
+    label: "Add below-minimum products",
+    route: "add-missing-products",
+    done: "Missing products added.",
+  },
+  { label: "Add overdue products", route: "add-overdue-products", done: "Overdue products added." },
+  { label: "Add expired products", route: "add-expired-products", done: "Expired products added." },
+];
 
-const isDone = (r: Row) => Number(r.done) === 1;
 /** A product item's note; a free-text item already shows its note as the title. */
 const itemNote = (r: Row) => (r.note && r.product_id ? String(r.note) : "");
-
-/** True while the device has no connection or the screen shows saved data. */
-const offline = () => !network().online || stale();
 
 export function Shopping(p: { api: Api }) {
   const list = signal(""),
@@ -54,20 +60,13 @@ export function Shopping(p: { api: Api }) {
     receiptFailed = signal(false),
     transactions = signal<string[]>([]);
   const state = remote(async (s) => {
-    const [lists, products, units] = await Promise.all([
-      p.api.v2("/api/v2/shopping-lists", { signal: s }),
-      p.api.request<Row[]>("/api/objects/products", "GET", undefined, s),
-      p.api.request<Row[]>("/api/objects/quantity_units", "GET", undefined, s),
+    const [shopping, products, units] = await Promise.all([
+      shoppingList(p.api, list(), s),
+      p.api.list("products", s),
+      p.api.list("quantity_units", s),
     ]);
-    const id = lists.some((r) => String(r.id) === list()) ? list() : String(lists[0]?.id ?? "");
-    if (!s.aborted) list.set(id);
-    const result = id
-      ? await p.api.v2("/api/v2/shopping-lists/{shopping_list_id}", {
-          params: { shopping_list_id: id },
-          signal: s,
-        })
-      : { items: [] };
-    return { lists, products, units, items: result.items as Row[] };
+    if (!s.aborted) list.set(shopping.id);
+    return { lists: shopping.lists, products, units, items: shopping.items };
   });
   const checking = signal<Set<number>>(new Set());
   const checkError = signal("");
@@ -81,14 +80,8 @@ export function Shopping(p: { api: Api }) {
     state.data()?.products.find((i) => Number(i.id) === Number(r.product_id))?.name ??
     r.note ??
     t("Shopping item");
-  const unitRow = (id: unknown) => state.data()?.units.find((i) => String(i.id) === String(id));
-  const unit = (id: unknown) => unitRow(id)?.name ?? "";
-  const quantity = (r: Row) => {
-    const n = figure(r.amount);
-    const u = unitRow(r.qu_id);
-    const name = u ? (Number(r.amount) === 1 ? u.name : (u.name_plural ?? u.name)) : "";
-    return [n, name].filter(Boolean).join(" ");
-  };
+  const unit = (id: unknown) => unitName(findUnit(state.data()?.units, id));
+  const itemAmount = (r: Row) => quantity(r.amount, findUnit(state.data()?.units, r.qu_id));
   const matches = (r: Row) =>
     `${title(r)} ${r.note ?? ""}`.toLowerCase().includes(search().toLowerCase().trim());
   const shownOpen = () => open().filter(matches);
@@ -111,7 +104,7 @@ export function Shopping(p: { api: Api }) {
         : data,
     );
     try {
-      await p.api.save("shopping_list", { done: value ? 1 : 0 }, row.id);
+      await saveItem(p.api, row.id, { done: value ? 1 : 0 });
     } catch (error) {
       if (op.alive()) {
         checkError.set(message(error));
@@ -130,9 +123,9 @@ export function Shopping(p: { api: Api }) {
   }
   /** Put away books stock, which needs the server; checks and edits can wait offline. */
   async function receive() {
-    if (offline()) {
+    if (!network().online || p.api.offline.stale()) {
       op.error.set(
-        "Put away needs a connection to the server. Your checks are saved and stay on the list.",
+        t("Put away needs a connection to the server. Your checks are saved and stay on the list."),
       );
       return;
     }
@@ -184,7 +177,7 @@ export function Shopping(p: { api: Api }) {
   const row = (r: () => Row) => (
     <Item
       title={title(r())}
-      amount={quantity(r())}
+      amount={itemAmount(r())}
       note={itemNote(r())}
       done={isDone(r())}
       disabled={op.busy() || checking().has(r().id)}
@@ -199,7 +192,7 @@ export function Shopping(p: { api: Api }) {
       {inStore() ? (
         <View class="flex-row items-center justify-between gap-3 min-h-11">
           <View class="flex-1 min-w-0">
-            <Heading title={String(listTitle())} />
+            <Heading title={raw(String(listTitle()))} />
           </View>
           <Action
             label="Finish in-store mode"
@@ -216,11 +209,8 @@ export function Shopping(p: { api: Api }) {
           <Heading title="Shopping" detail={detail()} />
           {checked().length ? (
             <Action
-              label={tn(
-                "Put away %s item",
-                "Put away %s items",
-                checked().length,
-                checked().length,
+              label={raw(
+                tn("Put away %s item", "Put away %s items", checked().length, checked().length),
               )}
               icon="check"
               primary
@@ -287,62 +277,43 @@ export function Shopping(p: { api: Api }) {
           />
         )}
       </View>
-      <LoadState
-        loading={state.loading() && !state.data()}
-        error={state.error()}
-        retry={state.refresh}
-      />
+      <LoadState of={state} keep />
       <Feedback
         error={adding() || managing() || tidying() ? checkError() : op.error() || checkError()}
         success={op.success()}
       />
       {receipt() ? (
-        <View class="flex-row items-start gap-3 rounded-lg border border-border bg-card pl-3 pr-1.5 py-1.5">
-          <View class="pt-2.5">
-            <Icon
-              name={receiptFailed() ? "alert" : "check"}
-              size={15}
-              tint={receiptFailed() ? "destructive" : "foreground"}
-            />
-          </View>
-          <View class="flex-1 min-w-0 gap-0.5 py-2">
-            <Text class="text-sm text-foreground">{receipt()}</Text>
-            {transactions().length ? (
-              <Note>{t("Undo restores stock only, not the removed shopping items.")}</Note>
-            ) : null}
-          </View>
-          {transactions().length ? (
-            <Action
-              label="Undo stock changes"
-              icon="undo"
-              quiet
-              disabled={op.busy()}
-              onPress={() =>
-                void op.run(async () => {
-                  const pending = transactions().slice();
-                  while (pending.length) {
-                    await p.api.post(`/api/stock/transactions/${pending[0]}/undo`);
-                    pending.shift();
-                    if (op.alive()) transactions.set(pending.slice());
-                  }
-                  if (op.alive()) {
-                    receiptFailed.set(false);
-                    receipt.set(t("Stock changes undone. Shopping items have not been restored."));
-                  }
-                }, "")
-              }
-            />
-          ) : (
-            <Action
-              label="Dismiss"
-              accessibilityLabel="Dismiss summary"
-              icon="x"
-              quiet
-              compact
-              onPress={() => receipt.set("")}
-            />
-          )}
-        </View>
+        <UndoNotice
+          text={receipt()}
+          failed={receiptFailed()}
+          detail={
+            transactions().length
+              ? "Undo restores stock only, not the removed shopping items."
+              : undefined
+          }
+          undoLabel="Undo stock changes"
+          busy={op.busy()}
+          onUndo={
+            transactions().length
+              ? () =>
+                  void op.run(async () => {
+                    const pending = transactions().slice();
+                    while (pending.length) {
+                      await p.api.request(undoTransaction(pending[0]), "POST");
+                      pending.shift();
+                      if (op.alive()) transactions.set(pending.slice());
+                    }
+                    if (op.alive()) {
+                      receiptFailed.set(false);
+                      receipt.set(
+                        t("Stock changes undone. Shopping items have not been restored."),
+                      );
+                    }
+                  }, "")
+              : undefined
+          }
+          onDismiss={() => receipt.set("")}
+        />
       ) : null}
       <View class="gap-2">
         {list() ? (
@@ -362,57 +333,25 @@ export function Shopping(p: { api: Api }) {
                 adding.set(true);
               }}
             />
-            {inStore() ? null : (
-              <Action
-                label="Add below-minimum products"
-                icon="package"
-                quiet
-                disabled={busy()}
-                onPress={() =>
-                  void op.run(
-                    () =>
-                      p.api.post("/api/stock/shoppinglist/add-missing-products", {
-                        list_id: Number(list()),
-                      }),
-                    "Missing products added.",
-                  )
-                }
-              />
-            )}
-            {inStore() ? null : (
-              <Action
-                label="Add overdue products"
-                icon="package"
-                quiet
-                disabled={busy()}
-                onPress={() =>
-                  void op.run(
-                    () =>
-                      p.api.post("/api/stock/shoppinglist/add-overdue-products", {
-                        list_id: Number(list()),
-                      }),
-                    "Overdue products added.",
-                  )
-                }
-              />
-            )}
-            {inStore() ? null : (
-              <Action
-                label="Add expired products"
-                icon="package"
-                quiet
-                disabled={busy()}
-                onPress={() =>
-                  void op.run(
-                    () =>
-                      p.api.post("/api/stock/shoppinglist/add-expired-products", {
-                        list_id: Number(list()),
-                      }),
-                    "Expired products added.",
-                  )
-                }
-              />
-            )}
+            <Each of={inStore() ? [] : bulkAdds}>
+              {(add) => (
+                <Action
+                  label={add().label}
+                  icon="package"
+                  quiet
+                  disabled={busy()}
+                  onPress={() =>
+                    void op.run(
+                      () =>
+                        p.api.request(`/api/stock/shoppinglist/${add().route}`, "POST", {
+                          list_id: Number(list()),
+                        }),
+                      add().done,
+                    )
+                  }
+                />
+              )}
+            </Each>
             {inStore() || !items().length ? null : (
               <Action
                 label="Reduce or clear list"
@@ -473,13 +412,11 @@ export function Shopping(p: { api: Api }) {
             )
           ) : (
             <Empty
-              title={list() ? t("Your list is clear.") : t("No shopping list yet")}
+              title={list() ? "Your list is clear." : "No shopping list yet"}
               detail={
                 list()
-                  ? t(
-                      "Use Add item for anything you need, or Add below-minimum products to bring across everything running low in stock.",
-                    )
-                  : t("Use New list to start one, then add items here.")
+                  ? "Use Add item for anything you need, or Add below-minimum products to bring across everything running low in stock."
+                  : "Use New list to start one, then add items here."
               }
             />
           )
@@ -487,14 +424,14 @@ export function Shopping(p: { api: Api }) {
       </View>
       <Panel
         open={adding()}
-        title={editing() ? t("Edit shopping item") : t("Add shopping item")}
+        title={editing() ? "Edit shopping item" : "Add shopping item"}
         onClose={() => adding.set(false)}
         busy={op.busy()}
         footer={
           <View class="gap-2">
             <Feedback error={op.error()} success="" />
             <Action
-              label={editing() ? t("Save item") : t("Add to list")}
+              label={editing() ? "Save item" : "Add to list"}
               primary
               disabled={op.busy() || (!editing() && !product())}
               onPress={() =>
@@ -502,15 +439,11 @@ export function Shopping(p: { api: Api }) {
                   .run(
                     () =>
                       editing()
-                        ? p.api.save(
-                            "shopping_list",
-                            {
-                              amount: positive(amount()),
-                              note: note(),
-                            },
-                            editing()!.id,
-                          )
-                        : p.api.addShoppingItem({
+                        ? saveItem(p.api, editing()!.id, {
+                            amount: positive(amount()),
+                            note: note(),
+                          })
+                        : addItem(p.api, {
                             product_id: Number(product()),
                             amount: positive(amount()),
                             note: note(),
@@ -518,7 +451,7 @@ export function Shopping(p: { api: Api }) {
                             qu_id: state.data()?.products.find((r) => String(r.id) === product())
                               ?.qu_id_purchase,
                           }),
-                    editing() ? t("Item saved.") : t("Item added."),
+                    editing() ? "Item saved." : "Item added.",
                   )
                   .then((ok) => {
                     if (ok) adding.set(false);
@@ -545,7 +478,19 @@ export function Shopping(p: { api: Api }) {
           />
         )}
         <Field
-          label={`${t("Quantity")}${product() ? ` (${unit(editing() ? editing()!.qu_id : state.data()?.products.find((r) => String(r.id) === product())?.qu_id_purchase)})` : ""}`}
+          label={
+            product()
+              ? [
+                  "Quantity (%s)",
+                  unit(
+                    editing()
+                      ? editing()!.qu_id
+                      : state.data()?.products.find((r) => String(r.id) === product())
+                          ?.qu_id_purchase,
+                  ),
+                ]
+              : "Quantity"
+          }
           numeric
           value={amount()}
           onChange={(v) => amount.set(v)}
@@ -554,32 +499,20 @@ export function Shopping(p: { api: Api }) {
         {editing() ? (
           <View class="gap-3 pt-5 border-t border-border">
             {removing() ? (
-              <View class="gap-3">
-                <Text class="text-sm text-foreground">
-                  {t("Remove %s from this list? Stock will stay the same.", title(editing()!))}
-                </Text>
-                <View class="flex-row flex-wrap gap-2">
-                  <Action
-                    label="Confirm remove item"
-                    icon="trash"
-                    danger
-                    disabled={op.busy()}
-                    onPress={() =>
-                      void op
-                        .run(() => p.api.removeShoppingItem(editing()!.id), "Item removed.")
-                        .then((ok) => {
-                          if (ok) adding.set(false);
-                        })
-                    }
-                  />
-                  <Action
-                    label="Keep item"
-                    quiet
-                    disabled={op.busy()}
-                    onPress={() => removing.set(false)}
-                  />
-                </View>
-              </View>
+              <Confirm
+                text={["Remove %s from this list? Stock will stay the same.", title(editing()!)]}
+                keep="Keep item"
+                confirm="Confirm remove item"
+                busy={op.busy()}
+                onKeep={() => removing.set(false)}
+                onConfirm={() =>
+                  void op
+                    .run(() => removeItem(p.api, editing()!.id), "Item removed.")
+                    .then((ok) => {
+                      if (ok) adding.set(false);
+                    })
+                }
+              />
             ) : (
               <View class="flex-row -ml-3">
                 <Action
@@ -639,7 +572,7 @@ export function Shopping(p: { api: Api }) {
                   .run(async () => {
                     const count = positive(reduceAmount());
                     if (!Number.isInteger(count)) throw new Error(t("Enter a whole number."));
-                    await p.api.post("/api/stock/shoppinglist/remove-product", {
+                    await p.api.request("/api/stock/shoppinglist/remove-product", "POST", {
                       list_id: Number(list()),
                       product_id: Number(reduceProduct()),
                       product_amount: count,
@@ -656,9 +589,9 @@ export function Shopping(p: { api: Api }) {
         <View class="gap-3 pt-5 border-t border-border">
           <Subheading title="Clear items" />
           {clearing() ? (
-            <View class="gap-3">
-              <Text class="text-sm text-foreground">
-                {clearing() === "done"
+            <Confirm
+              text={raw(
+                clearing() === "done"
                   ? tn(
                       "Remove the %s checked item from %s? Stock stays the same. Use Put away first to book them into stock.",
                       "Remove the %s checked items from %s? Stock stays the same. Use Put away first to book them into stock.",
@@ -672,41 +605,27 @@ export function Shopping(p: { api: Api }) {
                       items().length,
                       items().length,
                       listTitle(),
-                    )}
-              </Text>
-              <View class="flex-row flex-wrap gap-2">
-                <Action
-                  label={
-                    clearing() === "done"
-                      ? t("Confirm clear checked items")
-                      : t("Confirm clear list")
-                  }
-                  icon="trash"
-                  danger
-                  disabled={op.busy()}
-                  onPress={() =>
-                    void op
-                      .run(
-                        () =>
-                          p.api.post("/api/stock/shoppinglist/clear", {
-                            list_id: Number(list()),
-                            done_only: clearing() === "done",
-                          }),
-                        clearing() === "done" ? t("Checked items cleared.") : t("List cleared."),
-                      )
-                      .then((ok) => {
-                        if (ok) tidying.set(false);
-                      })
-                  }
-                />
-                <Action
-                  label="Keep items"
-                  quiet
-                  disabled={op.busy()}
-                  onPress={() => clearing.set("")}
-                />
-              </View>
-            </View>
+                    ),
+              )}
+              keep="Keep items"
+              confirm={clearing() === "done" ? "Confirm clear checked items" : "Confirm clear list"}
+              busy={op.busy()}
+              onKeep={() => clearing.set("")}
+              onConfirm={() =>
+                void op
+                  .run(
+                    () =>
+                      p.api.request("/api/stock/shoppinglist/clear", "POST", {
+                        list_id: Number(list()),
+                        done_only: clearing() === "done",
+                      }),
+                    clearing() === "done" ? "Checked items cleared." : "List cleared.",
+                  )
+                  .then((ok) => {
+                    if (ok) tidying.set(false);
+                  })
+              }
+            />
           ) : (
             <View class="flex-row flex-wrap gap-2">
               <Action
@@ -729,7 +648,7 @@ export function Shopping(p: { api: Api }) {
       </Panel>
       <Panel
         open={managing()}
-        title={newList() ? t("New shopping list") : t("Manage shopping list")}
+        title={newList() ? "New shopping list" : "Manage shopping list"}
         onClose={() => managing.set(false)}
         busy={op.busy()}
         footer={
@@ -737,7 +656,7 @@ export function Shopping(p: { api: Api }) {
             <Feedback error={op.error()} success="" />
             {!deleting() ? (
               <Action
-                label={newList() ? t("Create list") : t("Save list")}
+                label={newList() ? "Create list" : "Save list"}
                 primary
                 disabled={op.busy() || !listName().trim()}
                 onPress={() =>
@@ -752,7 +671,7 @@ export function Shopping(p: { api: Api }) {
                         if (newList() && result?.created_object_id && op.alive())
                           list.set(String(result.created_object_id));
                       },
-                      newList() ? t("List created.") : t("List saved."),
+                      newList() ? "List created." : "List saved.",
                     )
                     .then((ok) => {
                       if (ok) managing.set(false);
@@ -767,35 +686,23 @@ export function Shopping(p: { api: Api }) {
         {!newList() ? (
           <View class="gap-3 pt-5 border-t border-border">
             {deleting() ? (
-              <View class="gap-3">
-                <Text class="text-sm text-foreground">
-                  {t("Delete %s? This cannot be undone.", listTitle())}
-                </Text>
-                <View class="flex-row flex-wrap gap-2">
-                  <Action
-                    label="Confirm delete list"
-                    icon="trash"
-                    danger
-                    disabled={op.busy()}
-                    onPress={() =>
-                      void op
-                        .run(async () => {
-                          await p.api.request(`/api/objects/shopping_lists/${list()}`, "DELETE");
-                          if (op.alive()) list.set("");
-                        }, "List deleted.")
-                        .then((ok) => {
-                          if (ok) managing.set(false);
-                        })
-                    }
-                  />
-                  <Action
-                    label="Keep list"
-                    quiet
-                    disabled={op.busy()}
-                    onPress={() => deleting.set(false)}
-                  />
-                </View>
-              </View>
+              <Confirm
+                text={["Delete %s? This cannot be undone.", listTitle()]}
+                keep="Keep list"
+                confirm="Confirm delete list"
+                busy={op.busy()}
+                onKeep={() => deleting.set(false)}
+                onConfirm={() =>
+                  void op
+                    .run(async () => {
+                      await p.api.remove("shopping_lists", list());
+                      if (op.alive()) list.set("");
+                    }, "List deleted.")
+                    .then((ok) => {
+                      if (ok) managing.set(false);
+                    })
+                }
+              />
             ) : (
               <View class="gap-1 items-start">
                 <View class="-ml-3">

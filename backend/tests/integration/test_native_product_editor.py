@@ -5,7 +5,6 @@ from urllib.parse import quote
 import pytest
 from sqlalchemy import text
 
-from grocy.core.config import get_settings
 from grocy.db.session import get_session_factory
 
 
@@ -242,7 +241,7 @@ def test_native_product_context_accepts_imported_nonpositive_ids(client, api_hea
 
 
 def test_native_context_uses_actor_preferences_and_authenticated_read_boundary(
-    client, api_headers, monkeypatch
+    client, api_headers, configure
 ):
     product = create(
         client,
@@ -253,7 +252,7 @@ def test_native_context_uses_actor_preferences_and_authenticated_read_boundary(
         qu_id_stock=1,
         qu_id_purchase=1,
     )
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     client.post(
         "/api/users",
         headers=api_headers,
@@ -274,8 +273,7 @@ def test_native_context_uses_actor_preferences_and_authenticated_read_boundary(
     client.put(
         "/api/user/settings/stock_decimal_places_amounts", headers=headers, json={"value": 1}
     ).raise_for_status()
-    monkeypatch.setattr(get_settings(), "feature_flag_stock", False)
-    monkeypatch.setattr(get_settings(), "base_path", "/house.hold/index.php")
+    configure(feature_flag_stock=False, base_path="/house.hold/index.php")
     result = context(client, headers, str(product), "/house.hold/index.php")
     assert result["locale"] == "de"
     assert result["user_settings"]["stock_decimal_places_amounts"] == "1"

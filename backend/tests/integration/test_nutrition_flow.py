@@ -128,67 +128,6 @@ def test_nutrition_conflict_on_stale_revision(
     assert approve.status_code == 409
 
 
-def test_mcp_http_products_search_and_nutrition(
-    client: TestClient,
-    api_headers: dict[str, str],
-) -> None:
-    search = client.post(
-        "/api/v2/mcp/call",
-        headers=api_headers,
-        json={"tool": "products_search", "arguments": {"query": "Yogurt"}},
-    )
-    assert search.status_code == 200
-    hits = search.json()
-    assert len(hits) >= 1
-    product_id = hits[0]["id"]
-
-    propose = client.post(
-        "/api/v2/mcp/call",
-        headers=api_headers,
-        json={
-            "tool": "nutrition_propose_update",
-            "arguments": {
-                "payload": {
-                    "product_id": product_id,
-                    "expected_revision": 0,
-                    "basis": {"quantity": "100", "unit": "g"},
-                    "nutrients": {
-                        "energy_kcal": "97",
-                        "protein_g": "9",
-                        "fiber_g": None,
-                    },
-                    "source": {"type": "packaging_label"},
-                    "origin": "mcp",
-                }
-            },
-        },
-    )
-    assert propose.status_code == 200
-    proposal_id = propose.json()["id"]
-
-    commit = client.post(
-        "/api/v2/mcp/call",
-        headers=api_headers,
-        json={
-            "tool": "nutrition_commit_update",
-            "arguments": {"proposal_id": proposal_id},
-        },
-    )
-    assert commit.status_code == 200
-    assert commit.json()["nutrients"]["fiber_g"] is None
-
-    current = client.post(
-        "/api/v2/mcp/call",
-        headers=api_headers,
-        json={
-            "tool": "nutrition_get",
-            "arguments": {"product_id": product_id},
-        },
-    )
-    assert current.status_code == 200
-    assert current.json()["revision"] == 1
-
-
 def test_native_product_merge_with_nutrition_keeps_core_behavior(client, api_headers):
     client.headers.update(api_headers)
     products = []

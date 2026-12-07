@@ -6,7 +6,8 @@ from typing import Any
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from grocy.compatibility.php import argument_error, empty, php_error, php_string
+from grocy.compatibility.php import argument_error, php_error, php_string
+from grocy.core.php_values import empty
 
 _EPOCH = datetime(1970, 1, 1)
 _UTC_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)

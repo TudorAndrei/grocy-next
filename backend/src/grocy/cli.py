@@ -25,40 +25,20 @@ def cmd_import(args: argparse.Namespace) -> int:
 
 def cmd_init(args: argparse.Namespace) -> int:
     import asyncio
-    import secrets
 
     from sqlalchemy import select
 
-    from grocy.core.config import get_settings
-    from grocy.db.models.users import ApiKey, User, UserPermission
-    from grocy.db.session import get_engine, get_session_factory, upgrade_schema
+    from grocy.db.models.users import User
+    from grocy.db.session import get_session_factory, prepare_database
+    from grocy.domains.users.credentials import create_admin, create_api_key
 
     async def initialize():
-        settings = get_settings()
-        database_url = settings.active_database_url()
-        if database_url.startswith("sqlite") and ":memory:" not in database_url:
-            from sqlalchemy.engine import make_url
-
-            database = make_url(database_url).database
-            if database:
-                from pathlib import Path
-
-                Path(database).parent.mkdir(parents=True, exist_ok=True)
-        engine = get_engine()
-        await upgrade_schema(engine)
+        engine = await prepare_database(upgrade=True)
         async with get_session_factory()() as session:
             if await session.scalar(select(User.id).limit(1)) is not None:
                 raise ValueError("Database already has users")
-            key = secrets.token_urlsafe(32)
-            user = User(username=args.username)
-            session.add(user)
-            await session.flush()
-            session.add_all(
-                [
-                    ApiKey(user_id=user.id, api_key=key, key_type="grocy-next"),
-                    UserPermission(user_id=user.id, permission_id=1),
-                ]
-            )
+            user = await create_admin(session, username=args.username)
+            key = create_api_key(session, user.id).api_key
             await session.commit()
             print(json.dumps({"user_id": user.id, "api_key": key}))
         await engine.dispose()

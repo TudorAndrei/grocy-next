@@ -5,7 +5,6 @@ import re
 import sqlite3
 import subprocess
 import sys
-from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -13,11 +12,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
 from grocy.core.config import clear_settings_cache
-from grocy.db.compatibility_views import install_compatibility_views
 from grocy.db.imports.importer import import_grocy_sqlite
+from grocy.db.migrations.pinned.grocy_4_5_0 import install_compatibility_views
+from grocy.db.models.nutrition import EXTENDED_NUTRIENT_FIELDS
 from grocy.db.session import reset_engine
-from grocy.domains.catalog.objects import ENTITY_MODELS
-from grocy.domains.nutrition.schemas import EXTENDED_NUTRIENT_FIELDS
 from grocy.main import create_app
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
@@ -133,16 +131,8 @@ def test_upgrade_keeps_a_complete_saved_graph_and_new_id_allocation(tmp_path: Pa
     with TestClient(create_app(), headers=headers) as old:
         old.options("/api/system/info")
 
-        def create_saved(table: str, **body):
+        def create_saved(table: str, **values):
             # Seed the saved revision directly. Its permission views do not exist yet.
-            defaults = {
-                column.name: float(column.default.arg)
-                if isinstance(column.default.arg, Decimal)
-                else column.default.arg
-                for column in ENTITY_MODELS[table].__table__.columns
-                if column.default is not None and not callable(column.default.arg)
-            }
-            values = {**defaults, **body}
             columns = ",".join(f'"{name}"' for name in values)
             placeholders = ",".join("?" for _ in values)
             with sqlite3.connect(database) as saved:
@@ -153,15 +143,18 @@ def test_upgrade_keeps_a_complete_saved_graph_and_new_id_allocation(tmp_path: Pa
                 assert identifier is not None
                 return identifier
 
-        location = create_saved("locations", name="Saved spare")
-        create_saved("tasks", name="Saved task", category_id=1)
-        create_saved("shopping_list", product_id=1, amount=1, qu_id=1)
+        location = create_saved("locations", name="Saved spare", active=1, is_freezer=0)
+        create_saved("tasks", name="Saved task", category_id=1, done=0)
+        create_saved("shopping_list", product_id=1, amount=1, qu_id=1, shopping_list_id=1, done=0)
         field = create_saved(
             "userfields",
             entity="products",
             name="origin",
             caption="Origin",
             type="text-single-line",
+            input_required=0,
+            show_as_column_in_tables=0,
+            sort_number=0,
         )
         with sqlite3.connect(database) as saved:
             saved.execute(
@@ -169,9 +162,9 @@ def test_upgrade_keeps_a_complete_saved_graph_and_new_id_allocation(tmp_path: Pa
                 (field,),
             )
         assert old.put("/api/user/settings/kept", json={"value": "saved"}).status_code == 204
-        entity = create_saved("userentities", name="saved", caption="Saved")
+        entity = create_saved("userentities", name="saved", caption="Saved", show_in_sidebar_menu=1)
         create_saved("userobjects", userentity_id=entity)
-        section = create_saved("meal_plan_sections", name="Saved meal")
+        section = create_saved("meal_plan_sections", name="Saved meal", sort_number=0)
         create_saved(
             "meal_plan",
             day="2027-01-04",
@@ -179,6 +172,7 @@ def test_upgrade_keeps_a_complete_saved_graph_and_new_id_allocation(tmp_path: Pa
             recipe_id=1,
             recipe_servings=2,
             section_id=section,
+            done=0,
         )
         create_saved("equipment", name="Saved equipment")
         create_saved(
@@ -189,6 +183,7 @@ def test_upgrade_keeps_a_complete_saved_graph_and_new_id_allocation(tmp_path: Pa
             product_amount=2.5,
             product_qu_id=2,
             section_id=section,
+            done=0,
         )
         # The saved schema predates the micronutrient columns, so write the row directly.
         with sqlite3.connect(database) as saved:

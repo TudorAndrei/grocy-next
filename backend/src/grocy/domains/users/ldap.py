@@ -2,6 +2,7 @@
 
 import re
 import ssl
+from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
 from typing import Any
@@ -58,10 +59,37 @@ def _attribute(value: Any) -> str:
     return str(value or "")
 
 
-def lookup_identity(
-    settings: Settings, username: Any, password: Any, *, native: bool = False
+def lookup_identity(settings: Settings, username: str, password: str) -> DirectoryIdentity | None:
+    """The web login: an empty password never binds, and the name is filter-escaped."""
+    if not password:
+        return None
+    return _lookup(settings, escape_filter_chars(username), lambda: password, grocy=False)
+
+
+def lookup_native_identity(
+    settings: Settings, username: Any, password: Any
 ) -> DirectoryIdentity | None:
-    if (not native and not password) or not settings.ldap_address or not settings.ldap_base_dn:
+    """Grocy's LdapAuthMiddleware: form values go into the filter and bind as PHP strings."""
+
+    def bind_password() -> str | None:
+        if isinstance(password, dict):
+            raise php_error(
+                "ldap_bind(): Argument #3 ($password) must be of type ?string, array given"
+            )
+        return php_string(password) if password is not None else None
+
+    query_name = "Array" if isinstance(username, dict) else php_string(username)
+    return _lookup(settings, query_name, bind_password, grocy=True)
+
+
+def _lookup(
+    settings: Settings,
+    query_name: str,
+    bind_password: Callable[[], str | None],
+    *,
+    grocy: bool,
+) -> DirectoryIdentity | None:
+    if not settings.ldap_address or not settings.ldap_base_dn:
         return None
     attribute = settings.ldap_uid_attr
     if re.fullmatch(r"[A-Za-z][A-Za-z0-9;-]*|[0-9]+(?:\.[0-9]+)+", attribute) is None:
@@ -100,11 +128,6 @@ def lookup_identity(
                 return None
         if not connection.bind():
             return None
-        query_name = (
-            ("Array" if isinstance(username, dict) else php_string(username))
-            if native
-            else escape_filter_chars(username)
-        )
         query = f"(&({attribute}={query_name}){settings.ldap_user_filter})"
         if not connection.search(
             settings.ldap_base_dn,
@@ -125,22 +148,19 @@ def lookup_identity(
         entry = entries[0]
         attributes = {name.lower(): value for name, value in entry["attributes"].items()}
         canonical = _attribute(attributes.get(attribute.lower()))
-        if native:
-            if isinstance(password, dict):
-                raise php_error(
-                    "ldap_bind(): Argument #3 ($password) must be of type ?string, array given"
-                )
-            password = php_string(password) if password is not None else None
+        password = bind_password()
         if not canonical or not connection.rebind(user=entry["dn"], password=password):
             return None
         return DirectoryIdentity(
             canonical, _attribute(attributes.get("givenname")), _attribute(attributes.get("sn"))
         )
     except LDAPInvalidFilterError:
-        if native:
+        if grocy:
             raise GrocyError("LDAP error: Bad search filter", code=None) from None
         return None
     except (LDAPException, OSError):
+        # Grocy treats a failed ldap_connect or ldap_bind as a failed login, so an
+        # unreachable server reads as wrong credentials there too.
         return None
     finally:
         with suppress(LDAPException, OSError):
@@ -148,11 +168,23 @@ def lookup_identity(
 
 
 async def authenticate_user(
-    session: AsyncSession, username: Any, password: Any, *, native: bool = False
+    session: AsyncSession, username: str, password: str
 ) -> DirectoryUser | None:
-    identity = await run_in_threadpool(
-        lookup_identity, get_settings(), username, password, native=native
-    )
+    identity = await run_in_threadpool(lookup_identity, get_settings(), username, password)
+    return await _local_user(session, identity)
+
+
+async def authenticate_native_user(
+    session: AsyncSession, username: Any, password: Any
+) -> DirectoryUser | None:
+    identity = await run_in_threadpool(lookup_native_identity, get_settings(), username, password)
+    return await _local_user(session, identity)
+
+
+async def _local_user(
+    session: AsyncSession, identity: DirectoryIdentity | None
+) -> DirectoryUser | None:
+    """The local user of a directory identity, created on its first login."""
     if identity is None:
         return None
     query = select(User.id, User.username).where(User.username == identity.username)

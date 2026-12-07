@@ -190,15 +190,6 @@ class NativeStatement
         $result = Fiber::suspend([
             'query' => $query, 'context' => $context, 'columns' => $this->columns,
         ]);
-        while (isset($result['function'])) {
-            $call = $result['function'];
-            try {
-                $body = ['value' => nativeEncodeValue(nativeSqliteFunction($call['name'], $call['arguments']))];
-            } catch (Throwable $error) {
-                $body = ['error' => $error->getMessage(), 'error_kind' => $error instanceof Error ? 'error' : 'exception'];
-            }
-            $result = Fiber::suspend(['function_result' => $body]);
-        }
         if ($result['transaction_aborted'] ?? false) {
             $this->database->sqliteAbortedTransaction();
         }
@@ -321,25 +312,6 @@ function nativeSqliteFunction(string $name, array $arguments)
     throw new RuntimeException('Unknown native SQLite function');
 }
 
-function nativeWriteBody(array $request, NativeDatabase $database)
-{
-    $http = (new Slim\Psr7\Factory\ServerRequestFactory())->createServerRequest(
-        $request['method'], 'http://localhost/'
-    );
-    $http = $http->withBody((new Slim\Psr7\Factory\StreamFactory())->createStream(
-        base64_decode($request['json'], true)
-    ));
-    $http = $http->withHeader('Content-Type', $request['content_type']);
-    return (new NativeGenericController($database))->parseBody(new Slim\Http\ServerRequest($http));
-}
-
-function nativeGetRequest(array $request)
-{
-    return (new Slim\Psr7\Factory\ServerRequestFactory())->createServerRequest(
-        'GET', 'http://localhost/api/?' . base64_decode($request['query_string'], true)
-    );
-}
-
 function nativeApiResponse()
 {
     $response = new Slim\Http\Response(
@@ -347,24 +319,6 @@ function nativeApiResponse()
         new Slim\Psr7\Factory\StreamFactory()
     );
     return $response->withHeader('Content-Type', 'application/json');
-}
-
-function nativeGenericRead(array $request, NativeDatabase $database): array
-{
-    $http = nativeGetRequest($request);
-    $response = nativeApiResponse();
-    $controller = new NativeGenericController($database);
-    $args = ['entity' => $request['entity']];
-    if ($request['operation'] === 'field_read') {
-        $args['objectId'] = $request['object_id'];
-        $response = $controller->GetUserfields($http, $response, $args);
-    } elseif ($request['object_id'] === null) {
-        $response = $controller->GetObjects($http, $response, $args);
-    } else {
-        $args['objectId'] = $request['object_id'];
-        $response = $controller->GetObject($http, $response, $args);
-    }
-    return nativeEncodedResponse($response);
 }
 
 function nativeCorsHeaders(): array
@@ -409,62 +363,17 @@ function nativeErrorDetails(Throwable $error): array
 
 function nativeDatabaseOperation(array $request, NativeDatabase $database): array
 {
-    $parsing = false;
     try {
         if ($request['operation'] === 'context') return nativeRequestContext($request, $database);
-        if ($request['operation'] === 'action') {
-            return nativeAction($request, $database);
-        }
-        if ($request['operation'] === 'list_read') {
-            return nativeListRead($request, $database);
-        }
-        if (in_array($request['operation'], ['generic_read', 'field_read'], true)) {
-            return nativeGenericRead($request, $database);
-        }
-        if ($request['method'] !== 'DELETE') {
-            // Grocy parses outside its write exception handler.
-            $parsing = true;
-            $body = nativeWriteBody($request, $database);
-            $parsing = false;
-            if ($body === null) {
-                throw new Exception('Request body could not be parsed (probably invalid JSON format or missing/wrong Content-Type header)');
-            }
-        }
-        if ($request['operation'] === 'field_write') {
-            (new NativeUserfieldsService($database))->SetValues(
-                $request['entity'], $request['object_id'], $body
-            );
-            return [];
-        }
-        if ($request['method'] === 'POST') {
-            $database->table($request['entity'])->createRow($body)->save();
-            return ['created_object_id' => $database->lastInsertId()];
-        }
-        $row = $database->table($request['entity'], $request['object_id']);
-        if ($row === null) {
-            return ['status' => 400, 'error_message' => 'Object not found'];
-        }
-        if ($request['method'] === 'DELETE') {
-            $row->delete();
-        } else {
-            $row->update($body);
-        }
-        return [];
+        return nativeAction($request, $database);
     } catch (Throwable $error) {
         if (defined('NATIVE_HTTP_CONTEXT') && $request['operation'] === 'context') throw $error;
         $data = [
             'error_message' => $error->getMessage(),
         ];
-        $read = in_array($request['operation'], ['generic_read', 'field_read', 'list_read'], true);
-        $uncaught = $parsing || $read || ($request['method'] ?? 'PUT') === 'DELETE' || $error instanceof Error;
+        $uncaught = ($request['method'] ?? 'PUT') === 'DELETE' || $error instanceof Error;
         if ($uncaught) {
             $data['error_details'] = nativeErrorDetails($error);
-        }
-        if ($read) {
-            return [
-                'response' => base64_encode(json_encode($data)), 'status' => 500,
-                'headers' => ['Content-Type' => ['application/json']] + nativeCorsHeaders(),
-            ];
         }
         $status = $error instanceof Slim\Exception\HttpException ? $error->getCode() : ($uncaught ? 500 : 400);
         return ['status' => $status] + $data;
@@ -496,11 +405,6 @@ function nativeDatabaseRequest(array $request, PDO $schema): array
         $line = nativeReadMessage();
         if ($line === false) throw new RuntimeException('Native SQL execution stopped');
         $resume = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
-        while (($resume['operation'] ?? '') === 'sqlite_function') {
-            $step = $fiber->resume(['function' => $resume]);
-            reply(['id' => $resume['id'], 'ok' => true, 'body' => $step['function_result']]);
-            $resume = json_decode(nativeReadMessage(), true, 512, JSON_THROW_ON_ERROR);
-        }
         if ($resume['id'] !== $request['id']) {
             throw new RuntimeException('Native SQL response ID is invalid');
         }

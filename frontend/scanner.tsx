@@ -10,9 +10,7 @@ import { t } from "./i18n";
  * field stays usable by keyboard or connected scanner.
  */
 
-export type ScanMessage =
-  | { type: "code"; value: string }
-  | { type: "unsupported" | "denied" | "error" };
+type ScanMessage = { type: "code"; value: string } | { type: "unsupported" | "denied" | "error" };
 
 /** Reads one message from the scanner page; anything unexpected is an error. */
 export function parseScanMessage(data: string): ScanMessage {
@@ -22,7 +20,7 @@ export function parseScanMessage(data: string): ScanMessage {
       return { type: "code", value: m.value.trim() };
     if (m?.type === "unsupported" || m?.type === "denied") return { type: m.type };
   } catch {
-    // fall through to the error result
+    // Not JSON: an error, like any other unexpected message.
   }
   return { type: "error" };
 }
@@ -70,8 +68,7 @@ const page = `<!doctype html><meta name="viewport" content="width=device-width,i
 
 /**
  * A "Scan" button for a barcode field. `onScan` receives the decoded text. When the
- * camera cannot be used the user sees why and keeps the manual route. Export for
- * Stock and Shopping: `<ScanButton onScan={(code) => barcode.set(code)} />`.
+ * camera cannot be used the user sees why and keeps the manual route.
  */
 export function ScanButton(p: {
   onScan: (code: string) => void;

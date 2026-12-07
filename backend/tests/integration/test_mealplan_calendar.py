@@ -1,8 +1,7 @@
 import pytest
 from sqlalchemy import text
 
-from grocy.compatibility.php import php_date
-from grocy.core.config import get_settings
+from grocy.core.time import server_timestamp
 from grocy.db.session import get_session_factory
 
 
@@ -308,22 +307,22 @@ def test_mealplan_calendar_keeps_raw_days_validation_and_independent_week_select
         assert view["week_recipe"]["id"] == data["week"]
         if not expected_events:
             assert [row["id"] for row in view["internal_recipes"]] == [data["week"]]
-    before = php_date()[:10]
+    before = server_timestamp()[:10]
     for parameters in [{}, {"start": "2021-02-30"}, {"start": "2021-01-01');--"}]:
         response = client.get("/api/v2/meal-plan/calendar", headers=api_headers, params=parameters)
         response.raise_for_status()
-        assert response.json()["start"] in {before, php_date()[:10]}
+        assert response.json()["start"] in {before, server_timestamp()[:10]}
         assert response.json()["days"] == 6
 
 
 def test_mealplan_calendar_presentation_allows_authenticated_reader_without_mealplan_write_grant(
-    calendar_data, api_headers, monkeypatch
+    calendar_data, api_headers, configure
 ):
     data = calendar_data
     client = data["client"]
     path = "/api/v2/meal-plan/calendar?start=2021-01-01&days=0"
     assert client.get(path).status_code == 401
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     client.post(
         "/api/users", headers=api_headers, json={"username": "Calendar reader", "password": ""}
     ).raise_for_status()

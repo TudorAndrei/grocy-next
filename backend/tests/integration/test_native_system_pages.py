@@ -3,11 +3,9 @@ from urllib.parse import quote, urlsplit
 
 import pytest
 
-from grocy.core.config import get_settings
 
-
-def test_about_context_is_available_without_domain_grants(client, api_headers, monkeypatch):
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+def test_about_context_is_available_without_domain_grants(client, api_headers, configure):
+    configure(default_permissions=[])
     client.post(
         "/api/users", headers=api_headers, json={"username": "System reader", "password": ""}
     ).raise_for_status()
@@ -77,10 +75,8 @@ def test_manifest_uses_native_php_query_and_base64_rules(client, api_headers, qu
     }
 
 
-def test_manifest_auth_prefix_head_and_invalid_data(client, api_headers, monkeypatch):
-    settings = get_settings()
-    monkeypatch.setattr(settings, "base_path", "/house.hold")
-    monkeypatch.setattr(settings, "base_url", "http://testserver/house.hold")
+def test_manifest_auth_prefix_head_and_invalid_data(client, api_headers, configure):
+    configure(base_path="/house.hold", base_url="http://testserver/house.hold")
     denied = client.get("/house.hold/manifest", follow_redirects=False)
     assert denied.status_code == 302
     assert urlsplit(denied.headers["location"]).path == "/house.hold/login"

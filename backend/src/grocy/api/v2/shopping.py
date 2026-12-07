@@ -1,13 +1,16 @@
 from decimal import Decimal
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field
-from starlette.concurrency import run_in_threadpool
 
+from grocy.api.auth import AuthenticatedActor, allowed
+from grocy.api.locale import request_locale
+from grocy.api.session import DbSession
 from grocy.api.v2.schemas import (
     FieldDefinition,
+    FieldValues,
     IdName,
     ProductBarcodes,
     ProductChoice,
@@ -15,13 +18,10 @@ from grocy.api.v2.schemas import (
     StockBooking,
     UnitConversion,
 )
-from grocy.core.auth import AuthenticatedActor, CurrentActor
-from grocy.core.deps import DbSession, ShoppingSvc
-from grocy.core.errors import NotFoundError
-from grocy.db.models.shopping import ShoppingList
-from grocy.domains.shopping.notes import notes_editor
+from grocy.core.actor import Actor
+from grocy.domains.shopping.pages import ShoppingPages
 from grocy.domains.shopping.paper import ShoppingPaper
-from grocy.domains.system.service import SystemService
+from grocy.domains.shopping.service import DEFAULT_SHOPPING_LIST_ID, ShoppingService
 
 router = APIRouter(tags=["shopping"])
 
@@ -74,8 +74,7 @@ class ShoppingListEditor(BaseModel):
 
     list_: IdName | None = Field(alias="list")
     fields: list[FieldDefinition]
-    # Values of user-defined fields, keyed by field name.
-    values: dict[str, Any]
+    values: FieldValues
 
 
 class ShoppingItemRecord(BaseModel):
@@ -96,7 +95,7 @@ class ShoppingItemEditor(BaseModel):
     barcodes: list[ProductBarcodes]
     conversions: list[UnitConversion]
     fields: list[FieldDefinition]
-    values: dict[str, Any]
+    values: FieldValues
 
 
 class AddedShoppingItem(BaseModel):
@@ -115,24 +114,25 @@ class ShoppingPurchase(BaseModel):
 
 @router.get("/shopping-lists")
 async def shopping_lists(
-    _actor: AuthenticatedActor, shopping: ShoppingSvc
+    _actor: AuthenticatedActor, session: DbSession
 ) -> list[ShoppingListSummary]:
+    shopping = ShoppingService(session)
     return [ShoppingListSummary.model_validate(row) for row in await shopping.lists()]
 
 
 @router.get("/shopping-lists/native-context")
 async def native_shopping_context(
-    request: Request, actor: AuthenticatedActor, shopping: ShoppingSvc, session: DbSession
+    request: Request, actor: AuthenticatedActor, session: DbSession
 ) -> NativeShoppingContext:
-    locale = await SystemService(session).locale(
-        actor.user_id, ",".join(request.headers.getlist("accept-language"))
-    )
+    pages = ShoppingPages(session)
+    locale = await request_locale(request, session, actor.user_id)
     return NativeShoppingContext.model_validate(
-        await shopping.native_context(request.scope.get("query_string", b""), locale)
+        await pages.native_context(request.scope.get("query_string", b""), locale)
     )
 
 
-async def _native_shopping_paper(
+async def _paper(
+    selection: int | bytes,
     request: Request,
     actor: AuthenticatedActor,
     session: DbSession,
@@ -142,12 +142,11 @@ async def _native_shopping_paper(
     layout: str,
     notes: tuple[str, bool] | None = None,
 ) -> HTMLResponse:
-    locale = await SystemService(session).locale(
-        actor.user_id, ",".join(request.headers.getlist("accept-language"))
-    )
+    """A list id, or the raw query string of Grocy's print page, as printable HTML."""
+    locale = await request_locale(request, session, actor.user_id)
     return HTMLResponse(
         await ShoppingPaper(session).document(
-            1,
+            selection,
             actor.user_id,
             locale,
             header=header,
@@ -155,7 +154,6 @@ async def _native_shopping_paper(
             layout=layout,
             base_url=str(request.base_url).rstrip("/"),
             notes=notes,
-            native_query=request.scope.get("query_string", b""),
         )
     )
 
@@ -169,8 +167,14 @@ async def native_shopping_paper(
     grouped: bool = True,
     layout: str = "table",
 ) -> HTMLResponse:
-    return await _native_shopping_paper(
-        request, actor, session, header=header, grouped=grouped, layout=layout
+    return await _paper(
+        request.scope.get("query_string", b""),
+        request,
+        actor,
+        session,
+        header=header,
+        grouped=grouped,
+        layout=layout,
     )
 
 
@@ -184,7 +188,8 @@ async def native_shopping_paper_draft(
     grouped: bool = True,
     layout: str = "table",
 ) -> HTMLResponse:
-    return await _native_shopping_paper(
+    return await _paper(
+        request.scope.get("query_string", b""),
         request,
         actor,
         session,
@@ -197,16 +202,16 @@ async def native_shopping_paper_draft(
 
 @router.get("/shopping-lists/editor")
 async def shopping_list_editor(
-    _actor: AuthenticatedActor, shopping: ShoppingSvc, list_id: int | None = None
+    _actor: AuthenticatedActor, session: DbSession, list_id: int | None = None
 ) -> ShoppingListEditor:
-    return ShoppingListEditor.model_validate(await shopping.editor(list_id))
+    return ShoppingListEditor.model_validate(await ShoppingPages(session).editor(list_id))
 
 
 @router.get("/shopping-lists/items/editor")
 async def shopping_item_editor(
-    _actor: AuthenticatedActor, shopping: ShoppingSvc, item_id: int | None = None
+    _actor: AuthenticatedActor, session: DbSession, item_id: int | None = None
 ) -> ShoppingItemEditor:
-    return ShoppingItemEditor.model_validate(await shopping.item_editor(item_id))
+    return ShoppingItemEditor.model_validate(await ShoppingPages(session).item_editor(item_id))
 
 
 @router.get("/shopping-lists/{shopping_list_id}/print", response_class=HTMLResponse)
@@ -219,19 +224,14 @@ async def shopping_paper(
     grouped: bool = True,
     layout: str = "table",
 ) -> HTMLResponse:
-    locale = await SystemService(session).locale(
-        actor.user_id, request.headers.get("accept-language", "")
-    )
-    return HTMLResponse(
-        await ShoppingPaper(session).document(
-            shopping_list_id,
-            actor.user_id,
-            locale,
-            header=header,
-            grouped=grouped,
-            layout=layout,
-            base_url=str(request.base_url).rstrip("/"),
-        )
+    return await _paper(
+        shopping_list_id,
+        request,
+        actor,
+        session,
+        header=header,
+        grouped=grouped,
+        layout=layout,
     )
 
 
@@ -246,20 +246,15 @@ async def shopping_paper_draft(
     grouped: bool = True,
     layout: str = "table",
 ) -> HTMLResponse:
-    locale = await SystemService(session).locale(
-        actor.user_id, request.headers.get("accept-language", "")
-    )
-    return HTMLResponse(
-        await ShoppingPaper(session).document(
-            shopping_list_id,
-            actor.user_id,
-            locale,
-            header=header,
-            grouped=grouped,
-            layout=layout,
-            base_url=str(request.base_url).rstrip("/"),
-            notes=(body.html, body.visible),
-        )
+    return await _paper(
+        shopping_list_id,
+        request,
+        actor,
+        session,
+        header=header,
+        grouped=grouped,
+        layout=layout,
+        notes=(body.html, body.visible),
     )
 
 
@@ -270,21 +265,15 @@ async def shopping_notes_editor(
     actor: AuthenticatedActor,
     session: DbSession,
 ) -> HTMLResponse:
-    shopping = await session.get(ShoppingList, shopping_list_id)
-    if shopping is None:
-        raise NotFoundError("Shopping list not found")
-    locale = await SystemService(session).locale(
-        actor.user_id, request.headers.get("accept-language", "")
-    )
-    document = await run_in_threadpool(notes_editor, shopping.description or "", locale)
-    return HTMLResponse(document)
+    locale = await request_locale(request, session, actor.user_id)
+    return HTMLResponse(await ShoppingPages(session).notes_editor(shopping_list_id, locale))
 
 
 class ShoppingAddBody(BaseModel):
     product_id: int
     amount: Decimal = Field(default=Decimal("1"), gt=0)
     note: str | None = None
-    shopping_list_id: int = 1
+    shopping_list_id: int = DEFAULT_SHOPPING_LIST_ID
     qu_id: int | None = None
 
 
@@ -292,38 +281,38 @@ class ShoppingAddBody(BaseModel):
 async def get_shopping_list(
     shopping_list_id: int,
     _actor: AuthenticatedActor,
-    shopping: ShoppingSvc,
+    session: DbSession,
 ) -> ShoppingListView:
+    shopping = ShoppingService(session)
     return ShoppingListView.model_validate(await shopping.get_list(shopping_list_id))
 
 
 @router.post("/shopping-lists/items")
 async def add_shopping_item(
     body: ShoppingAddBody,
-    actor: CurrentActor,
-    shopping: ShoppingSvc,
+    actor: Annotated[Actor, allowed("SHOPPINGLIST", "SHOPPINGLIST_ITEMS_ADD")],
+    session: DbSession,
 ) -> AddedShoppingItem:
-    actor.require("SHOPPINGLIST_ITEMS_ADD")
-    return AddedShoppingItem.model_validate(
-        await shopping.add_item(
-            body.product_id,
-            body.amount,
-            shopping_list_id=body.shopping_list_id,
-            note=body.note,
-            qu_id=body.qu_id,
-        )
+    shopping = ShoppingService(session)
+    item = await shopping.add_item(
+        body.product_id,
+        body.amount,
+        shopping_list_id=body.shopping_list_id,
+        note=body.note,
+        qu_id=body.qu_id,
     )
+    await session.commit()
+    return AddedShoppingItem.model_validate(item)
 
 
 @router.post("/shopping-lists/{shopping_list_id}/items/{item_id}/purchase")
 async def purchase_shopping_item(
     shopping_list_id: int,
     item_id: int,
-    actor: AuthenticatedActor,
-    shopping: ShoppingSvc,
+    actor: Annotated[Actor, allowed("STOCK_PURCHASE", "SHOPPINGLIST_ITEMS_DELETE")],
+    session: DbSession,
 ) -> ShoppingPurchase:
-    actor.require("STOCK_PURCHASE")
-    actor.require("SHOPPINGLIST_ITEMS_DELETE")
-    return ShoppingPurchase.model_validate(
-        await shopping.purchase_item(actor, shopping_list_id, item_id)
-    )
+    shopping = ShoppingService(session)
+    result = await shopping.purchase_item(actor, shopping_list_id, item_id)
+    await session.commit()
+    return ShoppingPurchase.model_validate(result)

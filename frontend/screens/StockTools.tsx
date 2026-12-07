@@ -1,35 +1,25 @@
 import { signal, Text, View } from "nsh";
 import { Api, type Row } from "../api";
-import { remote, operations, Feedback, LoadState } from "../data";
-import { Action, Choice, Note, Panel, Subheading, shortDate } from "../ui";
-import { formatDate, t } from "../i18n";
-
-/** "2.50"; a missing price stays blank. */
-const money = (value: unknown) =>
-  value == null || value === "" || !Number.isFinite(Number(value))
-    ? "—"
-    : (Math.round(Number(value) * 100) / 100).toFixed(2);
-
-const fullDate = (value: string) =>
-  formatDate(new Date(value.slice(0, 10) + "T12:00:00"), {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+import { remote, operations, LoadState } from "../data";
+import { Action, Choice, Confirm, Note, Panel, Subheading, Feedback } from "../ui";
+import { findUnit, fullDate, isNever, money, quantity, shortDate } from "../format";
+import { t } from "../i18n";
+import { currency, getRows } from "../queries";
 
 /** What a product paid in the past: date, price per stock unit and the store. */
 export function PriceHistory(p: { api: Api; productId: number; unit: string }) {
   const history = remote((s) =>
-    p.api.request<Row[]>(`/api/stock/products/${p.productId}/price-history`, "GET", undefined, s),
+    getRows(p.api, `/api/stock/products/${p.productId}/price-history`, s),
   );
+  const code = remote(() => currency(p.api));
   return (
     <View class="gap-1">
       <Subheading
         title="Price history"
         detail={history.data()?.length ? String(history.data()!.length) : undefined}
       />
-      <LoadState loading={history.loading()} error={history.error()} retry={history.refresh} />
-      {!history.loading() && !history.error() && !history.data()?.length ? (
+      <LoadState of={history} />
+      {history.loaded() && !history.data()?.length ? (
         <View class="py-3 border-b border-border">
           <Note>{t("No prices recorded yet.")}</Note>
         </View>
@@ -48,7 +38,7 @@ export function PriceHistory(p: { api: Api; productId: number; unit: string }) {
                 {entry().shopping_location?.name ?? ""}
               </Text>
               <Text class="text-sm font-medium text-foreground tabular-nums">
-                {`${money(entry().price)}${p.unit ? t(" per %s", p.unit) : ""}`}
+                {`${money(entry().price, code.data() ?? "")}${p.unit ? t(" per %s", p.unit) : ""}`}
               </Text>
             </View>
           )}
@@ -99,43 +89,31 @@ export function MergeProduct(p: {
             }}
           />
           {confirming() ? (
-            <View class="gap-3">
-              <Text class="text-sm text-foreground">
-                {t(
-                  "Merge %1$s into %2$s? Its stock, history, barcodes and shopping items move to %2$s, and %1$s is deleted. This cannot be undone.",
-                  otherName(),
-                  p.keepName,
-                )}
-              </Text>
-              <View class="flex-row flex-wrap gap-2">
-                <Action
-                  label="Confirm merge"
-                  icon="trash"
-                  danger
-                  disabled={op.busy()}
-                  onPress={() =>
-                    void op
-                      .run(
-                        () => p.api.post(`/api/stock/products/${p.keepId}/merge/${other()}`),
-                        t("%s merged into %s.", otherName(), p.keepName),
-                      )
-                      .then((ok) => {
-                        if (ok) {
-                          choosing.set(false);
-                          confirming.set(false);
-                          other.set("");
-                        }
-                      })
-                  }
-                />
-                <Action
-                  label="Keep both products"
-                  quiet
-                  disabled={op.busy()}
-                  onPress={() => confirming.set(false)}
-                />
-              </View>
-            </View>
+            <Confirm
+              text={[
+                "Merge %1$s into %2$s? Its stock, history, barcodes and shopping items move to %2$s, and %1$s is deleted. This cannot be undone.",
+                otherName(),
+                p.keepName,
+              ]}
+              keep="Keep both products"
+              confirm="Confirm merge"
+              busy={op.busy()}
+              onKeep={() => confirming.set(false)}
+              onConfirm={() =>
+                void op
+                  .run(
+                    () => p.api.request(`/api/stock/products/${p.keepId}/merge/${other()}`, "POST"),
+                    ["%s merged into %s.", otherName(), p.keepName],
+                  )
+                  .then((ok) => {
+                    if (ok) {
+                      choosing.set(false);
+                      confirming.set(false);
+                      other.set("");
+                    }
+                  })
+              }
+            />
           ) : (
             <View class="flex-row flex-wrap gap-2">
               <Action
@@ -154,12 +132,10 @@ export function MergeProduct(p: {
 }
 
 /** One product's total in a location. */
-type Content = { id: number; name: string; amount: number; unit: string; due: string };
+type Content = { id: number; name: string; amount: number; unit?: Row; due: string };
 
 function Contents(p: { api: Api; locationId: string; products: Row[]; units: Row[] }) {
-  const state = remote((s) =>
-    p.api.request<Row[]>(`/api/stock/locations/${p.locationId}/entries`, "GET", undefined, s),
-  );
+  const state = remote((s) => getRows(p.api, `/api/stock/locations/${p.locationId}/entries`, s));
   /** Entries add up per product; the earliest best-before date leads. */
   const contents = (): Content[] => {
     const byProduct = new Map<number, Content>();
@@ -176,9 +152,7 @@ function Contents(p: { api: Api; locationId: string; products: Row[]; units: Row
           id,
           name: String(product?.name ?? t("Unknown product")),
           amount: Number(entry.amount),
-          unit: String(
-            p.units.find((u) => Number(u.id) === Number(product?.qu_id_stock))?.name ?? "",
-          ),
+          unit: findUnit(p.units, product?.qu_id_stock),
           due: date,
         });
     }
@@ -186,10 +160,8 @@ function Contents(p: { api: Api; locationId: string; products: Row[]; units: Row
   };
   return (
     <View class="gap-1">
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
-      {!state.loading() && !state.error() && !state.data()?.length ? (
-        <Note>{t("Nothing is stored here.")}</Note>
-      ) : null}
+      <LoadState of={state} />
+      {state.loaded() && !state.data()?.length ? <Note>{t("Nothing is stored here.")}</Note> : null}
       <Each of={contents()}>
         {(item) => (
           <View class="flex-row items-baseline justify-between gap-3 min-h-11 py-2 border-b border-border">
@@ -197,14 +169,10 @@ function Contents(p: { api: Api; locationId: string; products: Row[]; units: Row
               {item().name}
             </Text>
             <Text class="text-sm text-foreground tabular-nums">
-              {`${Math.round(item().amount * 100) / 100} ${item().unit}`.trim()}
+              {quantity(item().amount, item().unit)}
             </Text>
             <Text class="w-20 text-right text-[13px] text-muted-foreground tabular-nums">
-              {item().due.slice(0, 4) >= "2888"
-                ? t("Never")
-                : item().due
-                  ? shortDate(item().due)
-                  : ""}
+              {isNever(item().due) ? t("Never") : item().due ? shortDate(item().due) : ""}
             </Text>
           </View>
         )}
@@ -224,7 +192,7 @@ export function LocationContents(p: {
   onClose: () => void;
 }) {
   return (
-    <Panel open={p.open} title={`${p.locationName} contents`} onClose={p.onClose}>
+    <Panel open={p.open} title={["%s contents", p.locationName]} onClose={p.onClose}>
       {p.open && p.locationId ? (
         <Each of={[p.locationId]}>
           {(id) => <Contents api={p.api} locationId={id()} products={p.products} units={p.units} />}

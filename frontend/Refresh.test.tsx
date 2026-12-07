@@ -1,11 +1,11 @@
-import { expect, open, test } from "nsh/test";
-import { network, server } from "./test-fixtures";
+import { expect, test } from "nsh/test";
+import { network, openSignedIn, server } from "./test-fixtures";
 
 test("the screen reloads when the server's change time moves, and stops after disconnect", async () => {
   let amount = 3,
     changed = "2030-01-01 10:00:00",
     polls = 0;
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     clock: {},
     network: {
       ...network,
@@ -28,9 +28,7 @@ test("the screen reloads when the server's change time moves, and stops after di
       }),
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("3 packs");
+  expect(app.texts()).toContain("3 packs");
   await app.wait(31000);
   expect(app.texts()).toContain("3 packs");
   amount = 5;

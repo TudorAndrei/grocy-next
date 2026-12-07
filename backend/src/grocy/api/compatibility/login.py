@@ -6,27 +6,25 @@ from email.utils import formatdate
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.exc import DBAPIError
 
+from grocy.api.auth import AuthenticatedActor
+from grocy.api.session import DbSession
+from grocy.compatibility.form import post_parameters
 from grocy.compatibility.input import database_error
 from grocy.compatibility.lessql import cookie_parameters
 from grocy.compatibility.php import php_error
-from grocy.core.auth import AuthenticatedActor
-from grocy.core.deps import DbSession
 from grocy.core.errors import GrocyError, grocy_error_handler
-from grocy.core.urls import construct_url, request_base
+from grocy.core.request_context import cookie_header, legacy_page
+from grocy.core.urls import legacy_redirect
 from grocy.domains.users import native_login
+from grocy.domains.users.credentials import PERMANENT_SESSION_EXPIRY, SESSION_COOKIE
 
-
-async def native_page(request: Request) -> None:
-    request.scope["grocy_legacy_base_path"] = True
-
-
-router = APIRouter(tags=["authentication"], dependencies=[Depends(native_page)])
+router = APIRouter(tags=["authentication"], dependencies=[Depends(legacy_page)])
 
 
 @router.post("/login", include_in_schema=False)
 async def process_login(request: Request, session: DbSession) -> Response:
     try:
-        result = await native_login.login(session, await native_login.native_form(request))
+        result = await native_login.login(session, await post_parameters(request))
     except GrocyError as error:
         return await grocy_error_handler(
             request, error if error.details is not None else php_error(error.message)
@@ -37,21 +35,13 @@ async def process_login(request: Request, session: DbSession) -> Response:
     if result.error is not None:
         response = await grocy_error_handler(request, result.error)
     else:
-        response = Response(
-            status_code=302,
-            headers={
-                "Location": construct_url(
-                    request_base(request), "/" if result.key else "/login?invalid=true"
-                ),
-                "Content-Type": "text/html; charset=UTF-8",
-            },
-        )
+        response = legacy_redirect(request, "/" if result.key else "/login?invalid=true")
     if result.key is not None:
-        expiry = formatdate(native_login.SESSION_COOKIE_EXPIRY, usegmt=True)
-        age = native_login.SESSION_COOKIE_EXPIRY - int(time.time())
+        expiry = formatdate(PERMANENT_SESSION_EXPIRY, usegmt=True)
+        age = PERMANENT_SESSION_EXPIRY - int(time.time())
         response.headers.append(
             "Set-Cookie",
-            f"grocy_session={result.key}; expires={expiry}; Max-Age={age}",
+            f"{SESSION_COOKIE}={result.key}; expires={expiry}; Max-Age={age}",
         )
     return response
 
@@ -60,14 +50,6 @@ async def process_login(request: Request, session: DbSession) -> Response:
 async def process_logout(
     request: Request, _actor: AuthenticatedActor, session: DbSession
 ) -> Response:
-    header = b"; ".join(
-        value for name, value in request.scope["headers"] if name.lower() == b"cookie"
-    )
-    await native_login.logout(session, cookie_parameters(header).get("grocy_session"))
-    return Response(
-        status_code=302,
-        headers={
-            "Location": construct_url(request_base(request), "/"),
-            "Content-Type": "text/html; charset=UTF-8",
-        },
-    )
+    header = cookie_header(request)
+    await native_login.logout(session, cookie_parameters(header).get(SESSION_COOKIE))
+    return legacy_redirect(request, "/")

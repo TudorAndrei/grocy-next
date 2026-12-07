@@ -45,7 +45,7 @@ def create(client, entity: str, body: dict) -> int:
 
 
 @pytest.fixture
-def printer(reference, monkeypatch):
+def printer(reference, configure):
     """Receive actual label requests from both backends without a physical printer."""
     from grocy.core.config import get_settings
 
@@ -69,7 +69,7 @@ def printer(reference, monkeypatch):
                 if path not in previous:
                     previous[path] = path.read_bytes() if path.exists() else None
                 path.write_text(str(value).lower() if isinstance(value, bool) else value)
-            monkeypatch.setattr(get_settings(), name.lower(), value)
+            configure(**{name.lower(): value})
 
     received = Printer()
 
@@ -314,13 +314,11 @@ def test_reference_form_label_requests(client, api_headers, reference, printer):
 
 
 def test_reference_file_names_binary_content_and_deletion(
-    client: TestClient, api_headers: dict, reference, tmp_path, monkeypatch
+    client: TestClient, api_headers: dict, reference, tmp_path, configure
 ):
     import base64
 
-    from grocy.core.config import get_settings
-
-    monkeypatch.setattr(get_settings(), "files_root", tmp_path)
+    configure(files_root=tmp_path)
     client.headers.update(api_headers)
     filename = f"Manual-{uuid4().hex[:8]}.txt"
     encoded = base64.b64encode(filename.encode()).decode()
@@ -1728,7 +1726,7 @@ def test_reference_native_picture_bytes(
     api_headers: dict,
     reference,
     tmp_path,
-    monkeypatch,
+    configure,
     image_format,
     mode,
     orientation,
@@ -1738,9 +1736,7 @@ def test_reference_native_picture_bytes(
 
     from PIL import Image
 
-    from grocy.core.config import get_settings
-
-    monkeypatch.setattr(get_settings(), "files_root", tmp_path)
+    configure(files_root=tmp_path)
     image = Image.new("RGBA", (32, 20))
     image.putdata(
         [
@@ -1958,7 +1954,7 @@ def test_reference_stock_label_modes_and_disabled_printer_controls(
 
 
 @pytest.fixture
-def thermal_printer(reference, client, monkeypatch, tmp_path):
+def thermal_printer(reference, client, configure, tmp_path):
     from grocy.core.config import get_settings
 
     database = os.getenv("GROCY_REFERENCE_DATABASE")
@@ -1982,9 +1978,9 @@ def thermal_printer(reference, client, monkeypatch, tmp_path):
                 path = directory / f"{name}.txt"
                 previous.setdefault(path, path.read_bytes() if path.exists() else None)
                 path.write_text(str(value).lower() if isinstance(value, bool) else str(value))
-            monkeypatch.setattr(get_settings(), name.lower(), value)
+            configure(**{name.lower(): value})
             if name in aliases:
-                monkeypatch.setattr(get_settings(), aliases[name], value)
+                configure(**{aliases[name]: value})
 
     device = ThermalPrinter()
     device.setting("TPRINTER_IS_NETWORK_PRINTER", False)

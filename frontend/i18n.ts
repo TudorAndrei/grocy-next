@@ -1,5 +1,5 @@
 import { signal } from "nsh";
-import type { Api, Row } from "./api";
+import type { Api } from "./api";
 
 /**
  * Localization. The server serves Grocy's gettext catalogs as JSON, keyed by the English
@@ -23,7 +23,7 @@ type Rule = (n: number) => number;
 const tokens = /\s*(\d+|n|&&|\|\||==|!=|<=|>=|[-+*/%<>!?:()])/y;
 
 /** Compiles a gettext `plural=` expression without eval; null when it is not understood. */
-export function pluralRule(forms?: string | null): Rule | null {
+function pluralRule(forms?: string | null): Rule | null {
   const found = /plural\s*=\s*([^;]+)/.exec(forms ?? "");
   if (!found) return null;
   const source = found[1]!.trim();
@@ -153,6 +153,19 @@ export function t(msgid: string, ...args: unknown[]): string {
   return format(found ? found : msgid, args);
 }
 
+/**
+ * What a component shows. Components translate: they take a message id, a message id
+ * with its arguments (`["Edit %s", name]`), or `raw(text)` for text that is never
+ * translated, such as product names and the server's own messages.
+ */
+export type Msg = string | readonly [msgid: string, ...args: unknown[]] | { readonly raw: string };
+export const raw = (text: string): Msg => ({ raw: text });
+export function tr(msg: Msg): string {
+  if (typeof msg === "string") return msg ? t(msg) : "";
+  if ("raw" in msg) return msg.raw;
+  return t(...msg);
+}
+
 /** Chooses singular or plural by the catalog's rule, then fills placeholders (`n` is NOT added). */
 export function tn(singular: string, plural: string, n: number, ...args: unknown[]): string {
   const forms = entry(singular);
@@ -187,7 +200,7 @@ export function formatDate(
 }
 
 /** Installs a catalog; null returns every text to English. */
-export function setCatalog(next: Catalog | null, code = "en") {
+function setCatalog(next: Catalog | null, code = "en") {
   catalog.set(next && typeof next === "object" ? next : null);
   locale.set(code);
 }
@@ -213,10 +226,4 @@ export async function loadLocalization(api: Api, wanted?: string, abort?: AbortS
     // English stays in force; an unknown saved locale answers 404, so retry without it.
     if (wanted && !abort?.aborted) await loadLocalization(api, undefined, abort);
   }
-}
-
-/** Loads the catalog of the user's saved `locale` setting. */
-export function loadForUser(api: Api, settings: Row, abort?: AbortSignal) {
-  const saved = settings.locale;
-  return loadLocalization(api, typeof saved === "string" && saved ? saved : undefined, abort);
 }

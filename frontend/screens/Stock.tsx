@@ -1,59 +1,61 @@
-import { signal, Text, View, windowSize } from "nsh";
+import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { Api, message, positive, type Row } from "../api";
+import { Api, type Row } from "../api";
 import { consumeAmount, dueSoon } from "../settings";
-import { remote, operations, Feedback, LoadState } from "../data";
-import { RichText } from "../rich";
+import { remote, onWrite, operations, LoadState } from "../data";
 import {
   Action,
   Choice,
   Count,
-  DateField,
-  Due,
   Empty,
-  Field,
   Heading,
   Icon,
   Note,
   Panel,
   Search,
   Segments,
-  Subheading,
-  Toggle,
-  addDays,
-  dateISO,
-  dueDays,
+  dueTone,
+  focusRing,
+  wide,
+  Feedback,
+  UndoNotice,
 } from "../ui";
-import { Nutrition, NutritionHistory } from "./Nutrition";
-import { Ruler, relativeDays, type RulerItem } from "./Ruler";
-import { ScanButton } from "../scanner";
-import { Grocycode, Picture, PrintLabel, PrintResult, printing } from "./Media";
-import { LocationContents, MergeProduct, PriceHistory } from "./StockTools";
-import { formatDate, t, tn } from "../i18n";
+import {
+  calendarDate,
+  dueDays,
+  dueIn,
+  dueLevel,
+  figure,
+  findUnit,
+  isNever,
+  quantity,
+  relativeDays,
+} from "../format";
+import { Nutrition } from "./Nutrition";
+import { Ruler, type RulerItem } from "./Ruler";
+import { barcodeEntry } from "./StockBarcode";
+import { productSheet, type Booked } from "./StockSheet";
+import { LocationContents } from "./StockTools";
+import { t, tn } from "../i18n";
+import {
+  belowMin,
+  bookStock,
+  nutritionProposals,
+  routes,
+  inStock,
+  stockFlags,
+  stockVolatile,
+  undoTransaction,
+} from "../queries";
 
-const focusRing = "focus:outline-2 focus:outline-offset-2 focus:outline-ring";
-
-/** "6 Nov" this year, "12 Jan 2027" otherwise. */
-function calendarDate(value: string): string {
-  const date = new Date(value.slice(0, 10) + "T12:00:00");
-  return formatDate(
-    date,
-    date.getFullYear() === new Date().getFullYear()
-      ? { day: "numeric", month: "short" }
-      : { day: "numeric", month: "short", year: "numeric" },
-  );
-}
-
-const inStock = (r: Row) => Number(r.amount) > 0;
-const belowMin = (r: Row) =>
-  Number(r.min_stock_amount) > 0 && Number(r.amount) < Number(r.min_stock_amount);
 /** Days to best before for products in stock; null when undated or never due. */
 const daysLeft = (r: Row) => (inStock(r) ? dueDays(r.best_before_date) : null);
 const byName = (a: Row, b: Row) => String(a.product_name).localeCompare(String(b.product_name));
-const urgency = (a: Row, b: Row) => (daysLeft(a) ?? 999) - (daysLeft(b) ?? 999) || byName(a, b);
-const attention = (r: Row) =>
-  Number(r.amount) < Number(r.min_stock_amount) ||
-  (Number(r.amount) > 0 && (dueDays(r.best_before_date) ?? 99) <= dueSoon("stock"));
+/** Days to best before for sorting and thresholds: undated and empty products come last. */
+const dueOrder = (r: Row) => (inStock(r) ? dueIn(r.best_before_date) : Infinity);
+const urgency = (a: Row, b: Row) => dueOrder(a) - dueOrder(b) || byName(a, b);
+/** Overdue, expired, due soon or below minimum: the flags the status segments count. */
+const attention = (r: Row) => r.flags.overdue || r.flags.expired || r.flags.due || r.flags.missing;
 
 /**
  * One status filter, two views of it: the urgent statuses are segments above
@@ -62,75 +64,54 @@ const attention = (r: Row) =>
 const statuses: { value: string; title: string; short?: string; test: (r: Row) => boolean }[] = [
   { value: "all", title: "All products", short: "All", test: () => true },
   { value: "attention", title: "Needs attention", test: attention },
-  // The server's volatile lists decide when they have loaded; the dates decide until then.
-  {
-    value: "overdue",
-    title: "Overdue",
-    test: (r) => (r.volatile ? r.volatile.overdue : (daysLeft(r) ?? 0) < 0),
-  },
-  { value: "expired", title: "Expired", test: (r) => Boolean(r.volatile?.expired) },
-  {
-    value: "due",
-    title: "Due soon",
-    test: (r) => {
-      if (r.volatile) return r.volatile.due;
-      const d = daysLeft(r);
-      return d != null && d >= 0 && d <= dueSoon("stock");
-    },
-  },
-  {
-    value: "low",
-    title: "Below minimum",
-    short: "Below min",
-    test: (r) => (r.volatile ? r.volatile.missing : belowMin(r)),
-  },
+  { value: "overdue", title: "Overdue", test: (r) => r.flags.overdue },
+  { value: "expired", title: "Expired", test: (r) => r.flags.expired },
+  { value: "due", title: "Due soon", test: (r) => r.flags.due },
+  { value: "low", title: "Below minimum", short: "Below min", test: (r) => r.flags.missing },
   { value: "in", title: "In stock", test: inStock },
   { value: "out", title: "Out of stock", test: (r) => !inStock(r) },
 ];
 /** Statuses that earn a segment while they have products in them. */
 const urgent = ["attention", "overdue", "expired", "due", "low"];
+/** Each sort, and how the line under the filters names it. */
 const sorts = [
-  { value: "urgency", title: "Urgency" },
-  { value: "name", title: "Product name" },
-  { value: "due", title: "Best-before date" },
-  { value: "quantity", title: "Stock quantity" },
+  { value: "urgency", title: "Urgency", by: "by urgency" },
+  { value: "name", title: "Product name", by: "by product name" },
+  { value: "due", title: "Best-before date", by: "by best-before date" },
+  { value: "quantity", title: "Stock quantity", by: "by stock quantity" },
 ];
-const sortTitle = (value: string) => sorts.find((s) => s.value === value)?.title.toLowerCase();
+const sortedBy = (value: string) => t(sorts.find((s) => s.value === value)?.by ?? "");
 
-const wide = () => windowSize().width >= 768;
-
-/** Best-before date cell: red when overdue, "Never" for never-due dates. */
-const dateText = (r: Row) => {
-  if (!inStock(r)) return "";
+/** The best-before cell of a product in stock: no date, never due, or a date. */
+const bestBefore = (r: Row): { kind: "none" | "never" | "date"; text: string } | null => {
+  if (!inStock(r)) return null;
   const value = r.best_before_date as string | undefined;
-  if (!value) return t("No date");
-  if (value.slice(0, 4) >= "2888") return t("Never");
-  return calendarDate(value);
+  if (!value) return { kind: "none", text: t("No date") };
+  if (isNever(value)) return { kind: "never", text: t("Never") };
+  return { kind: "date", text: calendarDate(value) };
 };
 
-const relTone = (d: number | null) =>
-  d == null
-    ? "text-muted-foreground"
-    : d < 0
-      ? "text-destructive font-medium"
-      : d <= dueSoon("stock")
-        ? "text-due font-medium"
-        : "text-muted-foreground";
+/** Urgent dates (overdue or due soon) are drawn heavier in the desktop column. */
+const urgentDate = (d: number | null) => {
+  const level = dueLevel(d, dueSoon("stock"));
+  return level === "overdue" || level === "soon";
+};
 
 /** Phone meta: urgent dates as relative words, others as the date. */
 const phoneDue = (r: Row) => {
   const d = daysLeft(r);
   if (!inStock(r)) return "";
-  if (d == null) return dateText(r) === t("Never") ? "" : t("no date");
-  if (d < 0) return t("expired %s", relativeDays(d));
-  if (d <= dueSoon("stock")) return relativeDays(d);
+  if (d == null) return bestBefore(r)?.kind === "never" ? "" : t("no date");
+  const level = dueLevel(d, dueSoon("stock"));
+  if (level === "overdue") return t("expired %s", relativeDays(d));
+  if (level === "soon") return relativeDays(d);
   return calendarDate(r.best_before_date);
 };
 
 const MinNote = (q: { r: Row }) => (
   <View class="flex-row items-center gap-1.5">
     <Text class="text-xs text-muted-foreground tabular-nums">
-      {t("min %s %s", Number(q.r.min_stock_amount), q.r.unit_label).trim()}
+      {t("min %s", quantity(q.r.min_stock_amount, q.r.stockUnit))}
     </Text>
     <View class="hidden md:flex w-11 h-[3px] rounded-full bg-border overflow-hidden">
       <View
@@ -176,28 +157,17 @@ const group = (title: string, count: number) => (
 export function Stock(p: { api: Api }) {
   const state = remote(async (s) => {
     const [overview, products, locations, units] = await Promise.all([
-      p.api.v2("/api/v2/stock/overview", { signal: s }),
-      p.api.request<Row[]>("/api/objects/products", "GET", undefined, s),
-      p.api.request<Row[]>("/api/objects/locations", "GET", undefined, s),
-      p.api.request<Row[]>("/api/objects/quantity_units", "GET", undefined, s),
+      p.api.v2(routes.stockOverview, { signal: s }),
+      p.api.list("products", s),
+      p.api.list("locations", s),
+      p.api.list("quantity_units", s),
     ]);
     return { overview, products, locations, units };
   });
-  const groups = remote((s) =>
-    p.api.request<Row[]>("/api/objects/product_groups", "GET", undefined, s),
-  );
-  const proposals = remote((s) =>
-    p.api.request<Row[]>("/api/v2/nutrition/proposals", "GET", undefined, s),
-  );
-  /** The server's due soon, overdue, expired and missing lists; the screen works without them. */
-  const volatile = remote((s) =>
-    p.api.request<Row>(
-      `/api/stock/volatile?due_soon_days=${dueSoon("stock")}`,
-      "GET",
-      undefined,
-      s,
-    ),
-  );
+  const groups = remote((s) => p.api.list("product_groups", s));
+  const proposals = remote((s) => nutritionProposals(p.api, s));
+  onWrite(() => void proposals.refresh());
+  const volatile = remote((s) => stockVolatile(p.api, s));
   const refreshAll = async () => {
     await Promise.all([state.refresh(), volatile.refresh()]);
   };
@@ -208,41 +178,10 @@ export function Stock(p: { api: Api }) {
     sort = signal("urgency"),
     filtering = signal(false),
     scanner = signal(false),
-    barcode = signal(""),
-    scanAction = signal("details"),
-    scanBusy = signal(false),
-    scanError = signal(""),
-    mode = signal(""),
-    product = signal(""),
-    amount = signal("1"),
-    date = signal(""),
-    location = signal(""),
-    from = signal("");
-  const newName = signal(""),
-    newUnit = signal(""),
-    keepOpen = signal(false),
-    review = signal(false),
-    editName = signal(""),
-    minimum = signal("0"),
-    days = signal("0");
-  const entries = remote((s) =>
-    product()
-      ? p.api.request<Row[]>(`/api/stock/products/${product()}/entries`, "GET", undefined, s)
-      : Promise.resolve([]),
-  );
-  const undo = signal(""),
-    notice = signal(""),
+    review = signal(false);
+  const booked = signal<Booked | null>(null),
     op = operations(refreshAll);
-  const found = signal<Row | null>(null),
-    unmatched = signal(""),
-    lookingUp = signal(false),
-    lookupBarcodeValue = signal(""),
-    pendingBarcode = signal(""),
-    contents = signal(false);
-  const labels = printing(p.api);
-  const selected = () => state.data()?.products.find((r) => String(r.id) === product());
-  const unit = (id: unknown) =>
-    state.data()?.units.find((r) => String(r.id) === String(id))?.name ?? "";
+  const contents = signal(false);
   const locationName = (id: unknown) =>
     state.data()?.locations.find((l) => Number(l.id) === Number(id))?.name ?? t("Unknown location");
   /** Every product joined with its stock row, by name. */
@@ -250,35 +189,22 @@ export function Stock(p: { api: Api }) {
     const data = state.data();
     if (!data) return [];
     const list = volatile.data();
-    const idsOf = (key: string, field = "product_id") =>
-      new Set<number>(((list?.[key] ?? []) as Row[]).map((r) => Number(r[field])));
-    const due = idsOf("due_products"),
-      overdue = idsOf("overdue_products"),
-      expired = idsOf("expired_products"),
-      missing = idsOf("missing_products", "id");
     return data.products
       .map((item) => {
         const stock = data.overview.rows.find((r: Row) => Number(r.product_id) === Number(item.id));
-        return {
+        const row: Row = {
           ...item,
           product_id: item.id,
           product_name: item.name,
           amount: 0,
-          unit_label: unit(item.qu_id_stock),
+          stockUnit: findUnit(data.units, item.qu_id_stock),
           ...stock,
-          volatile: list
-            ? {
-                due: due.has(Number(item.id)),
-                overdue: overdue.has(Number(item.id)),
-                expired: expired.has(Number(item.id)),
-                missing: missing.has(Number(item.id)),
-              }
-            : undefined,
           locationLabel:
             stock?.location_names?.filter(Boolean).join(", ") ||
             data.locations.find((l) => Number(l.id) === Number(item.location_id))?.name ||
             "",
         };
+        return { ...row, flags: stockFlags(row, list ?? null) };
       })
       .toSorted(byName);
   };
@@ -347,200 +273,34 @@ export function Stock(p: { api: Api }) {
     filterGroup.set("");
     query.set("");
   };
-  const choose = (id: string) => {
-    product.set(id);
-    const item = state.data()?.products.find((r) => String(r.id) === id);
-    location.set(String(item?.location_id ?? ""));
-  };
-  function purchase(id = "") {
-    pendingBarcode.set("");
-    choose(id);
-    newName.set("");
-    newUnit.set(String(state.data()?.units[0]?.id ?? ""));
-    location.set(String(selected()?.location_id ?? state.data()?.locations[0]?.id ?? ""));
-    amount.set("1");
-    date.set("");
-    mode.set("add");
-  }
-  function details(r: Row) {
-    choose(String(r.product_id));
-    amount.set("1");
-    date.set("");
-    mode.set("details");
-    notice.set("");
-    void entries.refresh();
-  }
-  async function lookupBarcode() {
-    if (scanBusy() || op.busy()) return;
-    const code = barcode().trim();
-    if (!code) {
-      scanError.set(t("Enter a barcode or scan with a connected scanner."));
-      return;
-    }
-    scanBusy.set(true);
-    scanError.set("");
-    unmatched.set("");
-    found.set(null);
-    try {
-      const result = await p.api.request<Row>(
-        `/api/stock/products/by-barcode/${encodeURIComponent(code)}`,
-      );
-      if (!op.alive()) return;
-      const item = result.product;
-      if (!item?.id) throw new Error(t("No product was returned for this barcode."));
-      if (!state.data()?.products.some((r) => Number(r.id) === Number(item.id)))
-        await state.refresh();
-      if (!op.alive()) return;
-      const action = scanAction();
-      if (action === "add") purchase(String(item.id));
-      else {
-        details({ product_id: item.id });
-        if (action !== "details") {
-          amount.set(
-            action === "inventory" ? String(result.stock_amount ?? 0) : String(consumeAmount(item)),
-          );
-          mode.set(action);
-        }
-      }
-      barcode.set("");
-    } catch (error) {
-      if (op.alive()) {
-        unmatched.set(code);
-        scanError.set(
-          t(
-            "Barcode lookup failed: %s Check the code or add the product in Settings.",
-            message(error),
-          ),
-        );
-      }
-    } finally {
-      if (op.alive()) scanBusy.set(false);
-    }
-  }
-  /** Asks the server's barcode plugin about a code no product has. Nothing is saved yet. */
-  async function lookupOnline() {
-    const code = unmatched();
-    if (!code || lookingUp() || op.busy()) return;
-    lookingUp.set(true);
-    try {
-      const result = await p.api.request<Row | null>(
-        `/api/stock/barcodes/external-lookup/${encodeURIComponent(code)}`,
-      );
-      if (!op.alive()) return;
-      if (result?.name) {
-        scanError.set("");
-        found.set(result);
-        lookupBarcodeValue.set(code);
-      } else
-        scanError.set(t("Nothing was found online for this barcode. Create the product by hand."));
-    } catch (error) {
-      if (op.alive())
-        scanError.set(
-          /no barcode lookup plugin/i.test(message(error))
-            ? t(
-                "Online lookup is not set up on this server. Ask an administrator to choose a barcode lookup plugin, or create the product by hand.",
-              )
-            : t("Online lookup failed: %s", message(error)),
-        );
-    } finally {
-      if (op.alive()) lookingUp.set(false);
-    }
-  }
-  /** Opens the purchase form with the online result filled in; the person reviews it first. */
-  function reviewFound() {
-    const result = found();
-    if (!result) return;
-    purchase();
-    newName.set(String(result.name));
-    if (result.qu_id_stock) newUnit.set(String(result.qu_id_stock));
-    if (result.location_id) location.set(String(result.location_id));
-    pendingBarcode.set(lookupBarcodeValue());
-    found.set(null);
-    unmatched.set("");
-    barcode.set("");
-  }
-  /** Saves the online result as a product, with its barcode, right away. */
-  async function addFound() {
-    const code = lookupBarcodeValue();
-    let id = "";
-    const ok = await op.run(async () => {
-      const result = await p.api.request<Row>(
-        `/api/stock/barcodes/external-lookup/${encodeURIComponent(code)}?add=true`,
-      );
-      id = String(result?.id ?? "");
-    }, "Product added from the online lookup.");
-    if (ok) {
-      found.set(null);
-      unmatched.set("");
-      barcode.set("");
-      if (id) details({ product_id: id });
-    }
-  }
-  async function book() {
-    const action = mode();
-    let transaction = "";
-    const ok = await op.run(async () => {
-      const quantity = positive(amount(), action === "inventory");
-      let id = product();
-      if (!id && action === "add") {
-        if (!newName().trim()) throw new Error(t("Choose a product or enter its name."));
-        if (!newUnit() || !location())
-          throw new Error(t("Choose a unit and a location for this product."));
-        const result = await p.api.save("products", {
-          name: newName().trim(),
-          qu_id_stock: Number(newUnit()),
-          qu_id_purchase: Number(newUnit()),
-          location_id: Number(location()),
-        });
-        id = String(result.created_object_id);
-        if (!op.alive()) return;
-        product.set(id);
-        if (pendingBarcode()) {
-          await p.api.save("product_barcodes", {
-            product_id: Number(id),
-            barcode: pendingBarcode(),
-          });
-          pendingBarcode.set("");
-        }
-        await state.refresh();
-      }
-      if (!id) throw new Error(t("Choose a product."));
-      const body: Row = action === "inventory" ? { new_amount: quantity } : { amount: quantity };
-      if (date()) body.best_before_date = date();
-      if (action === "add" && location()) body.location_id = Number(location());
-      if (action === "transfer") {
-        if (!from() || !location() || from() === location())
-          throw new Error(t("Choose different source and destination locations."));
-        body.location_id_from = Number(from());
-        body.location_id_to = Number(location());
-      }
-      const result = await p.api.post(`/api/stock/products/${id}/${action}`, body);
-      transaction = result?.[0]?.transaction_id ?? "";
-    }, "");
-    if (ok) {
-      undo.set(transaction);
-      notice.set(action === "add" ? t("Purchase added.") : t("Stock updated."));
-      if (action === "add" && keepOpen()) {
-        purchase();
-      } else mode.set("");
-    }
-  }
+  const sheet = productSheet({
+    api: p.api,
+    op,
+    data: state.data,
+    stockRow: (id) => allRows().find((r) => String(r.product_id) === id),
+    locationName,
+    refresh: refreshAll,
+    onBooked: booked.set,
+  });
+  const barcode = barcodeEntry({
+    api: p.api,
+    op,
+    products: () => state.data()?.products ?? [],
+    refresh: state.refresh,
+    sheet,
+  });
   async function quick(r: Row) {
     const count = consumeAmount(r);
     let transaction = "";
     const ok = await op.run(async () => {
-      const result = await p.api.post(`/api/stock/products/${r.product_id}/consume`, {
-        amount: count,
-      });
-      transaction = result?.[0]?.transaction_id ?? "";
+      transaction = await bookStock(p.api, r.product_id, "consume", count);
     }, "");
-    if (ok) {
-      undo.set(transaction);
-      notice.set(t("Used %s %s of %s.", count, r.unit_label, r.product_name));
-    }
+    if (ok)
+      booked.set({
+        transaction,
+        text: t("Used %s of %s.", quantity(count, r.stockUnit), r.product_name),
+      });
   }
-  /** The open product's stock, whatever the list is filtered to. */
-  const current = () => allRows().find((r) => String(r.product_id) === product());
 
   const row = (r: Row) => {
     const d = daysLeft(r);
@@ -549,7 +309,7 @@ export function Stock(p: { api: Api }) {
       <View class="flex-row items-center gap-3 md:gap-2 border-b border-border min-h-16 md:min-h-[52px] hover:bg-card">
         <Button
           accessibilityLabel={t("View %s", r.product_name)}
-          onPress={() => details(r)}
+          onPress={() => sheet.details(r)}
           class={`flex-1 min-w-0 self-stretch flex-row items-center gap-3 md:gap-4 md:pl-3 py-2 rounded-md ${focusRing}`}
         >
           <View class="flex-1 md:flex-[2] min-w-0 gap-0.5">
@@ -559,7 +319,7 @@ export function Stock(p: { api: Api }) {
             <View class="flex-row flex-wrap items-baseline md:hidden">
               <Text class="text-[13px] text-muted-foreground">{r.locationLabel}</Text>
               {phoneDue(r) ? (
-                <Text class={`text-[13px] tabular-nums ${relTone(d).replace(" font-medium", "")}`}>
+                <Text class={`text-[13px] tabular-nums ${dueTone(d, dueSoon("stock"))}`}>
                   {`${r.locationLabel ? " · " : ""}${phoneDue(r)}`}
                 </Text>
               ) : null}
@@ -575,7 +335,7 @@ export function Stock(p: { api: Api }) {
               <View>
                 {/* Phone: one quantity, read as written ("2 packs"). */}
                 <Text class="md:hidden text-[15px] tabular-nums font-medium text-foreground">
-                  {String(r.amount)}
+                  {figure(r.amount)}
                   <Text class="font-normal text-muted-foreground">
                     {r.unit_label ? ` ${r.unit_label}` : ""}
                   </Text>
@@ -583,7 +343,7 @@ export function Stock(p: { api: Api }) {
                 {/* Desktop: figure in a fixed right-aligned slot, unit after it, so numerals form a true column. */}
                 <View class="hidden md:flex flex-row items-baseline gap-1.5">
                   <Text class="w-14 text-right text-[15px] tabular-nums font-medium text-foreground">
-                    {String(r.amount)}
+                    {figure(r.amount)}
                   </Text>
                   <Text
                     style={{ numberOfLines: 1 }}
@@ -600,13 +360,15 @@ export function Stock(p: { api: Api }) {
           </View>
           <View class="hidden md:flex w-[112px]">
             <Text
-              class={`text-sm tabular-nums ${d != null && d < 0 ? "text-destructive" : dateText(r) === "No date" || dateText(r) === "Never" ? "text-muted-foreground" : "text-ink-soft"}`}
+              class={`text-sm tabular-nums ${dueLevel(d, dueSoon("stock")) === "overdue" ? "text-destructive" : bestBefore(r)?.kind === "date" ? "text-ink-soft" : "text-muted-foreground"}`}
             >
-              {dateText(r)}
+              {bestBefore(r)?.text ?? ""}
             </Text>
           </View>
           <View class="hidden md:flex w-[112px]">
-            <Text class={`text-[13px] tabular-nums ${relTone(d)}`}>
+            <Text
+              class={`text-[13px] tabular-nums ${dueTone(d, dueSoon("stock"))} ${urgentDate(d) ? "font-medium" : ""}`}
+            >
               {d == null ? "" : relativeDays(d)}
             </Text>
           </View>
@@ -614,7 +376,7 @@ export function Stock(p: { api: Api }) {
         <View class="w-16 md:w-[68px] shrink-0 items-end md:pr-1">
           {Number(r.amount) >= use && !Number(r.enable_tare_weight_handling) ? (
             <Button
-              accessibilityLabel={t("Use %s %s", use, r.product_name)}
+              accessibilityLabel={t("Use %s %s", figure(use), r.product_name)}
               disabled={op.busy()}
               onPress={() => void quick(r)}
               class={`shrink-0 min-h-11 md:min-h-8 min-w-[52px] px-2.5 rounded-lg border border-input bg-card items-center justify-center hover:border-foreground active:bg-accent ${focusRing} disabled:opacity-40`}
@@ -623,7 +385,7 @@ export function Stock(p: { api: Api }) {
                 style={{ numberOfLines: 1 }}
                 class="text-[13px] font-medium text-foreground tabular-nums"
               >
-                {t("Use %s", use)}
+                {t("Use %s", figure(use))}
               </Text>
             </Button>
           ) : null}
@@ -632,7 +394,7 @@ export function Stock(p: { api: Api }) {
     );
   };
   const purchaseAction = () => (
-    <Action label="Add purchase" icon="plus" primary onPress={() => purchase()} />
+    <Action label="Add purchase" icon="plus" primary onPress={() => sheet.purchase()} />
   );
   /** Opens the barcode strip; an icon on phones, icon and word on desktop. */
   const scanToggle = () => (
@@ -641,7 +403,7 @@ export function Stock(p: { api: Api }) {
       selected={scanner()}
       onPress={() => {
         scanner.set(!scanner());
-        scanError.set("");
+        barcode.clearError();
       }}
       class={`min-h-11 min-w-11 md:min-h-9 md:min-w-0 md:px-2.5 flex-row gap-1.5 items-center justify-center rounded-lg border ${scanner() ? "border-foreground bg-selected" : "border-transparent hover:bg-accent"} ${focusRing}`}
     >
@@ -682,113 +444,17 @@ export function Stock(p: { api: Api }) {
         </View>
         {!wide() && count() ? <View class="flex-row">{searchField()}</View> : null}
       </View>
-      {scanner() ? (
-        <View class="gap-2 pb-5 border-b border-border">
-          <View class="gap-3 md:flex-row md:items-end">
-            <View class="md:w-48">
-              <Choice
-                label="Barcode action"
-                value={scanAction()}
-                items={[
-                  { value: "details", title: "View product" },
-                  { value: "add", title: "Purchase" },
-                  { value: "consume", title: "Use" },
-                  { value: "open", title: "Open" },
-                  { value: "inventory", title: "Count" },
-                ]}
-                fixed
-                onChange={(v) => scanAction.set(v)}
-              />
-            </View>
-            <View class="flex-1 min-w-0">
-              <Field
-                label="Barcode"
-                value={barcode()}
-                autoFocus
-                placeholder="Scan or enter barcode"
-                onChange={(v) => {
-                  barcode.set(v);
-                  if (v.trim() !== unmatched()) {
-                    unmatched.set("");
-                    found.set(null);
-                  }
-                }}
-                onSubmit={() => void lookupBarcode()}
-              />
-            </View>
-            <ScanButton
-              disabled={scanBusy() || op.busy()}
-              onProblem={(m) => {
-                scanError.set(m);
-                if (m) {
-                  unmatched.set("");
-                  found.set(null);
-                }
-              }}
-              onScan={(code) => {
-                barcode.set(code);
-                void lookupBarcode();
-              }}
-            />
-            <Action
-              label={scanBusy() ? t("Looking up barcode…") : t("Look up barcode")}
-              icon="search"
-              disabled={scanBusy() || op.busy() || !barcode().trim()}
-              onPress={() => void lookupBarcode()}
-            />
-          </View>
-          {found() ? (
-            <View class="gap-2">
-              <Text class="text-sm text-foreground">
-                {t(
-                  "Found online: %s. Review it before anything is saved, or add it now.",
-                  found()!.name,
-                )}
-              </Text>
-              <View class="flex-row flex-wrap gap-2">
-                <Action
-                  label="Review in purchase form"
-                  disabled={op.busy()}
-                  onPress={reviewFound}
-                />
-                <Action
-                  label="Add product now"
-                  quiet
-                  disabled={op.busy()}
-                  onPress={() => void addFound()}
-                />
-              </View>
-            </View>
-          ) : null}
-          {scanError() ? (
-            <View class="gap-2 items-start">
-              <Note error>{scanError()}</Note>
-              {unmatched() && !found() ? (
-                <Action
-                  label={lookingUp() ? t("Looking up online…") : t("Look up online")}
-                  icon="search"
-                  disabled={lookingUp() || op.busy()}
-                  onPress={() => void lookupOnline()}
-                />
-              ) : null}
-            </View>
-          ) : found() ? null : (
-            <Note>
-              {t(
-                "Scan with a connected scanner or type the code. You review the product before any stock change.",
-              )}
-            </Note>
-          )}
-        </View>
-      ) : null}
+      {scanner() ? barcode.view() : null}
       {proposals.data()?.length ? (
         <View class="flex-row items-center gap-2.5 min-h-11 px-3 rounded-lg border border-border bg-card">
           <Icon name="inbox" size={15} />
           <Count value={proposals.data()!.length} />
           <Text style={{ numberOfLines: 1 }} class="flex-1 min-w-0 text-sm text-ink-soft">
-            {proposals.data()!.length === 1
-              ? t("Nutrition change to review")
-              : t("Nutrition changes to review")}
+            {tn(
+              "Nutrition change to review",
+              "Nutrition changes to review",
+              proposals.data()!.length,
+            )}
           </Text>
           <Button
             accessibilityLabel={t("Review %s nutrition changes", proposals.data()!.length)}
@@ -804,42 +470,32 @@ export function Stock(p: { api: Api }) {
       {rulerItems().length ? (
         <View>
           <View class="hidden md:flex md:flex-col">
-            <Ruler items={rulerItems()} span={30} onSelect={details} />
+            <Ruler items={rulerItems()} span={30} onSelect={sheet.details} />
           </View>
           <View class="md:hidden">
-            <Ruler items={rulerItems()} span={14} compact onSelect={details} />
+            <Ruler items={rulerItems()} span={14} compact onSelect={sheet.details} />
           </View>
         </View>
       ) : null}
-      <LoadState loading={state.loading()} error={state.error()} retry={state.refresh} />
+      <LoadState of={state} />
       <Feedback error={op.error()} success={op.success()} />
-      {notice() ? (
-        <View class="flex-row flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-secondary pl-3 pr-1.5 min-h-11 py-1">
-          <Icon name="check" size={15} tint="foreground" />
-          <View class="flex-1 min-w-0">
-            <Text class="text-sm text-foreground">{notice()}</Text>
-          </View>
-          {undo() ? (
-            <Action
-              label="Undo stock change"
-              icon="undo"
-              quiet
-              compact
-              disabled={op.busy()}
-              onPress={() =>
-                void op.run(async () => {
-                  await p.api.post(`/api/stock/transactions/${undo()}/undo`);
-                  if (op.alive()) {
-                    undo.set("");
-                    notice.set("");
-                  }
-                }, "Stock change undone.")
-              }
-            />
-          ) : null}
-        </View>
+      {booked() ? (
+        <UndoNotice
+          text={booked()!.text}
+          undoLabel="Undo stock change"
+          busy={op.busy()}
+          onUndo={
+            booked()!.transaction
+              ? () =>
+                  void op.run(async () => {
+                    await p.api.request(undoTransaction(booked()!.transaction), "POST");
+                    if (op.alive()) booked.set(null);
+                  }, "Stock change undone.")
+              : undefined
+          }
+        />
       ) : null}
-      {!state.loading() && !state.error() && !count() ? (
+      {state.loaded() && !count() ? (
         <Empty title="No products yet" detail="Your stock starts with your first purchase." />
       ) : null}
       {count() ? (
@@ -861,7 +517,7 @@ export function Stock(p: { api: Api }) {
                 </Text>
               ) : null}
               <Button
-                accessibilityLabel="Filter and sort"
+                accessibilityLabel={t("Filter and sort")}
                 onPress={() => filtering.set(true)}
                 class={`shrink-0 min-h-11 md:min-h-8 px-2.5 flex-row gap-1.5 items-center rounded-lg hover:bg-accent active:bg-accent ${focusRing}`}
               >
@@ -874,12 +530,12 @@ export function Stock(p: { api: Api }) {
             {narrowed() || sort() !== "urgency" ? (
               <View class="flex-row flex-wrap items-center gap-x-2 min-h-8">
                 <Text style={{ numberOfLines: 1 }} class="shrink min-w-0 text-[13px] text-ink-soft">
-                  {[narrowedLabel(), sort() !== "urgency" ? `by ${sortTitle(sort())}` : ""]
+                  {[narrowedLabel(), sort() !== "urgency" ? sortedBy(sort()) : ""]
                     .filter(Boolean)
                     .join(" · ")}
                 </Text>
                 <Button
-                  accessibilityLabel="Clear filters"
+                  accessibilityLabel={t("Clear filters")}
                   onPress={() => {
                     filterLocation.set("");
                     filterGroup.set("");
@@ -897,17 +553,14 @@ export function Stock(p: { api: Api }) {
           {!state.loading() && shown().length === 0 ? (
             query() && !narrowed() && view() === "all" ? (
               <Empty
-                title={t("No products match “%s”", query())}
+                title={["No products match “%s”", query()]}
                 detail="Check the spelling, or create it as a new product with a purchase."
               >
                 <View class="pt-2">
                   <Action
-                    label={t("Create %s", query())}
+                    label={["Create %s", query()]}
                     icon="plus"
-                    onPress={() => {
-                      purchase();
-                      newName.set(query());
-                    }}
+                    onPress={() => sheet.create(query())}
                   />
                 </View>
               </Empty>
@@ -915,8 +568,8 @@ export function Stock(p: { api: Api }) {
               <Empty
                 title={
                   query()
-                    ? t("No products match “%s” with these filters.", query())
-                    : t("No products match these filters.")
+                    ? ["No products match “%s” with these filters.", query()]
+                    : "No products match these filters."
                 }
                 detail="Try another status or location, or show every product again."
               >
@@ -930,13 +583,10 @@ export function Stock(p: { api: Api }) {
                   />
                   {query().trim() ? (
                     <Action
-                      label={t("Create %s", query())}
+                      label={["Create %s", query()]}
                       icon="plus"
                       quiet
-                      onPress={() => {
-                        purchase();
-                        newName.set(query());
-                      }}
+                      onPress={() => sheet.create(query())}
                     />
                   ) : null}
                 </View>
@@ -1012,7 +662,7 @@ export function Stock(p: { api: Api }) {
           {filterLocation() ? (
             <View class="-mt-2 items-start -ml-3">
               <Action
-                label={t("Show what is in %s", locationName(filterLocation()))}
+                label={["Show what is in %s", locationName(filterLocation())]}
                 icon="package"
                 quiet
                 onPress={() => {
@@ -1022,7 +672,7 @@ export function Stock(p: { api: Api }) {
               />
             </View>
           ) : null}
-          <LoadState loading={groups.loading()} error={groups.error()} retry={groups.refresh} />
+          <LoadState of={groups} />
           {groups.data()?.length ? (
             <Choice
               label="Product group"
@@ -1042,411 +692,17 @@ export function Stock(p: { api: Api }) {
             onChange={(v) => sort.set(v || "urgency")}
           />
           <Note>
-            {t(
-              "%s of %s %s shown. Urgency puts what needs attention first.",
+            {tn(
+              "%s of %s product shown. Urgency puts what needs attention first.",
+              "%s of %s products shown. Urgency puts what needs attention first.",
+              count(),
               shown().length,
               count(),
-              count() === 1 ? "product" : "products",
             )}
           </Note>
         </View>
       </Panel>
-      <Panel
-        open={Boolean(mode())}
-        title={
-          mode() === "add"
-            ? t("Add purchase")
-            : mode() === "details"
-              ? (selected()?.name ?? "Product")
-              : ({
-                  consume: "Use stock",
-                  open: "Open stock",
-                  inventory: "Count stock",
-                  transfer: "Move stock",
-                  edit: "Edit product",
-                }[mode()] ?? "Product")
-        }
-        onClose={() => mode.set("")}
-        busy={op.busy()}
-        footer={
-          mode() !== "details" ? (
-            <View class="gap-2">
-              <Feedback error={op.error()} success="" />
-              <Action
-                label={
-                  mode() === "add"
-                    ? t("Add to stock")
-                    : mode() === "edit"
-                      ? t("Save product")
-                      : t("Save stock change")
-                }
-                primary
-                disabled={op.busy()}
-                onPress={() => {
-                  if (mode() === "edit")
-                    void op
-                      .run(
-                        () =>
-                          p.api.save(
-                            "products",
-                            {
-                              name: editName(),
-                              min_stock_amount: positive(minimum(), true),
-                              default_best_before_days: positive(days(), true),
-                              location_id: Number(location()),
-                            },
-                            Number(product()),
-                          ),
-                        "Product saved.",
-                      )
-                      .then((ok) => {
-                        if (ok) mode.set("details");
-                      });
-                  else void book();
-                }}
-              />
-            </View>
-          ) : null
-        }
-      >
-        {mode() === "details" ? (
-          <View class="gap-6">
-            <Each of={[product()]}>
-              {(id) => (
-                <Picture
-                  api={p.api}
-                  group="productpictures"
-                  entity="products"
-                  id={Number(id())}
-                  name={selected()?.name ?? t("this product")}
-                  file={selected()?.picture_file_name}
-                  onChange={() => void state.refresh()}
-                />
-              )}
-            </Each>
-            {selected()?.description ? (
-              <RichText html={selected()?.description} label="Product description" />
-            ) : null}
-            <View class="gap-1">
-              <Text class="text-[28px] leading-9 font-semibold tracking-tight tabular-nums text-foreground">
-                {`${current()?.amount ?? 0} ${unit(selected()?.qu_id_stock)}`.trim()}
-              </Text>
-              <View class="flex-row flex-wrap items-baseline gap-x-2">
-                <Text class="text-sm text-muted-foreground">
-                  {state.data()?.locations.find((l) => String(l.id) === location())?.name ?? ""}
-                </Text>
-                {current() && belowMin(current()!) ? (
-                  <Text class="text-sm text-muted-foreground tabular-nums">
-                    {t(
-                      "· below minimum of %s %s",
-                      Number(current()!.min_stock_amount),
-                      unit(selected()?.qu_id_stock),
-                    ).trim()}
-                  </Text>
-                ) : null}
-              </View>
-            </View>
-            <View class="flex-row flex-wrap gap-2">
-              {Number(current()?.amount) > 0 ? (
-                <Action
-                  label="Use amount"
-                  onPress={() => {
-                    amount.set("1");
-                    mode.set("consume");
-                  }}
-                />
-              ) : null}
-              {Number(current()?.amount) > 0 && !Number(selected()?.disable_open) ? (
-                <Action
-                  label="Open"
-                  onPress={() => {
-                    amount.set("1");
-                    mode.set("open");
-                  }}
-                />
-              ) : null}
-              <Action
-                label="Count"
-                onPress={() => {
-                  amount.set(String(current()?.amount ?? 0));
-                  mode.set("inventory");
-                }}
-              />
-              {Number(current()?.amount) > 0 && (state.data()?.locations.length ?? 0) > 1 ? (
-                <Action
-                  label="Move"
-                  onPress={() => {
-                    from.set(String(entries.data()?.[0]?.location_id ?? ""));
-                    location.set("");
-                    amount.set("1");
-                    mode.set("transfer");
-                  }}
-                />
-              ) : null}
-            </View>
-            <View class="gap-1">
-              <Subheading
-                title="In stock"
-                detail={
-                  entries.data()?.length
-                    ? tn("%s entry", "%s entries", entries.data()!.length, entries.data()!.length)
-                    : undefined
-                }
-              />
-              <LoadState
-                loading={entries.loading()}
-                error={entries.error()}
-                retry={entries.refresh}
-              />
-              {!entries.loading() && !entries.error() && !entries.data()?.length ? (
-                <View class="py-3 border-b border-border">
-                  <Note>{t("Nothing in stock right now.")}</Note>
-                </View>
-              ) : null}
-              <View>
-                <Each of={entries.data() ?? []}>
-                  {(entry) => (
-                    <View class="flex-row items-center justify-between gap-3 min-h-11 py-2 border-b border-border">
-                      <View class="flex-1 min-w-0 flex-row items-baseline gap-2">
-                        <Text class="text-sm font-medium text-foreground tabular-nums">
-                          {`${entry().amount} ${unit(selected()?.qu_id_stock)}`.trim()}
-                        </Text>
-                        <Text
-                          style={{ numberOfLines: 1 }}
-                          class="shrink min-w-0 text-[13px] text-muted-foreground"
-                        >
-                          {locationName(entry().location_id)}
-                        </Text>
-                      </View>
-                      <Due value={entry().best_before_date} />
-                      {labels.label() ? (
-                        <Action
-                          label="Label"
-                          accessibilityLabel={t(
-                            "Print label for %s %s in %s",
-                            entry().amount,
-                            unit(selected()?.qu_id_stock),
-                            locationName(entry().location_id),
-                          ).replace(/ +/g, " ")}
-                          quiet
-                          compact
-                          disabled={labels.busy()}
-                          onPress={() =>
-                            void labels.printLabel(`/api/stock/entry/${entry().id}/printlabel`)
-                          }
-                        />
-                      ) : null}
-                    </View>
-                  )}
-                </Each>
-              </View>
-              <PrintResult error={labels.error()} success={labels.success()} />
-            </View>
-            <Each of={[product()]}>
-              {(id) => (
-                <PriceHistory
-                  api={p.api}
-                  productId={Number(id())}
-                  unit={unit(selected()?.qu_id_stock)}
-                />
-              )}
-            </Each>
-            <View class="gap-2">
-              <Action
-                label="Add purchase"
-                icon="plus"
-                primary
-                onPress={() => purchase(product())}
-              />
-              <Action
-                label="Add to shopping list"
-                icon="cart"
-                onPress={() =>
-                  void op.run(
-                    () =>
-                      p.api.post("/api/stock/shoppinglist/add-product", {
-                        product_id: Number(product()),
-                        product_amount: 1,
-                      }),
-                    "Added to the default shopping list.",
-                  )
-                }
-              />
-              <Feedback error={op.error()} success={op.success()} />
-              <PrintLabel api={p.api} path={`/api/stock/products/${product()}/printlabel`} />
-              <Grocycode api={p.api} path={`/api/v2/products/${product()}/grocycode`} />
-              <Action
-                label="Edit product details"
-                icon="pencil"
-                quiet
-                onPress={() => {
-                  editName.set(selected()?.name ?? "");
-                  minimum.set(String(selected()?.min_stock_amount ?? 0));
-                  days.set(String(selected()?.default_best_before_days ?? 0));
-                  mode.set("edit");
-                }}
-              />
-              <Each of={[product()]}>
-                {(id) => (
-                  <MergeProduct
-                    api={p.api}
-                    keepId={Number(id())}
-                    keepName={String(selected()?.name ?? t("this product"))}
-                    products={state.data()?.products ?? []}
-                    onMerged={async () => {
-                      await refreshAll();
-                      await entries.refresh();
-                    }}
-                  />
-                )}
-              </Each>
-            </View>
-            <NutritionHistory api={p.api} productId={Number(product())} />
-          </View>
-        ) : null}
-        {mode() === "add" ? (
-          <View class="gap-4">
-            <Choice
-              label="Product"
-              value={product()}
-              items={(state.data()?.products ?? []).map((r) => ({
-                value: String(r.id),
-                title: r.name,
-              }))}
-              onChange={choose}
-            />
-            {!product() ? (
-              <View class="gap-4">
-                <Field
-                  label="New product name"
-                  value={newName()}
-                  onChange={(v) => newName.set(v)}
-                  placeholder="Or create a product here"
-                />
-                <Choice
-                  label="Unit"
-                  value={newUnit()}
-                  items={(state.data()?.units ?? []).map((r) => ({
-                    value: String(r.id),
-                    title: r.name,
-                  }))}
-                  onChange={(v) => newUnit.set(v)}
-                />
-              </View>
-            ) : null}
-            <Field
-              label={`${t("Quantity")}${unit(selected()?.qu_id_stock) ? ` (${unit(selected()?.qu_id_stock)})` : ""}`}
-              numeric
-              value={amount()}
-              onChange={(v) => amount.set(v)}
-              onSubmit={() => void book()}
-            />
-            <View class="gap-2">
-              <DateField
-                label="Best before"
-                emptyLabel="Use product default"
-                value={date()}
-                optional
-                onChange={(v) => date.set(v)}
-              />
-              <View class="flex-row flex-wrap gap-1.5">
-                <Each
-                  of={[
-                    ["Default", ""],
-                    ["Today", dateISO()],
-                    ["+3 days", addDays(dateISO(), 3)],
-                    ["+1 week", addDays(dateISO(), 7)],
-                    ["Never", "2999-12-31"],
-                  ]}
-                >
-                  {(d) => (
-                    <Button
-                      selected={date() === d()[1]}
-                      onPress={() => date.set(d()[1])}
-                      class={`min-h-11 md:min-h-8 px-2 md:px-2.5 rounded-md border items-center justify-center ${date() === d()[1] ? "border-foreground bg-selected" : "border-input bg-card hover:bg-accent"} ${focusRing}`}
-                    >
-                      <Text
-                        class={`text-[13px] tabular-nums ${date() === d()[1] ? "font-medium text-foreground" : "text-ink-soft"}`}
-                      >
-                        {t(d()[0])}
-                      </Text>
-                    </Button>
-                  )}
-                </Each>
-              </View>
-              <Note>
-                {date()
-                  ? date() === "2999-12-31"
-                    ? t("No due date.")
-                    : t("Best-before date selected.")
-                  : selected()
-                    ? t(
-                        "Uses the product default: %s days",
-                        selected()?.default_best_before_days ?? 0,
-                      )
-                    : t("Uses the product default.")}
-              </Note>
-            </View>
-            <Toggle
-              label="Add another after saving"
-              checked={keepOpen()}
-              onChange={(v) => keepOpen.set(v)}
-            />
-          </View>
-        ) : null}
-        {mode() === "edit" ? (
-          <View class="gap-4">
-            <Field label="Product name" value={editName()} onChange={(v) => editName.set(v)} />
-            <Field
-              label="Minimum stock"
-              numeric
-              value={minimum()}
-              onChange={(v) => minimum.set(v)}
-            />
-            <Field
-              label="Default best-before days"
-              numeric
-              value={days()}
-              onChange={(v) => days.set(v)}
-            />
-          </View>
-        ) : null}
-        {mode() !== "details" && mode() !== "edit" && mode() !== "add" ? (
-          <Field
-            label={
-              mode() === "inventory"
-                ? t("Actually have")
-                : `${t("Quantity")}${unit(selected()?.qu_id_stock) ? ` (${unit(selected()?.qu_id_stock)})` : ""}`
-            }
-            numeric
-            value={amount()}
-            onChange={(v) => amount.set(v)}
-            onSubmit={() => void book()}
-          />
-        ) : null}
-        {mode() === "transfer" ? (
-          <Choice
-            label="From location"
-            value={from()}
-            items={(state.data()?.locations ?? []).map((r) => ({
-              value: String(r.id),
-              title: r.name,
-            }))}
-            onChange={(v) => from.set(v)}
-          />
-        ) : null}
-        {["add", "transfer", "edit"].includes(mode()) ? (
-          <Choice
-            label={mode() === "transfer" ? t("To location") : t("Location")}
-            value={location()}
-            items={(state.data()?.locations ?? []).map((r) => ({
-              value: String(r.id),
-              title: r.name,
-            }))}
-            onChange={(v) => location.set(v)}
-          />
-        ) : null}
-      </Panel>
+      {sheet.view()}
       <LocationContents
         api={p.api}
         open={contents()}
@@ -1464,7 +720,7 @@ export function Stock(p: { api: Api }) {
           void proposals.refresh();
         }}
       >
-        <Nutrition api={p.api} onReviewed={() => void proposals.refresh()} />
+        <Nutrition api={p.api} />
       </Panel>
     </View>
   );

@@ -40,11 +40,6 @@ spl_autoload_register(function (string $class): void {
                 {
                     return $this->fields;
                 }
-
-                public function parseBody($request)
-                {
-                    return $this->GetParsedAndFilteredRequestBody($request);
-                }
             }
             return;
         case 'NativeUsersService':

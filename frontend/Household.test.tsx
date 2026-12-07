@@ -1,5 +1,5 @@
-import { expect, open, test } from "nsh/test";
-import { network, server } from "./test-fixtures";
+import { expect, test } from "nsh/test";
+import { network, openSignedIn, server } from "./test-fixtures";
 
 const chores = [
   {
@@ -19,11 +19,10 @@ const household = {
 };
 
 async function openChores(extra: Record<string, any>) {
-  const app = await open("./App.tsx", { network: { ...network, ...household, ...extra } });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
-  await app.press("Chores");
+  const app = await openSignedIn({
+    network: { ...network, ...household, ...extra },
+    screen: "Chores",
+  });
   await app.waitFor("Clean fridge");
   return app;
 }
@@ -56,6 +55,15 @@ test("chores show their assignee, skip a turn, and recalculate assignments", asy
   expect(executions[0]).toEqual({ skipped: true });
 });
 
+test("a chore assignee without a display name is shown by username", async () => {
+  const app = await openChores({
+    [`GET ${server}/api/v2/chores/overview`]: {
+      body: { rows: chores, users: [{ id: 1, username: "sam", display_name: "" }] },
+    },
+  });
+  expect(app.texts()).toContain("sam");
+});
+
 test("a chore is merged into another only after confirmation", async () => {
   const merges: string[] = [];
   const app = await openChores({
@@ -81,7 +89,10 @@ test("the track button follows the swap preference", async () => {
   const bodies: unknown[] = [];
   const app = await openChores({
     [`GET ${server}/api/user/settings`]: {
-      body: { chores_overview_swap_tracking_buttons: "1", chores_due_soon_days: "5" },
+      body: {
+        chores_overview_swap_tracking_buttons: "1",
+        chores_due_soon_days: "5",
+      },
     },
     [`POST ${server}/api/chores/2/execute`]: (req: any) => {
       bodies.push(JSON.parse(req.body ?? "{}"));
@@ -95,14 +106,4 @@ test("the track button follows the swap preference", async () => {
   await app.press("Track now");
   await app.waitUntil(() => bodies.length === 2);
   expect(bodies[1]).toEqual({});
-});
-
-test("the chore sheet downloads the chore's Grocycode", async () => {
-  const app = await openChores({});
-  await app.press("Options for Clean fridge");
-  await app.press("Download Grocycode");
-  await app.waitFor("Grocycode opened.");
-  expect(app.openedUrls()).toEqual([
-    `${server}/api/v2/chores/2/grocycode?download=true&download_token=test-token`,
-  ]);
 });

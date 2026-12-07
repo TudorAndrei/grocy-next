@@ -3,7 +3,6 @@ import sqlite3
 import pytest
 from sqlalchemy import text
 
-from grocy.core.config import get_settings
 from grocy.db.session import get_session_factory
 
 
@@ -126,11 +125,11 @@ def test_household_journal_retains_raw_php_integer_filter_semantics(journal):
 
 @pytest.mark.parametrize("kind", ["chores", "batteries"])
 def test_household_journal_requires_authentication_not_domain_or_action_grants(
-    client, api_headers, monkeypatch, kind
+    client, api_headers, configure, kind
 ):
     path = f"/api/v2/{kind}/journal"
     assert client.get(path).status_code == 401
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     client.post(
         "/api/users", headers=api_headers, json={"username": "Journal reader", "password": ""}
     ).raise_for_status()

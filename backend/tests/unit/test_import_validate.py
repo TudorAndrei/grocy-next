@@ -28,3 +28,22 @@ def test_validate_minimal_grocy_db(tmp_path: Path) -> None:
     assert result.ok is True
     assert result.product_count == 1
     assert result.missing_tables == []
+
+
+def test_validate_rejects_an_unreadable_migration_history(tmp_path: Path) -> None:
+    path = tmp_path / "grocy.db"
+    conn = sqlite3.connect(path)
+    conn.executescript(
+        """
+        CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT);
+        CREATE TABLE locations (id INTEGER PRIMARY KEY, name TEXT);
+        CREATE TABLE quantity_units (id INTEGER PRIMARY KEY, name TEXT);
+        CREATE TABLE stock (id INTEGER PRIMARY KEY, product_id INTEGER, amount REAL);
+        CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT);
+        CREATE TABLE migrations (id INTEGER PRIMARY KEY);
+        """
+    )
+    conn.close()
+    result = validate_grocy_sqlite(path)
+    assert result.ok is False
+    assert result.errors == ["invalid database: no such column: migration"]

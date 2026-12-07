@@ -6,6 +6,59 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from grocy.db.models.base import Base
 
+CORE_NUTRIENT_FIELDS = (
+    "energy_kj",
+    "energy_kcal",
+    "protein_g",
+    "carbohydrates_g",
+    "sugars_g",
+    "fat_g",
+    "saturated_fat_g",
+    "fiber_g",
+    "salt_g",
+)
+
+# Optional label items and the EU 1169/2011 Annex XIII vitamins and minerals.
+EXTENDED_NUTRIENT_FIELDS = (
+    "monounsaturated_fat_g",
+    "polyunsaturated_fat_g",
+    "trans_fat_g",
+    "cholesterol_mg",
+    "sodium_mg",
+    "polyols_g",
+    "starch_g",
+    "added_sugars_g",
+    "vitamin_a_ug",
+    "vitamin_d_ug",
+    "vitamin_e_mg",
+    "vitamin_k_ug",
+    "vitamin_c_mg",
+    "thiamin_mg",
+    "riboflavin_mg",
+    "niacin_mg",
+    "vitamin_b6_mg",
+    "folate_ug",
+    "vitamin_b12_ug",
+    "biotin_ug",
+    "pantothenic_acid_mg",
+    "potassium_mg",
+    "chloride_mg",
+    "calcium_mg",
+    "phosphorus_mg",
+    "magnesium_mg",
+    "iron_mg",
+    "zinc_mg",
+    "copper_mg",
+    "manganese_mg",
+    "fluoride_mg",
+    "selenium_ug",
+    "chromium_ug",
+    "molybdenum_ug",
+    "iodine_ug",
+)
+
+NUTRIENT_FIELDS = CORE_NUTRIENT_FIELDS + EXTENDED_NUTRIENT_FIELDS
+
 
 class ProductNutrition(Base):
     __tablename__ = "product_nutrition"
@@ -19,50 +72,10 @@ class ProductNutrition(Base):
     basis_unit: Mapped[str] = mapped_column(String(32), nullable=False)
     serving_size_quantity: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
     serving_size_unit: Mapped[str | None] = mapped_column(String(32))
-    energy_kj: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    energy_kcal: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    protein_g: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    carbohydrates_g: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    sugars_g: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    fat_g: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    saturated_fat_g: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    fiber_g: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    salt_g: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    monounsaturated_fat_g: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    polyunsaturated_fat_g: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    trans_fat_g: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    cholesterol_mg: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    sodium_mg: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    polyols_g: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    starch_g: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    added_sugars_g: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    vitamin_a_ug: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    vitamin_d_ug: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    vitamin_e_mg: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    vitamin_k_ug: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    vitamin_c_mg: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    thiamin_mg: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    riboflavin_mg: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    niacin_mg: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    vitamin_b6_mg: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    folate_ug: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    vitamin_b12_ug: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    biotin_ug: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    pantothenic_acid_mg: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    potassium_mg: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    chloride_mg: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    calcium_mg: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    phosphorus_mg: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    magnesium_mg: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    iron_mg: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    zinc_mg: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    copper_mg: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    manganese_mg: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    fluoride_mg: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    selenium_ug: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    chromium_ug: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    molybdenum_ug: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
-    iodine_ug: Mapped[Decimal | None] = mapped_column(Numeric(15, 6))
+    for _name in NUTRIENT_FIELDS:
+        # A class body namespace is a plain dict, so each name becomes a mapped column.
+        vars()[_name] = mapped_column(Numeric(15, 6))
+    del _name
     allergens_json: Mapped[str | None] = mapped_column(Text)
     source_type: Mapped[str | None] = mapped_column(String(64))
     source_barcode: Mapped[str | None] = mapped_column(String(255))

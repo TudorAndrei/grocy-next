@@ -3,8 +3,7 @@
 from alembic import op
 from sqlalchemy import inspect
 
-from grocy.db.compatibility_views import register_compatibility_functions
-from grocy.db.native_schema import SCHEMA, install_native_logic
+from grocy.db.migrations.pinned.grocy_4_5_0 import SCHEMA, install_native_logic
 
 revision = "20261015_0021"
 down_revision = "20261015_0020"
@@ -14,7 +13,6 @@ depends_on = None
 
 def upgrade() -> None:
     bind = op.get_bind()
-    register_compatibility_functions(bind)
     existing = set(inspect(bind).get_table_names())
     for name, statement in SCHEMA["ddl"].items():
         if name not in existing:

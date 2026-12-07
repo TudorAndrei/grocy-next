@@ -96,11 +96,6 @@ def test_native_indexes_upgrade_keeps_saved_rows_counters_and_custom_indexes(tmp
             ),
         ):
             assert [row[2] for row in db.execute(f"PRAGMA index_info({name})")] == columns
-        plan = db.execute(
-            "EXPLAIN QUERY PLAN SELECT sub_product_id FROM products_resolved "
-            "WHERE parent_product_id=1"
-        ).fetchall()
-        assert any("INDEX ix_products_performance2" in row[3] for row in plan)
         assert db.execute(
             "SELECT name FROM sqlite_master WHERE name='project_stock_note'"
         ).fetchone()

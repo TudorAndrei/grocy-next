@@ -1,5 +1,5 @@
-import { expect, open, test } from "nsh/test";
-import { network, products, server } from "./test-fixtures";
+import { expect, test } from "nsh/test";
+import { network, openSignedIn, products, server, waitForPanelClosed } from "./test-fixtures";
 const stockNetwork = {
   ...network,
   [`GET ${server}/api/objects/product_groups`]: { body: [] },
@@ -7,7 +7,7 @@ const stockNetwork = {
 
 test("barcode lookup recovers from unknown codes and opens a reviewed purchase", async () => {
   let booked = 0;
-  const app = await open("./App.tsx", {
+  const app = await openSignedIn({
     network: {
       ...stockNetwork,
       [`GET ${server}/api/stock/products/by-barcode/unknown`]: {
@@ -23,9 +23,6 @@ test("barcode lookup recovers from unknown codes and opens a reviewed purchase",
       },
     },
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
   await app.press("Barcode entry");
   await app.type("Barcode", "unknown");
   await app.press("Look up barcode");
@@ -47,11 +44,20 @@ test("barcode lookup recovers from unknown codes and opens a reviewed purchase",
   expect(app.value("Barcode")).toBe("");
 });
 
+test("a camera scan that cannot run on Stock explains the manual route", async () => {
+  const app = await openSignedIn({
+    network,
+    modules: { nsh: { "WebView.available": () => false } },
+  });
+  await app.press("Barcode entry");
+  await app.press("Scan barcode with camera");
+  await app.waitFor(
+    "Camera scanning is not available on this device. Type the barcode or use a connected scanner instead.",
+  );
+});
+
 test("stock filters combine status and location and can reveal all products again", async () => {
-  const app = await open("./App.tsx", { network: stockNetwork });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
+  const app = await openSignedIn({ network: stockNetwork });
   await app.press("Filter and sort");
   await app.press("Stock status");
   await app.press("Out of stock");
@@ -61,7 +67,40 @@ test("stock filters combine status and location and can reveal all products agai
   await app.press("Pantry");
   expect(app.texts()).toContain("No products match these filters.");
   await app.press("Close");
+  await waitForPanelClosed(app);
   await app.press("Show all products");
   expect(app.texts()).toContain("Oats");
   expect(app.texts()).toContain("Whole Milk");
+});
+
+test("one-tap use shows the quick-use amount as a figure", async () => {
+  const app = await openSignedIn({
+    network: {
+      ...stockNetwork,
+      [`GET ${server}/api/objects/products`]: {
+        body: [{ ...products[0], quick_consume_amount: 0.333333333 }, products[1]],
+      },
+    },
+  });
+  await app.waitFor("Use 0.3333");
+  expect(app.texts()).not.toContain("Use 0.333333333");
+});
+
+test("products on the server's volatile lists need attention", async () => {
+  const app = await openSignedIn({
+    network: {
+      ...stockNetwork,
+      [`GET ${server}/api/stock/volatile*`]: {
+        body: {
+          due_products: [],
+          overdue_products: [{ product_id: 1 }],
+          expired_products: [],
+          missing_products: [{ id: 2, name: "Whole Milk" }],
+        },
+      },
+    },
+  });
+  await app.waitFor("Below min");
+  expect(app.texts()).toContain("Needs attention");
+  expect(app.texts()).not.toContain("Everything else");
 });

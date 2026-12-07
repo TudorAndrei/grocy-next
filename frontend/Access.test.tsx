@@ -1,7 +1,7 @@
-import { expect, open, test } from "nsh/test";
-import { network, server } from "./test-fixtures";
+import { expect, test, type OpenOptions } from "nsh/test";
+import { network, openSignedIn, server, waitForPanelClosed } from "./test-fixtures";
 
-type Stubs = NonNullable<Parameters<typeof open>[1]>["network"];
+type Stubs = OpenOptions["network"];
 
 const admin = {
   id: 1,
@@ -21,26 +21,21 @@ const sam = {
 };
 
 /** Connects and opens Settings › Users and keys. */
-async function openAccess(stubs: Stubs) {
-  const app = await open("./App.tsx", {
+const openAccess = (stubs: Stubs) =>
+  openSignedIn({
     network: {
       ...network,
       [`GET ${server}/api/user`]: { body: [admin] },
       ...(stubs as object),
     },
+    screen: ["Settings", "Users and keys"],
   });
-  await app.press("Use development API key");
-  await app.press("Connect");
-  await app.waitFor("Oats");
-  await app.press("Settings");
-  await app.press("Users and keys");
-  return app;
-}
 
 test("add a user, edit them without changing the password, then cancel deletion", async () => {
   let users: Record<string, unknown>[] = [admin];
   let created: Record<string, unknown> = {},
-    edited: Record<string, unknown> = {};
+    edited: Record<string, unknown> = {},
+    deleted = 0;
   const app = await openAccess({
     [`GET ${server}/api/users`]: () => ({ body: users }),
     [`POST ${server}/api/users`]: (req) => {
@@ -51,6 +46,10 @@ test("add a user, edit them without changing the password, then cancel deletion"
     [`PUT ${server}/api/users/2`]: (req) => {
       edited = JSON.parse(req.body ?? "{}");
       users = [admin, { ...sam, ...edited, display_name: "Samuel Lee" }];
+      return { status: 204 };
+    },
+    [`DELETE ${server}/api/users/2`]: () => {
+      deleted++;
       return { status: 204 };
     },
   });
@@ -64,7 +63,7 @@ test("add a user, edit them without changing the password, then cancel deletion"
   await app.type("Last name", "Lee");
   await app.type("Password", "secret");
   await app.press("Create user");
-  await app.waitFor("User added.");
+  await waitForPanelClosed(app, "User added.");
   expect(created).toEqual({
     username: "sam",
     first_name: "Sam",
@@ -76,7 +75,7 @@ test("add a user, edit them without changing the password, then cancel deletion"
   await app.clear("First name");
   await app.type("First name", "Samuel");
   await app.press("Save user");
-  await app.waitFor("User saved.");
+  await waitForPanelClosed(app, "User saved.");
   expect(edited).toEqual({
     username: "sam",
     first_name: "Samuel",
@@ -88,6 +87,8 @@ test("add a user, edit them without changing the password, then cancel deletion"
   await app.waitFor("Delete Samuel Lee? Their API keys stop working. This cannot be undone.");
   await app.press("Keep user");
   expect(app.texts()).not.toContain("Confirm delete");
+  expect(app.texts()).toContain("Samuel Lee");
+  expect(deleted).toBe(0);
 });
 
 test("permissions save only the chosen grants, not the ones they include", async () => {
@@ -99,10 +100,30 @@ test("permissions save only the chosen grants, not the ones they include", async
         user: sam,
         current_user_id: 1,
         permissions: [
-          { permission_id: 1, permission_name: "ADMIN", parent: null, has_permission: 0 },
-          { permission_id: 7, permission_name: "STOCK", parent: 1, has_permission: 1 },
-          { permission_id: 15, permission_name: "STOCK_PURCHASE", parent: 7, has_permission: 1 },
-          { permission_id: 8, permission_name: "SHOPPINGLIST", parent: 1, has_permission: 0 },
+          {
+            permission_id: 1,
+            permission_name: "ADMIN",
+            parent: null,
+            has_permission: 0,
+          },
+          {
+            permission_id: 7,
+            permission_name: "STOCK",
+            parent: 1,
+            has_permission: 1,
+          },
+          {
+            permission_id: 15,
+            permission_name: "STOCK_PURCHASE",
+            parent: 7,
+            has_permission: 1,
+          },
+          {
+            permission_id: 8,
+            permission_name: "SHOPPINGLIST",
+            parent: 1,
+            has_permission: 0,
+          },
           {
             permission_id: 21,
             permission_name: "SHOPPINGLIST_ITEMS_ADD",
@@ -131,7 +152,12 @@ test("permissions save only the chosen grants, not the ones they include", async
 
 test("create an API key, copy it once, and refuse to delete the key in use", async () => {
   let keys: Record<string, unknown>[] = [
-    { id: 1, user_id: 1, description: "This browser", expires: "2999-12-31T23:59:59" },
+    {
+      id: 1,
+      user_id: 1,
+      description: "This browser",
+      expires: "2999-12-31T23:59:59",
+    },
   ];
   let body: Record<string, unknown> = {};
   const app = await openAccess({
@@ -144,7 +170,9 @@ test("create an API key, copy it once, and refuse to delete the key in use", asy
     },
     [`DELETE ${server}/api/v2/api-keys/1`]: {
       status: 400,
-      body: { error_message: "Cannot delete the API key used for this request" },
+      body: {
+        error_message: "Cannot delete the API key used for this request",
+      },
     },
   });
   await app.press("API keys");
@@ -162,8 +190,8 @@ test("create an API key, copy it once, and refuse to delete the key in use", asy
   await app.waitFor("Key copied.");
   expect(app.clipboard()).toBe("k3y-value");
   await app.press("Done");
-  await app.waitFor("Sam Lee · Never expires");
-  await app.waitUntil(() => !app.texts().includes("k3y-value"));
+  await waitForPanelClosed(app, "Sam Lee · Never expires");
+  expect(app.texts()).not.toContain("k3y-value");
   await app.press("Delete This browser");
   await app.press("Confirm delete");
   await app.waitFor("Cannot delete the API key used for this request");

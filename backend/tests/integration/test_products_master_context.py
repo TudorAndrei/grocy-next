@@ -2,7 +2,6 @@
 
 from sqlalchemy import text
 
-from grocy.core.config import get_settings
 from grocy.db.session import get_session_factory
 
 
@@ -177,10 +176,10 @@ def test_products_master_references_and_custom_values_keep_native_order_and_abse
 
 
 def test_products_master_context_is_auth_only_and_actor_localized_under_base_prefix(
-    client, api_headers, monkeypatch
+    client, api_headers, configure
 ):
     assert client.get("/api/v2/products/context").status_code == 401
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     client.post(
         "/api/users", headers=api_headers, json={"username": "Master reader", "password": ""}
     ).raise_for_status()
@@ -199,8 +198,7 @@ def test_products_master_context_is_auth_only_and_actor_localized_under_base_pre
         headers=reader,
         json={"value": '{"order":[[1,"desc"]]}'},
     ).raise_for_status()
-    monkeypatch.setattr(get_settings(), "feature_flag_stock", False)
-    monkeypatch.setattr(get_settings(), "base_path", "/pantry")
+    configure(feature_flag_stock=False, base_path="/pantry")
     response = client.get("/pantry/api/v2/products/context", headers=reader)
     assert response.status_code == 200, response.text
     body = response.json()

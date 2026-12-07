@@ -1,44 +1,22 @@
 """Calendar events and subscription links from the Grocy 4.5.0 calendar services."""
 
-import secrets
-import string
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import String, insert, type_coerce
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.compatibility.php import (
-    empty,
-    find,
-    is_numeric,
-    loose_equals,
-    numeric_value,
-    php_date,
-    php_string,
-)
+from grocy.compatibility.php import find, loose_equals, numeric_value, php_string
 from grocy.core.config import get_settings
-from grocy.core.time import server_timezone
+from grocy.core.php_values import empty, is_numeric
+from grocy.core.routing import CALENDAR_FEED_PATH
+from grocy.core.time import server_timestamp, server_timezone
 from grocy.core.urls import construct_url
-from grocy.db.compatibility_views import configure_compatibility_queries
-from grocy.db.models.users import ApiKey
+from grocy.db import rows as db
 from grocy.domains.calendar.ical import calendar
-from grocy.domains.system.service import SystemService, localization
-from grocy.domains.users.service import UsersService
-
-_KEY_CHARACTERS = string.digits + string.ascii_lowercase + string.ascii_uppercase
-_KEY_TYPE = "special-purpose-calendar-ical"
-
-
-def _translator(locale: str) -> Callable[[str], str]:
-    messages = localization(locale, get_settings().mode)["messages"][""]
-
-    def translate(text: str) -> str:
-        translated = messages.get(text)
-        return translated[0] if translated and translated[0] else text
-
-    return translate
+from grocy.domains.system.localization import translator
+from grocy.domains.system.page import page_context
+from grocy.domains.users.credentials import KeyType, create_native_key
 
 
 def _name(row: dict[str, Any] | None) -> str:
@@ -71,38 +49,26 @@ class CalendarService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def _rows(self, statement: str, *parameters: Any) -> list[dict[str, Any]]:
-        connection = await self.session.connection()
-        result = await connection.exec_driver_sql(statement, parameters)
-        return [dict(row) for row in result.mappings()]
-
-    async def locale(self, user_id: int, accept_language: str) -> str:
-        return await SystemService(self.session).locale(user_id, accept_language)
-
     async def _current_stock(self) -> list[dict[str, Any]]:
         entries: dict[Any, dict[str, Any]] = {}
-        for row in await self._rows("SELECT * FROM stock_current"):
+        for row in await db.rows(self.session, "SELECT * FROM stock_current", ()):
             entries.setdefault(row["product_id"], row)
         return list(entries.values())
 
-    async def context(self, user_id: int, accept_language: str, base: str) -> dict[str, Any]:
-        locale = await self.locale(user_id, accept_language)
-        user_settings = await UsersService(self.session).settings(user_id)
+    async def context(self, user_id: int, locale: str, base: str) -> dict[str, Any]:
+        page = await page_context(self.session, user_id, locale)
         return {
-            "events": await self.events(locale, base, presentation=user_settings),
-            "user_settings": user_settings,
-            "config": SystemService(self.session).config(locale),
-            "locale": locale,
+            "events": await self.events(locale, base, presentation=page["user_settings"]),
+            **page,
         }
 
     async def events(
         self, locale: str, base: str, *, presentation: Mapping[str, Any] | None = None
     ) -> list[dict[str, Any]]:
         settings = get_settings()
-        translate = _translator(locale)
-        await configure_compatibility_queries(self.session)
+        translate = translator(locale)
         events: list[dict[str, Any]] = []
-        products = await self._rows("SELECT * FROM `products`")
+        products = await db.rows(self.session, "SELECT * FROM `products`", ())
         if settings.feature_enabled("STOCK_BEST_BEFORE_DATE_TRACKING"):
             prefix = translate("Product due") + ": "
             for entry in await self._current_stock():
@@ -119,7 +85,7 @@ class CalendarService:
                     )
         if settings.feature_enabled("TASKS"):
             prefix = translate("Task due") + ": "
-            for task in await self._rows("SELECT * FROM `tasks_current`"):
+            for task in await db.rows(self.session, "SELECT * FROM `tasks_current`", ()):
                 events.append(
                     _present(
                         _event(prefix + php_string(task["name"]), task["due_date"], "date"),
@@ -130,10 +96,10 @@ class CalendarService:
                     )
                 )
         if settings.feature_enabled("CHORES"):
-            users = await self._rows("SELECT * FROM `users_dto`")
-            chores = await self._rows("SELECT * FROM `chores` WHERE (active = 1)")
+            users = await db.rows(self.session, "SELECT * FROM `users_dto`", ())
+            chores = await db.rows(self.session, "SELECT * FROM `chores` WHERE (active = 1)", ())
             prefix = translate("Chore due") + ": "
-            for current in await self._rows("SELECT * FROM `chores_current`"):
+            for current in await db.rows(self.session, "SELECT * FROM `chores_current`", ()):
                 chore = find(chores, "id", current["chore_id"])
                 assigned = current["next_execution_assigned_to_user_id"]
                 suffix = ""
@@ -151,9 +117,11 @@ class CalendarService:
                     _present(event, presentation, base, "/choresoverview", "calendar_color_chores")
                 )
         if settings.feature_enabled("BATTERIES"):
-            batteries = await self._rows("SELECT * FROM `batteries` WHERE (active = 1)")
+            batteries = await db.rows(
+                self.session, "SELECT * FROM `batteries` WHERE (active = 1)", ()
+            )
             prefix = translate("Battery charge cycle due") + ": "
-            for current in await self._rows("SELECT * FROM `batteries_current`"):
+            for current in await db.rows(self.session, "SELECT * FROM `batteries_current`", ()):
                 battery = find(batteries, "id", current["battery_id"])
                 events.append(
                     _present(
@@ -179,8 +147,8 @@ class CalendarService:
         products: list[dict[str, Any]],
         presentation: Mapping[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
-        sections = await self._rows("SELECT * FROM `meal_plan_sections`")
-        recipes = await self._rows("SELECT * FROM `recipes` WHERE `type` = 'normal'")
+        sections = await db.rows(self.session, "SELECT * FROM `meal_plan_sections`", ())
+        recipes = await db.rows(self.session, "SELECT * FROM `recipes` WHERE `type` = 'normal'", ())
         sources: list[tuple[str, str, Callable[[dict[str, Any]], str]]] = [
             (
                 "recipe",
@@ -197,7 +165,9 @@ class CalendarService:
         events: list[dict[str, Any]] = []
         for kind, label, title in sources:
             prefix = translate(label) + ": "
-            for entry in await self._rows("SELECT * FROM `meal_plan` WHERE `type` = ?", kind):
+            for entry in await db.rows(
+                self.session, "SELECT * FROM `meal_plan` WHERE `type` = ?", (kind,)
+            ):
                 section = find(sections, "id", entry["section_id"])
                 start, date_format = entry["day"], "date"
                 if section is not None and not empty(section["time_info"]):
@@ -225,22 +195,14 @@ class CalendarService:
         return calendar(await self.events(locale, base), server_timezone(), datetime.now(UTC))
 
     async def sharing_link(self, user_id: int, base: str) -> str:
-        keys = await self._rows(
-            "SELECT * FROM `api_keys` WHERE (key_type = ? AND expires > ?)", _KEY_TYPE, php_date()
+        keys = await db.rows(
+            self.session,
+            "SELECT * FROM `api_keys` WHERE (key_type = ? AND expires > ?)",
+            (KeyType.ICAL, server_timestamp()),
         )
         if keys:
             key = php_string(keys[0]["api_key"])
         else:
-            key = "".join(secrets.choice(_KEY_CHARACTERS) for _ in range(50))
-            connection = await self.session.connection()
-            await connection.execute(
-                insert(ApiKey).values(
-                    api_key=key,
-                    user_id=user_id,
-                    expires=type_coerce("2999-12-31 23:59:59", String()),
-                    key_type=_KEY_TYPE,
-                    description=None,
-                )
-            )
+            _, key = await create_native_key(self.session, user_id, key_type=KeyType.ICAL)
             await self.session.commit()
-        return construct_url(base, "/api/calendar/ical?secret=" + key)
+        return construct_url(base, CALENDAR_FEED_PATH + "?secret=" + key)

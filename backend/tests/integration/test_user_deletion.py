@@ -10,10 +10,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
 from grocy.core.config import clear_settings_cache
-from grocy.db.compatibility_views import install_compatibility_views
-from grocy.db.models import Base
+from grocy.db.migrations.pinned.grocy_4_5_0 import install_compatibility_views
+from grocy.db.models.nutrition import EXTENDED_NUTRIENT_FIELDS
 from grocy.db.session import reset_engine
-from grocy.domains.nutrition.schemas import EXTENDED_NUTRIENT_FIELDS
 from grocy.main import create_app
 
 
@@ -22,23 +21,18 @@ def test_user_deletion_after_upgrade_keeps_saved_records(
     tmp_path: Path, monkeypatch, api_headers, upgrade_method
 ):
     database = tmp_path / "project.db"
+    with sqlite3.connect(database) as connection:
+        connection.executescript(
+            (Path(__file__).parents[1] / "fixtures/project-0011-user-references.sql").read_text()
+        )
     engine = create_engine(f"sqlite:///{database}")
-    Base.metadata.create_all(engine)
     with engine.begin() as connection:
-        for statement in (
-            (Path(__file__).parents[1] / "fixtures/project-0011-user-references.sql")
-            .read_text()
-            .split(";")
-        ):
-            if statement.strip():
-                connection.exec_driver_sql(statement)
         install_compatibility_views(connection)
         connection.exec_driver_sql("CREATE TABLE alembic_version (version_num TEXT PRIMARY KEY)")
         connection.exec_driver_sql("INSERT INTO alembic_version VALUES ('20261015_0011')")
     engine.dispose()
     with sqlite3.connect(database) as connection:
         connection.executescript("""
-            CREATE INDEX ix_chores_log_performance1 ON chores_log(chore_id, undone, tracked_time);
             CREATE INDEX custom_user_name ON users(last_name);
             CREATE TABLE deleted_user_audit (user_id INTEGER);
             CREATE TRIGGER saved_user_delete AFTER DELETE ON users BEGIN

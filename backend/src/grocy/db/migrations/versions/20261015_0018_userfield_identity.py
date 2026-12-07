@@ -3,8 +3,7 @@
 from alembic import op
 from sqlalchemy import CheckConstraint, Column, Integer, Text, inspect
 
-from grocy.db.reference_triggers import install_userfield_triggers
-from grocy.db.userfield_identity import legacy_field_ids
+from grocy.db.migrations.pinned.grocy_4_5_0 import install_userfield_triggers, legacy_field_ids
 
 revision = "20261015_0018"
 down_revision = "20261015_0017"

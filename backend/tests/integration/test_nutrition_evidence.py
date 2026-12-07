@@ -1,19 +1,21 @@
 import io
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
+from sqlalchemy import event, text
+from sqlalchemy.orm import Session
 
 STOCK, MASTER_DATA_EDIT = 7, 30
 
 
 @pytest.fixture(autouse=True)
-def _files_root(client: TestClient, monkeypatch, tmp_path: Path) -> Path:
-    from grocy.core.config import get_settings
-
+def _files_root(client: TestClient, configure, tmp_path: Path) -> Path:
     root = tmp_path / "files"
-    monkeypatch.setattr(get_settings(), "files_root", root)
+    configure(files_root=root)
     return root
 
 
@@ -80,6 +82,73 @@ def test_upload_serve_list_and_delete_label_photo(
     assert not stored.exists()
     gone = client.get(evidence["file_url"], headers=api_headers)
     assert gone.status_code == 404
+
+
+@contextmanager
+def _evidence_commits_fail() -> Generator[None]:
+    """Fail each commit that would change the number of evidence rows."""
+    count = text("SELECT COUNT(*) FROM nutrition_evidence")
+    counts: dict[Session, int] = {}
+
+    def started(session: Session, _transaction, connection) -> None:
+        counts.setdefault(session, connection.execute(count).scalar_one())
+
+    def committing(session: Session) -> None:
+        if session.execute(count).scalar_one() != counts.pop(session, None):
+            raise RuntimeError("commit failed")
+
+    event.listen(Session, "after_begin", started)
+    event.listen(Session, "before_commit", committing)
+    try:
+        yield
+    finally:
+        event.remove(Session, "before_commit", committing)
+        event.remove(Session, "after_begin", started)
+
+
+def test_upload_whose_commit_fails_leaves_no_file(
+    client: TestClient, api_headers: dict[str, str], _files_root: Path
+) -> None:
+    _record(client, api_headers)
+    listed = client.get("/api/v2/products/1/nutrition/evidence", headers=api_headers).json()
+    with _evidence_commits_fail(), pytest.raises(RuntimeError, match="commit failed"):
+        _upload(client, api_headers)
+    assert list((_files_root / "nutrition").iterdir()) == []
+    assert client.get("/api/v2/products/1/nutrition/evidence", headers=api_headers).json() == listed
+
+
+def test_delete_whose_commit_fails_keeps_the_file(
+    client: TestClient, api_headers: dict[str, str], _files_root: Path
+) -> None:
+    _record(client, api_headers)
+    evidence = _upload(client, api_headers).json()
+    path = f"/api/v2/products/1/nutrition/evidence/{evidence['id']}"
+    with _evidence_commits_fail(), pytest.raises(RuntimeError, match="commit failed"):
+        client.delete(path, headers=api_headers)
+    assert (_files_root / evidence["photo_path"]).is_file()
+    assert client.get(path + "/file", headers=api_headers).status_code == 200
+
+
+def test_product_delete_removes_its_evidence_files(
+    client: TestClient, api_headers: dict[str, str], _files_root: Path
+) -> None:
+    created = client.post(
+        "/api/objects/products",
+        headers=api_headers,
+        json={"name": "Labelled", "location_id": 1, "qu_id_stock": 1, "qu_id_purchase": 1},
+    )
+    product = int(created.json()["created_object_id"])
+    _record(client, api_headers, product)
+    uploaded = client.post(
+        f"/api/v2/products/{product}/nutrition/evidence",
+        headers=api_headers,
+        files={"file": ("label.png", _png(), "image/png")},
+    )
+    stored = _files_root / uploaded.json()["photo_path"]
+    assert stored.is_file()
+    deleted = client.delete(f"/api/objects/products/{product}", headers=api_headers)
+    assert deleted.status_code == 204, deleted.text
+    assert not stored.exists()
 
 
 def test_reference_shares_a_file_until_the_last_evidence_is_deleted(
@@ -170,6 +239,19 @@ def test_evidence_routes_follow_nutrition_permissions(
     assert reference.status_code == 403
     assert client.delete(f"{base}/{evidence['id']}", headers=reader).status_code == 403
     assert client.get(base).status_code == 401
+    mcp = client.post(
+        "/api/v2/mcp/call",
+        headers=reader,
+        json={
+            "tool": "nutrition_attach_evidence",
+            "arguments": {
+                "product_id": 1,
+                "source_type": "manual",
+                "external_url": "https://x.test",
+            },
+        },
+    )
+    assert mcp.status_code == 403
     editor = user_headers([MASTER_DATA_EDIT])
     assert _upload(client, editor).status_code == 201
 
@@ -194,15 +276,45 @@ def test_mcp_and_http_evidence_share_one_ledger(
     assert attached.json()["attached"] is True
     listed = client.get("/api/v2/products/1/nutrition/evidence", headers=api_headers).json()
     assert attached.json()["evidence_id"] in [row["id"] for row in listed]
-    none = client.post(
+    no_record = client.post(
         "/api/v2/mcp/call",
         headers=api_headers,
         json={
             "tool": "nutrition_attach_evidence",
-            "arguments": {"product_id": 2, "source_type": "manual"},
+            "arguments": {
+                "product_id": 2,
+                "source_type": "manual",
+                "external_url": "https://example.com/pack",
+            },
         },
     )
-    assert none.json() == {"attached": False, "reason": "no current nutrition record"}
+    assert no_record.status_code == 404, no_record.text
+
+
+@pytest.mark.parametrize(
+    "reference",
+    [
+        {"external_url": "javascript:alert(1)"},
+        {"photo_path": "nutrition/../../etc/passwd"},
+        {"photo_path": "nutrition/missing.png"},
+        {},
+    ],
+)
+def test_mcp_evidence_checks_the_reference_like_http(
+    client: TestClient, api_headers: dict[str, str], reference: dict[str, str]
+) -> None:
+    _record(client, api_headers)
+    listed = client.get("/api/v2/products/1/nutrition/evidence", headers=api_headers).json()
+    refused = client.post(
+        "/api/v2/mcp/call",
+        headers=api_headers,
+        json={
+            "tool": "nutrition_attach_evidence",
+            "arguments": {"product_id": 1, "source_type": "packaging_label", **reference},
+        },
+    )
+    assert refused.status_code == 422, refused.text
+    assert client.get("/api/v2/products/1/nutrition/evidence", headers=api_headers).json() == listed
 
 
 def test_proposal_evidence_lists_the_proposed_source(

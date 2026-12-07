@@ -3,14 +3,15 @@ from datetime import date
 from decimal import Decimal
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, Query, Response, UploadFile
+from fastapi import APIRouter, File, Form, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 
-from grocy.core.auth import CurrentActor
+from grocy.api.auth import allowed
+from grocy.api.session import DbSession
+from grocy.core.actor import Actor
 from grocy.core.config import get_settings
-from grocy.core.deps import DbSession, NutritionSvc
 from grocy.core.errors import GrocyError, NotFoundError
-from grocy.domains.nutrition.evidence import EvidenceService
+from grocy.domains.nutrition.evidence import EvidenceService, stored_file_path
 from grocy.domains.nutrition.schemas import (
     NutritionEvidenceReference,
     NutritionEvidenceView,
@@ -23,6 +24,7 @@ from grocy.domains.nutrition.schemas import (
     ProposalStatus,
     SourceType,
 )
+from grocy.domains.nutrition.service import NutritionService
 from grocy.domains.nutrition.totals import (
     MealPlanNutrition,
     NutritionTotalsService,
@@ -32,13 +34,22 @@ from grocy.domains.nutrition.totals import (
 router = APIRouter(tags=["nutrition"])
 
 
+def _linked(request: Request, view: NutritionEvidenceView) -> NutritionEvidenceView:
+    if stored_file_path(view.photo_path) is not None:
+        view.file_url = request.app.url_path_for(
+            "get_evidence_file", product_id=str(view.product_id), evidence_id=str(view.id)
+        )
+    return view
+
+
 @router.get("/products/{product_id}/nutrition", response_model=NutritionRecord)
 async def get_nutrition(
     product_id: int,
-    _actor: CurrentActor,
-    nutrition: NutritionSvc,
+    _actor: Annotated[Actor, allowed("STOCK")],
+    session: DbSession,
     barcode: Annotated[str | None, Query()] = None,
 ) -> NutritionRecord:
+    nutrition = NutritionService(session)
     record = await nutrition.get(product_id, barcode=barcode)
     if record is None:
         raise NotFoundError(f"No nutrition record for product {product_id}")
@@ -49,10 +60,13 @@ async def get_nutrition(
 async def upsert_nutrition(
     product_id: int,
     body: NutritionUpsertRequest,
-    actor: CurrentActor,
-    nutrition: NutritionSvc,
+    actor: Annotated[Actor, allowed("MASTER_DATA_EDIT")],
+    session: DbSession,
 ) -> NutritionRecord:
-    return await nutrition.upsert(actor, product_id, body)
+    nutrition = NutritionService(session)
+    result = await nutrition.upsert(actor, product_id, body)
+    await session.commit()
+    return result
 
 
 @router.get(
@@ -61,9 +75,10 @@ async def upsert_nutrition(
 )
 async def list_revisions(
     product_id: int,
-    _actor: CurrentActor,
-    nutrition: NutritionSvc,
+    _actor: Annotated[Actor, allowed("STOCK")],
+    session: DbSession,
 ) -> list[NutritionRevisionView]:
+    nutrition = NutritionService(session)
     return await nutrition.revisions(product_id)
 
 
@@ -74,48 +89,61 @@ async def list_revisions(
 async def restore_revision(
     product_id: int,
     revision: int,
-    actor: CurrentActor,
-    nutrition: NutritionSvc,
+    actor: Annotated[Actor, allowed("MASTER_DATA_EDIT")],
+    session: DbSession,
 ) -> NutritionRecord:
-    return await nutrition.restore(actor, product_id, revision)
+    nutrition = NutritionService(session)
+    result = await nutrition.restore(actor, product_id, revision)
+    await session.commit()
+    return result
 
 
 @router.post("/nutrition/proposals", response_model=NutritionProposalView)
 async def create_proposal(
     body: NutritionProposeRequest,
-    actor: CurrentActor,
-    nutrition: NutritionSvc,
+    actor: Annotated[Actor, allowed("STOCK")],
+    session: DbSession,
 ) -> NutritionProposalView:
-    return await nutrition.propose(actor, body)
+    nutrition = NutritionService(session)
+    result = await nutrition.propose(actor, body)
+    await session.commit()
+    return result
 
 
 @router.get("/nutrition/proposals", response_model=list[NutritionProposalView])
 async def list_proposals(
-    _actor: CurrentActor,
-    nutrition: NutritionSvc,
+    _actor: Annotated[Actor, allowed("STOCK")],
+    session: DbSession,
     status: Annotated[ProposalStatus | None, Query()] = ProposalStatus.PENDING,
     product_id: Annotated[int | None, Query()] = None,
 ) -> list[NutritionProposalView]:
+    nutrition = NutritionService(session)
     return await nutrition.list_proposals(status=status, product_id=product_id)
 
 
 @router.post("/nutrition/proposals/{proposal_id}/approve", response_model=NutritionRecord)
 async def approve_proposal(
     proposal_id: int,
-    actor: CurrentActor,
-    nutrition: NutritionSvc,
+    actor: Annotated[Actor, allowed("MASTER_DATA_EDIT")],
+    session: DbSession,
 ) -> NutritionRecord:
-    return await nutrition.commit(actor, proposal_id)
+    nutrition = NutritionService(session)
+    result = await nutrition.commit(actor, proposal_id)
+    await session.commit()
+    return result
 
 
 @router.post("/nutrition/proposals/{proposal_id}/reject", response_model=NutritionProposalView)
 async def reject_proposal(
     proposal_id: int,
-    actor: CurrentActor,
-    nutrition: NutritionSvc,
+    actor: Annotated[Actor, allowed("MASTER_DATA_EDIT")],
+    session: DbSession,
     reason: str | None = None,
 ) -> NutritionProposalView:
-    return await nutrition.reject(actor, proposal_id, reason=reason)
+    nutrition = NutritionService(session)
+    result = await nutrition.reject(actor, proposal_id, reason=reason)
+    await session.commit()
+    return result
 
 
 @router.get(
@@ -123,9 +151,13 @@ async def reject_proposal(
     response_model=list[NutritionEvidenceView],
 )
 async def list_evidence(
-    product_id: int, _actor: CurrentActor, session: DbSession
+    product_id: int,
+    request: Request,
+    _actor: Annotated[Actor, allowed("STOCK")],
+    session: DbSession,
 ) -> list[NutritionEvidenceView]:
-    return await EvidenceService(session).list_for_product(product_id)
+    views = await EvidenceService(session).list_for_product(product_id)
+    return [_linked(request, view) for view in views]
 
 
 @router.post(
@@ -135,7 +167,8 @@ async def list_evidence(
 )
 async def upload_evidence(
     product_id: int,
-    actor: CurrentActor,
+    request: Request,
+    actor: Annotated[Actor, allowed("MASTER_DATA_EDIT")],
     session: DbSession,
     file: Annotated[UploadFile, File()],
     source_type: Annotated[SourceType, Form()] = SourceType.PACKAGING_LABEL,
@@ -148,7 +181,7 @@ async def upload_evidence(
         data.extend(chunk)
         if len(data) > limit:
             raise GrocyError("File exceeds the upload limit", status_code=413)
-    return await EvidenceService(session).attach_upload(
+    view = await EvidenceService(session).attach_upload(
         actor,
         product_id,
         bytes(data),
@@ -156,6 +189,8 @@ async def upload_evidence(
         barcode=barcode or None,
         notes=notes,
     )
+    await session.commit()
+    return _linked(request, view)
 
 
 @router.post(
@@ -166,10 +201,11 @@ async def upload_evidence(
 async def attach_evidence_reference(
     product_id: int,
     body: NutritionEvidenceReference,
-    actor: CurrentActor,
+    request: Request,
+    actor: Annotated[Actor, allowed("MASTER_DATA_EDIT")],
     session: DbSession,
 ) -> NutritionEvidenceView:
-    return await EvidenceService(session).attach_reference(
+    view = await EvidenceService(session).attach_reference(
         actor,
         product_id,
         source_type=body.source_type.value,
@@ -178,6 +214,8 @@ async def attach_evidence_reference(
         barcode=body.barcode,
         notes=body.notes,
     )
+    await session.commit()
+    return _linked(request, view)
 
 
 @router.get(
@@ -185,14 +223,21 @@ async def attach_evidence_reference(
     response_model=NutritionEvidenceView,
 )
 async def get_evidence(
-    product_id: int, evidence_id: int, _actor: CurrentActor, session: DbSession
+    product_id: int,
+    evidence_id: int,
+    request: Request,
+    _actor: Annotated[Actor, allowed("STOCK")],
+    session: DbSession,
 ) -> NutritionEvidenceView:
-    return await EvidenceService(session).get(product_id, evidence_id)
+    return _linked(request, await EvidenceService(session).get(product_id, evidence_id))
 
 
 @router.get("/products/{product_id}/nutrition/evidence/{evidence_id}/file")
 async def get_evidence_file(
-    product_id: int, evidence_id: int, _actor: CurrentActor, session: DbSession
+    product_id: int,
+    evidence_id: int,
+    _actor: Annotated[Actor, allowed("STOCK")],
+    session: DbSession,
 ) -> FileResponse:
     path = await EvidenceService(session).file_for(product_id, evidence_id)
     return FileResponse(
@@ -205,9 +250,13 @@ async def get_evidence_file(
 
 @router.delete("/products/{product_id}/nutrition/evidence/{evidence_id}", status_code=204)
 async def delete_evidence(
-    product_id: int, evidence_id: int, _actor: CurrentActor, session: DbSession
+    product_id: int,
+    evidence_id: int,
+    _actor: Annotated[Actor, allowed("MASTER_DATA_EDIT")],
+    session: DbSession,
 ) -> Response:
     await EvidenceService(session).delete(product_id, evidence_id)
+    await session.commit()
     return Response(status_code=204)
 
 
@@ -216,7 +265,7 @@ async def delete_evidence(
     response_model=list[NutritionSource],
 )
 async def list_proposal_evidence(
-    proposal_id: int, _actor: CurrentActor, session: DbSession
+    proposal_id: int, _actor: Annotated[Actor, allowed("STOCK")], session: DbSession
 ) -> list[NutritionSource]:
     return await EvidenceService(session).list_for_proposal(proposal_id)
 
@@ -224,20 +273,18 @@ async def list_proposal_evidence(
 @router.get("/recipes/{recipe_id}/nutrition", response_model=RecipeNutrition)
 async def recipe_nutrition(
     recipe_id: int,
-    actor: CurrentActor,
+    actor: Annotated[Actor, allowed("STOCK", "RECIPES")],
     session: DbSession,
     servings: Annotated[Decimal | None, Query(gt=0)] = None,
 ) -> RecipeNutrition:
-    actor.require("RECIPES")
     return await NutritionTotalsService(session).recipe(recipe_id, servings)
 
 
 @router.get("/meal-plan/nutrition", response_model=MealPlanNutrition)
 async def meal_plan_nutrition(
-    actor: CurrentActor,
+    actor: Annotated[Actor, allowed("STOCK", "RECIPES_MEALPLAN")],
     session: DbSession,
     start: Annotated[date, Query()],
     end: Annotated[date, Query()],
 ) -> MealPlanNutrition:
-    actor.require("RECIPES_MEALPLAN")
     return await NutritionTotalsService(session).meal_plan(start, end)

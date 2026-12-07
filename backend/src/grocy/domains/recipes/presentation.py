@@ -1,17 +1,18 @@
 """Recipe cards from the pinned controller's read rules."""
 
 import re
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.compatibility.php import empty, find, loose_equals
 from grocy.compatibility.sanitizer import render_html
 from grocy.core.errors import NotFoundError
-from grocy.db.compatibility_views import configure_compatibility_queries
-from grocy.domains.catalog.custom_data import custom_data_fields
+from grocy.core.php_values import empty
+from grocy.db import rows as db
+from grocy.domains.custom_data import service as custom_data
+from grocy.domains.units.service import UnitsService
 
 
 class RecipeIngredient(BaseModel):
@@ -76,7 +77,6 @@ class RecipeListItem(BaseModel):
 
 
 async def recipe_overview(session: AsyncSession) -> list[RecipeListItem]:
-    await configure_compatibility_queries(session)
     rows = await session.execute(
         text(
             "SELECT r.id, r.name, r.picture_file_name, r.desired_servings, "
@@ -89,32 +89,17 @@ async def recipe_overview(session: AsyncSession) -> list[RecipeListItem]:
             "WHERE r.type='normal' ORDER BY r.name COLLATE NOCASE"
         )
     )
-    fields = await custom_data_fields(session, "recipes")
-    values = [
-        dict(row)
-        for row in (
-            await session.execute(
-                text(
-                    "SELECT object_id,name,value FROM userfield_values_resolved "
-                    "WHERE entity='recipes' ORDER BY name COLLATE NOCASE"
-                )
-            )
-        ).mappings()
-    ]
+    names = [field["name"] for field in await custom_data.fields(session, "recipes")]
+    saved = await custom_data.values_by_object(session, "recipes")
     items = []
     for row in rows.mappings():
-        saved = [value for value in values if loose_equals(value["object_id"], row["id"])]
         items.append(
             RecipeListItem.model_validate(
                 {
                     **row,
                     "name": row["name"] or "",
                     "product_names": row["product_names"] or "",
-                    "custom_values": {
-                        field["name"] or "": value["value"]
-                        for field in fields
-                        if (value := find(saved, "name", field["name"])) is not None
-                    },
+                    "custom_values": saved.for_fields(row["id"], names),
                 }
             )
         )
@@ -122,23 +107,18 @@ async def recipe_overview(session: AsyncSession) -> list[RecipeListItem]:
 
 
 async def recipe_view(session: AsyncSession, recipe_id: int) -> RecipeView:
-    await configure_compatibility_queries(session)
 
-    async def rows(statement: str, **parameters: Any) -> list[dict[str, Any]]:
-        return [
-            dict(row) for row in (await session.execute(text(statement), parameters)).mappings()
-        ]
-
-    recipes = await rows(
+    recipes = await db.rows(
+        session,
         "SELECT * FROM recipes WHERE id=:id OR id IN "
         "(SELECT includes_recipe_id FROM recipes_nestings_resolved WHERE recipe_id=:id) "
         "ORDER BY CASE WHEN id=:id THEN 0 ELSE 1 END, name COLLATE NOCASE",
-        id=recipe_id,
+        {"id": recipe_id},
     )
     if not recipes or recipes[0]["id"] != recipe_id:
         raise NotFoundError("Recipe not found")
-    root_positions = await rows(
-        "SELECT * FROM recipes_pos_resolved WHERE recipe_id=:id", id=recipe_id
+    root_positions = await db.rows(
+        session, "SELECT * FROM recipes_pos_resolved WHERE recipe_id=:id", {"id": recipe_id}
     )
     first_positions = {}
     nested_positions = {}
@@ -147,20 +127,20 @@ async def recipe_view(session: AsyncSession, recipe_id: int) -> RecipeView:
         if position["is_nested_recipe_pos"]:
             nested_positions.setdefault(position["recipe_pos_id"], position)
 
-    conversions: dict[tuple[int, int, int], float] = {}
-    for conversion in await rows("SELECT * FROM cache__quantity_unit_conversions_resolved"):
-        conversions.setdefault(
-            (conversion["product_id"], conversion["from_qu_id"], conversion["to_qu_id"]),
-            float(conversion["factor"]),
-        )
-    products = {row["id"]: row for row in await rows("SELECT id,name,qu_id_stock FROM products")}
-    summaries = {row["recipe_id"]: row for row in await rows("SELECT * FROM recipes_resolved")}
+    conversions = await UnitsService(session).cached_factor_table()
+    products = {
+        row["id"]: row for row in await db.rows(session, "SELECT id,name,qu_id_stock FROM products")
+    }
+    summaries = {
+        row["recipe_id"]: row for row in await db.rows(session, "SELECT * FROM recipes_resolved")
+    }
     cards = []
     for recipe in recipes:
-        positions = await rows(
+        positions = await db.rows(
+            session,
             "SELECT * FROM recipes_pos_resolved WHERE recipe_id=:id AND is_nested_recipe_pos=0 "
             "ORDER BY ingredient_group, product_group",
-            id=recipe["id"],
+            {"id": recipe["id"]},
         )
         ingredients = []
         for position in positions:

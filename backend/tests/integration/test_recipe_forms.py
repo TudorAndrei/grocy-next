@@ -1,7 +1,6 @@
 import pytest
 from sqlalchemy import text
 
-from grocy.core.config import get_settings
 from grocy.db.session import get_session_factory
 
 
@@ -251,7 +250,7 @@ def test_recipe_ingredient_context_preserves_unscoped_selection_and_mode_specifi
 
 
 def test_recipe_form_contexts_are_authenticated_presentation_reads(
-    recipe_forms, api_headers, monkeypatch
+    recipe_forms, api_headers, configure
 ):
     data = recipe_forms
     client = data["client"]
@@ -262,7 +261,7 @@ def test_recipe_form_contexts_are_authenticated_presentation_reads(
     ]
     for path in paths:
         assert client.get(path).status_code == 401
-    monkeypatch.setattr(get_settings(), "default_permissions", [])
+    configure(default_permissions=[])
     client.post(
         "/api/users", headers=api_headers, json={"username": "Recipe form reader", "password": ""}
     ).raise_for_status()

@@ -2,7 +2,7 @@
 
 This is advice from one Claude reviewer, not a multi-assessor audit, and it has no score. The proposal describes how the client should work. It does not implement anything.
 
-**Evidence.** I read the frontend source and docs, and checked backend routes only where an action depended on them. In my own preview tab (demo key; navigation only, one Consume editor opened and cancelled) I saw Stock, Catalog and Shopping at 1440 px and 390 px, plus `/tmp/grocy-stock-*.png`. What I say about Recipes, Meal plan, Household and Nutrition comes from the **source only**. `.impeccable/*` belongs to the **deleted React client** and appears here only as prior art.
+**Evidence.** I read the frontend source and docs, and checked backend routes only where an action depended on them. In my own preview tab (demo key; navigation only, one Consume editor opened and cancelled) I saw Stock, Catalog and Shopping at 1440 px and 390 px, plus `/tmp/grocy-stock-*.png`. What I say about Recipes, Meal plan, Household and Nutrition comes from the **source only**.
 
 ---
 
@@ -67,7 +67,7 @@ Organize the app around four household tasks. Product setup lives in context or 
 
 **Palette: neutral chrome with one accent.** Drop the mint tints entirely.
 
-```
+```text
 --page     #f7f7f5   --surface #ffffff   --line #e4e4e0   --line-strong #c9c9c3
 --ink      #1b1d1c   --muted   #5e625f   --accent #22603f (primary buttons, selected nav, focus)
 --danger   #b3261e (expired, destructive)  --warn #8a5a00 on #fbf1dc (due ≤ 5 days)
@@ -79,14 +79,14 @@ Green can stay as the accent if the owner likes it. It is not a requirement, and
 
 **Rows.** Single line on desktop, 52 px tall, separated by hairlines rather than cards.
 
-```
+```text
 Greek Yogurt                         Fridge   Due in 3 days     2 Pieces   [Use 1]
 Rolled Oats                          Pantry   —               720 Grams   [Use 1]
 ```
 
 On a phone, rows are two lines and 64 px tall:
 
-```
+```text
 Greek Yogurt                     2 Pieces
 Fridge · Due in 3 days           [Use 1]
 ```
@@ -94,6 +94,7 @@ Fridge · Due in 3 days           [Use 1]
 Long names wrap to 2 lines and then truncate. The amount and unit never wrap apart.
 
 **Controls.** There are three levels:
+
 - **Primary:** filled accent, at most one per view (Add purchase, Put away, Cook, Approve).
 - **Secondary:** 1 px `--line-strong` outline on white.
 - **Row/quiet:** text-coloured with no fill; on hover, a `#f0f0ec` background.
@@ -101,6 +102,7 @@ Long names wrap to 2 lines and then truncate. The amount and unit never wrap apa
 Filters are a segmented control or underlined tabs, not buttons. Navigation items are rail links, not buttons. Control radius is 8, sheet radius 12, and the focus ring is a 2 px accent at 2 px offset. Keep 44 px minimum targets, 48 px for touch-only rows.
 
 **Spacing.** Use a 4 px base:
+
 - 16 px phone gutter, 32 px desktop.
 - 24 px between sections.
 - 12 px row padding.
@@ -114,6 +116,7 @@ From the old React client, keep the one-line rows, relative due chips, quick Con
 ## 5. Implementation plan
 
 **First three changes (these make it useful):**
+
 1. **Rebuild the Stock rows and add the product sheet.** Single-line rows, relative due text, the 2888 sentinel hidden, default location as fallback, a "Use 1" quick action with an undo toast, and actions hidden at amount 0. Tapping a row opens the sheet holding Open/Count/Move/Add-to-list. Add the Needs-attention group. Remove the subtitle and the Refresh button.
 2. **Collapse navigation.** Four destinations plus Settings, using a rail on desktop and a bottom bar on phones. Catalog moves into Settings. Nutrition becomes a badge and queue. Recipes and Meal plan merge into Meals.
 3. **Make Shopping list-first.** One-tap check, batch "Put away N", add-missing, inline add, and the list chooser only when 2+ lists exist.
@@ -121,6 +124,7 @@ From the old React client, keep the one-line rows, relative due chips, quick Con
 **Follow-up slices:** Add-purchase sheet with inline product creation and date chips → Chores merged list on the v2 overviews → Meals week view and the Cook confirmation → nutrition diff cards and product-sheet history → product details editing in the sheet → rewrite `DESIGN.md` to the tokens above (owner's call).
 
 **Delete:**
+
 - the four-button row actions and the "Refresh …" buttons
 - page subtitles and the headings inside forms
 - the stock-unit note (show the unit suffix instead)
@@ -130,6 +134,7 @@ From the old React client, keep the one-line rows, relative due chips, quick Con
 - `JSON.stringify` search
 
 **Keep:**
+
 - `remote()` and `operations()`
 - forms that keep their values on failure
 - transaction undo
@@ -139,6 +144,7 @@ From the old React client, keep the one-line rows, relative due chips, quick Con
 - delete confirmation, now in Settings and the product sheet
 
 **Real constraints:**
+
 - *API:* shopping purchase requires `done` and doesn't accept dates or locations. It works per item, so a batch means N requests with partial-failure handling.
 - *API:* the overview omits out-of-stock products that aren't below minimum (a user setting), so full search must merge `/api/objects/products`.
 - *API:* the required product fields are location and both units.

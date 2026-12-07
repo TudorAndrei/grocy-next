@@ -8,22 +8,12 @@ from sqlalchemy.orm import selectinload
 
 from grocy.core.errors import GrocyError, NotFoundError
 from grocy.db.models.catalog import Product, ProductBarcode
-from grocy.db.models.stock import StockEntry
-from grocy.domains.products.barcodes import parse_product_code
+from grocy.domains.codes.grocycode import parse_product_code
 
 
 class ProductsService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
-
-    async def list_products(self, *, include_inactive: bool = False) -> list[Product]:
-        stmt = select(Product).options(selectinload(Product.barcodes)).order_by(Product.name)
-        if not include_inactive:
-            stmt = stmt.where(Product.active == 1)
-        return list((await self.session.execute(stmt)).scalars().all())
-
-    async def get_by_barcode(self, barcode: str) -> Product:
-        return await self.get_active(await self.id_from_barcode(barcode))
 
     async def id_from_barcode(self, barcode: str) -> int:
         code = parse_product_code(barcode)
@@ -92,12 +82,7 @@ class ProductsService:
                 ordered.append(row)
         return ordered[:limit]
 
-    async def stock_amount(self, product_id: int) -> Decimal:
-        stmt = select(StockEntry.amount).where(StockEntry.product_id == product_id)
-        amounts = (await self.session.execute(stmt)).scalars().all()
-        return sum((amount for amount in amounts), Decimal("0"))
-
-    def serialize(self, product: Product, *, stock_amount: Decimal | None = None) -> dict:
+    def serialize(self, product: Product) -> dict:
         barcodes = [b.barcode for b in product.barcodes]
         payload = {
             "id": product.id,
@@ -125,8 +110,6 @@ class ProductsService:
                 if isinstance(value, Decimal)
                 else value
             )
-        if stock_amount is not None:
-            payload["stock_amount"] = float(stock_amount)
         return payload
 
     async def child_ids(self, product_id: int) -> list[int]:

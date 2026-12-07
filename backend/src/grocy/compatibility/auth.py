@@ -1,12 +1,17 @@
 """Legacy API credential selection, binding, and use records in Python."""
 
-from datetime import datetime
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from grocy.compatibility.php import empty, pdo_parameter, php_error
-from grocy.core.time import server_timezone
+from grocy.compatibility.php import (
+    column_index_error,
+    pdo_parameter,
+    pdo_text,
+    reject_quoted_array,
+)
+from grocy.core.php_values import empty
+from grocy.core.time import server_timestamp
 from grocy.db.change_signal import AUTHENTICATION_WRITE
 
 
@@ -35,7 +40,7 @@ def _bindings(key: Any, now: str, key_type: str | None) -> tuple[bytes | None, .
         else:
             index = -1
         if not 0 <= index < len(defaults):
-            raise php_error("SQLSTATE[HY000]: General error: 25 column index out of range")
+            raise column_index_error(caught=False)
         values[index] = _parameter(value)
     return tuple(values)
 
@@ -55,7 +60,7 @@ async def _select_credential(
 ) -> tuple[bool, int | None]:
     if empty(key) or (isinstance(key, bytes) and key in {b"", b"0"}):
         return False, None
-    now = datetime.now(server_timezone()).strftime("%Y-%m-%d %H:%M:%S")
+    now = server_timestamp()
     connection = await session.connection()
     identity = (
         await connection.exec_driver_sql(
@@ -80,12 +85,9 @@ async def _select_credential(
     values = (
         list(key.values()) if isinstance(key, dict) else key if isinstance(key, list) else [key]
     )
-    if any(isinstance(value, (dict, list)) for value in values):
-        raise php_error("PDO::quote(): Argument #1 ($string) must be of type string, array given")
-    parameters = tuple(
-        None if (parameter := _parameter(value)) is None else parameter.split(b"\0", 1)[0]
-        for value in values
-    )
+    for value in values:
+        reject_quoted_array(value)
+    parameters = tuple(pdo_text(_parameter(value)) for value in values)
     placeholders = ",".join("CAST(? AS TEXT)" for _ in parameters)
     connection = await session.connection()
     user = (
