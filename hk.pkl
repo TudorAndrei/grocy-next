@@ -6,7 +6,6 @@ exclude = List(
   "backend/src/grocy/_vendor/**",
   "**/.agents/**",
   "**/.claude/**",
-  "**/.impeccable/**",
 )
 
 steps = new Mapping<String, Step | Group> {

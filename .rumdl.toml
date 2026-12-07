@@ -6,7 +6,6 @@ exclude = [
   "frontend/tools/oxlint/anti-slop/**",
   "**/.agents/**",
   "**/.claude/**",
-  "**/.impeccable/**",
 ]
 
 [MD025]
